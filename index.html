@@ -1,12 +1,13 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Java Concurrency Lab</title>
 <style>
 :root{color-scheme:dark;--ink:#eaf0fa;--muted:#9fb0c6;--bg:#101826;--panel:#172335;--line:#30425b;--accent:#83f0c7}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:36px 22px 70px}header{padding:32px;border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at top right,#224d55,transparent 65%),#172335}h1{font-size:clamp(32px,6vw,54px);line-height:1.05;margin:0 0 13px}h2{margin:0}p{margin:.5em 0;color:var(--muted)}.controls,.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;margin-top:18px}label{display:grid;gap:4px;color:var(--muted);font-size:14px}button,select,input{font:inherit;color:var(--ink);background:#111b2a;border:1px solid #536985;border-radius:8px;padding:8px 12px}input{width:104px}select{max-width:100%}button{cursor:pointer}button.primary{background:var(--accent);color:#10261f;border-color:transparent;font-weight:700}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.actions{margin-top:16px}.actions span{color:var(--muted);margin-left:auto}.timeline{list-style:none;margin:0;padding:0}.timeline li{display:grid;grid-template-columns:85px 1fr;gap:12px;border-top:1px solid var(--line);padding:12px 0}.timeline li:last-child strong{color:var(--accent)}time{color:var(--muted);font:14px ui-monospace,monospace;padding-top:4px}.answer{margin-top:16px;border-left:3px solid var(--accent);padding-left:12px}summary{cursor:pointer;color:var(--accent)}@media(max-width:480px){header,.card{padding:16px}.timeline li{grid-template-columns:62px 1fr}.actions span{margin-left:0}}
-.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.workspace .card{min-width:0}.code{margin:14px 0 0;padding:16px;overflow:auto;background:#0c1421;border:1px solid var(--line);border-radius:10px;color:#bde1ff;font:14px/1.65 ui-monospace,monospace;white-space:pre}.console{background:#0c1421}.console .timeline li{font:14px/1.55 ui-monospace,monospace}.console .timeline li p{font:14px/1.55 system-ui,sans-serif}main{max-width:none;padding:28px clamp(16px,4vw,64px) 45px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}header button{white-space:nowrap}.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.setup{margin-top:14px}.setup[hidden],button[hidden]{display:none}.setup form{margin-top:10px}.section-title{font-size:22px}.question{color:var(--ink)}.variant-select label{max-width:100%}@media(max-width:820px){.workspace{grid-template-columns:1fr;gap:0}header{flex-wrap:wrap}}</style>
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.workspace .card{min-width:0}.code{margin:14px 0 0;padding:16px;overflow:auto;background:#0c1421;border:1px solid var(--line);border-radius:10px;color:#bde1ff;font:14px/1.65 ui-monospace,monospace;white-space:pre}.console{background:#0c1421}.console .timeline li{font:14px/1.55 ui-monospace,monospace}.console .timeline li p{font:14px/1.55 system-ui,sans-serif}main{max-width:none;padding:28px clamp(16px,4vw,64px) 45px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}header button{white-space:nowrap}.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.setup{margin-top:14px}.setup[hidden],button[hidden]{display:none}.setup form{margin-top:10px}.section-title{font-size:22px}.question{color:var(--ink)}.variant-select label{max-width:100%}@media(max-width:820px){.workspace{grid-template-columns:1fr;gap:0}header{flex-wrap:wrap}}html{scroll-behavior:smooth}body{background:#080b10}.card,header{background:#141921;border-color:#383d45}.topic-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:12px 0 0}.topic-list button{text-align:left;font-size:14px}.topic-list button[aria-pressed="true"],.mode button[aria-pressed="true"]{background:#ccf8e5;color:#0e3228;border-color:#ccf8e5}.controls input[type=range]{width:100%;padding:0;accent-color:#ccf8e5}.slider-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 22px}.slider-grid label{color:#ddd}.slider-grid output{font-size:21px;color:#fff}.mode{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.stats{display:flex;overflow:hidden;border-radius:10px;min-height:30px;background:#29313d;margin:16px 0 10px}.metrics{display:flex;flex-wrap:wrap;gap:8px}.metric{flex:1;min-width:115px;background:#202730;border-radius:10px;padding:10px}.metric strong{display:block;font-size:23px}.visual{width:100%;height:auto;display:block;margin:12px 0}.board{display:grid;gap:12px;margin-top:14px}.board section{border:1px solid #434954;border-radius:14px;padding:14px}.board h3{margin:0 0 10px;font-size:17px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px}.tile{border-radius:10px;padding:11px;text-align:center;color:#122031;background:#d8ebff}.tile.mint{background:#ccf8e5}.tile.amber{background:#fff1c5}.tile.red{background:#ffd8d4}.outcome{padding:12px;border-left:4px solid #83f0c7;margin:12px 0;background:#0b131c}.full-section{margin-top:16px}.diagram-links{display:flex;flex-wrap:wrap;gap:10px}.diagram-links a{color:#bce4ff}.workspace{display:block}header a{color:#83f0c7}.topic-list[hidden],section[hidden],.mode[hidden],.visual[hidden]{display:none}@media(min-width:900px){.slider-grid{grid-template-columns:repeat(2,minmax(220px,1fr))}}
+</style>
 <main><header><div><h1>Java Concurrency Lab</h1><p>Read the code, predict the result, then step through the console.</p></div><button id="fullscreen" hidden>Full screen</button></header>
-<section class="card"><div class="controls variant-select"><label>Lab<select id="scenario"></select></label><label id="variantLabel">Run<select id="variant"></select></label></div><details class="setup" id="setup"><summary>Change the lab settings</summary><form id="settings" class="controls"></form></details></section>
+<section class="card"><h2 class="section-title">Choose a topic</h2><div class="topic-list" id="topics"></div><div class="controls variant-select full-section"><label>Lab<select id="scenario"></select></label><label id="variantLabel">Run<select id="variant"></select></label></div><section class="full-section" id="setup"><h2 class="section-title">Interactive experiment</h2><div class="mode" id="modes"></div><form id="settings" class="slider-grid"></form><div class="stats" id="stats" aria-hidden="true"></div><div class="metrics" id="metrics" aria-live="polite"></div></section></section>
 <div class="workspace">
-<section class="card"><h2 class="section-title" id="example"></h2><p id="question" class="question"></p><pre class="code"><code id="code"></code></pre></section>
-<section class="card console"><h2 class="section-title">Console output</h2><div class="actions"><button id="next" class="primary">Next step</button><button id="all">Run to end</button><button id="reset">Reset</button><span id="progress" aria-live="polite"></span></div><p id="empty">Choose Next step to reveal the first event.</p><ol id="timeline" class="timeline"></ol><details class="answer"><summary>Why it happens</summary><p id="answer"></p></details></section>
+<section class="card"><h2 class="section-title" id="example"></h2><p id="question" class="question"></p><div id="board" class="board"></div><img class="visual" id="diagram" width="1400" alt=""><div class="diagram-links" id="diagramLinks"></div><details><summary>View the Java or Spring example</summary><pre class="code"><code id="code"></code></pre></details></section>
+<section class="card console"><h2 class="section-title">Console output</h2><div class="actions"><button id="next" class="primary">Next step</button><button id="all">Run to end</button><button id="reset">Reset</button><span id="progress" aria-live="polite"></span></div><p id="empty">Choose Next step to reveal the first event.</p><div id="latest" class="outcome" aria-live="polite"></div><details><summary>Show console history</summary><ol id="timeline" class="timeline"></ol></details><details class="answer"><summary>Why it happens</summary><p id="answer"></p></details></section>
 </div>
 <p>Timelines model the stated assumptions. Real runtimes can vary with scheduling, contention, and configuration.</p></main>
 <script>
@@ -19,8 +20,11 @@ function scripted(title, question, answer, variants) {
 function executorModel({core,max,queue,tasks,duration,gap,policy}) {
   if(max<core) throw Error('Maximum workers must be at least the core size.');
   const events=[], workers=[], waiting=[];
-  let now=0;
-  const log=(title,detail)=>events.push(event(now,title,detail));
+  let now=0, rejected=0, completed=0, caller=null;
+  const log=(title,detail)=>events.push({...event(now,title,detail),state:{
+    workers:workers.map(worker=>({id:worker.id,task:worker.task})),
+    waiting:[...waiting], rejected, completed, caller
+  }});
   const start=(worker,task,reason)=>{
     worker.task=task; worker.end=now+duration;
     log('Task '+task+' starts on worker '+worker.id,reason+' Queue: '+waiting.length+'.');
@@ -32,8 +36,10 @@ function executorModel({core,max,queue,tasks,duration,gap,policy}) {
       const worker=busy.reduce((a,b)=>a.end<=b.end?a:b);
       if(worker.end>target) break;
       now=worker.end;
-      log('Task '+worker.task+' finishes','Worker '+worker.id+' is available.');
+      const finished=worker.task;
       worker.task=null;
+      completed++;
+      log('Task '+finished+' finishes','Worker '+worker.id+' is available.');
       if(waiting.length) start(worker,waiting.shift(),'The worker takes the next queued task.');
     }
     now=target;
@@ -52,10 +58,14 @@ function executorModel({core,max,queue,tasks,duration,gap,policy}) {
       const worker={id:workers.length+1}; workers.push(worker);
       start(worker,task,'The queue is full, so the executor adds a worker.');
     }else if(policy==='CallerRunsPolicy'){
+      caller=task;
       log('Task '+task+' starts on the submitting thread','The pool and queue are full. This submitter waits inside execute().');
       advance(now+duration);
+      caller=null;
+      completed++;
       log('Task '+task+' finishes on the submitting thread','execute() returns. The next submission sees current capacity.');
     }else{
+      rejected++;
       log('Task '+task+' rejected','AbortPolicy throws RejectedExecutionException. Both limits are reached.');
     }
   }
@@ -68,7 +78,10 @@ function executorModel({core,max,queue,tasks,duration,gap,policy}) {
 }
 function poolModel({connections,hold,timeout,requests}) {
   const events=[], waiting=[], busy=[];
-  const log=(time,title,detail)=>events.push(event(time,title,detail));
+  let timedOut=0, returned=0;
+  const log=(time,title,detail)=>events.push({...event(time,title,detail),state:{
+    busy:busy.map(entry=>entry.id),waiting:waiting.map(entry=>entry.id),timedOut,returned,connections
+  }});
   const counts=()=>busy.length+' active, '+(connections-busy.length)+' idle, '+waiting.length+' pending.';
   const borrow=(id,time)=>{
     busy.push({id,end:time+hold});
@@ -83,10 +96,12 @@ function poolModel({connections,hold,timeout,requests}) {
     const nextTimeout=waiting[0]?.end??Infinity;
     if(nextTimeout<nextEnd){
       const request=waiting.shift();
+      timedOut++;
       log(nextTimeout,'Request '+request.id+' times out','Acquisition deadline reached before SQL could run. '+counts());
     }else{
       const index=busy.findIndex(w=>w.end===nextEnd);
       const request=busy.splice(index,1)[0];
+      returned++;
       log(nextEnd,'Request '+request.id+' returns its connection','Its transaction finishes. '+counts());
       if(waiting.length) borrow(waiting.shift().id,nextEnd);
     }
@@ -123,6 +138,7 @@ const scenarios = {
     'Fixed rate':[[0,'Check starts','500 ms work.'],[500,'Check finishes','Period is 1 second from the scheduled start.'],[1000,'Next check starts','About 1,000 ms between starts.']],
     'Fixed delay':[[0,'Check starts','500 ms work.'],[500,'Check finishes','The 1,000 ms delay begins now.'],[1500,'Next check starts','About 1,500 ms between starts.']],
     'Overrun':[[0,'Check starts','Period is 1 second. Work takes 2 seconds.'],[1000,'Next scheduled start passes','The existing run continues.'],[2000,'Next execution can start','The overdue execution can start as soon as the previous run finishes.']],
+    'Cancel while running':[[0,'Future pending','Schedule the task with a two-second delay.'],[2000,'Worker starts','The task will set the token after ten seconds of work.'],[4000,'cancel(false) succeeds','The Future is canceled and done. get() throws CancellationException. The running task is not interrupted.'],[12000,'Token becomes 1001','The task finishes its side effect. The Future remains canceled.']],
     'Cancel reminder':[[0,'Reminder scheduled','Due in 2 seconds.'],[500,'Payment received','cancel(false) succeeds before the reminder starts.'],[2000,'Scheduled time passes','The canceled reminder does not run.']]
   }),
   virtual: scripted('Virtual threads and downstream limits','What limits progress here: carriers, monitors, or a scarce downstream resource?', 'A virtual thread can unmount while waiting. A fixed worker slot, a pinned carrier and an application semaphore are distinct constraints.',{
@@ -167,6 +183,7 @@ const scenarios = {
 };
 const labExamples = {"lifecycle":["Employee onboarding and thread states","Thread worker = new Thread(() -> onboard(100), \"onboarding\");\nSystem.out.println(worker.getState()); // NEW\nworker.start();\nworker.join();\nSystem.out.println(worker.getState()); // TERMINATED","Which code runs on the worker, and when can main read its result?"],"monitor":["Sleep and notify on the same monitor","synchronized (monitor) {\n    while (!ready) {\n        monitor.wait();\n    }\n}\n// Notifier, in a separate thread\nsynchronized (monitor) {\n    ready = true;\n    monitor.notifyAll();\n}","Predict what the second thread sees while the first sleeps, then compare with wait()."],"race":["Two threads increment the same counter","counter++;                         // plain or volatile int\nsynchronized (lock) { counter++; }  // use one shared monitor\natomic.incrementAndGet();          // alternate fix","Both workers read 10. What does each write, and how many updates survive?"],"locks":["Two withdrawals compete for ₹1,000","lock.lock();\ntry {\n    if (balance < amount) return false;\n    balance -= amount;\n    return true;\n} finally {\n    lock.unlock();\n}","Predict the final balance after two ₹800 withdrawals, then flip the lock order in the deadlock variant."],"executor":["Seven submissions to a bounded pool","var pool = new ThreadPoolExecutor(\n        2, 4, 10, TimeUnit.SECONDS,\n        new ArrayBlockingQueue<>(2),\n        new ThreadPoolExecutor.AbortPolicy());","Predict the pool and queue size after task 4 and which thread handles task 7."],"callable":["Calculate tax and service charge","Future<Integer> tax = pool.submit(() -> calculateTax());\nFuture<Integer> fee = pool.submit(() -> calculateFee());\nint total = 1_000 + tax.get() + fee.get();","Run both submission orders. Which line prevents the second calculation from starting in the sequential case?"],"future":["Fetch the order, then its payment","CompletableFuture<String> result = fetchOrderAsync(executor)\n        .thenCompose(id -> fetchPaymentAsync(id, executor))\n        .thenApply(payment -> \"Payment: \" + payment)\n        .exceptionally(error -> \"Payment status unavailable\");","Follow the ID into the dependent lookup. Which stage runs if the lookup throws?"],"combine":["Combine the bill components","CompletableFuture<Integer> total = taxFuture.thenCombine(\n        feeFuture, (tax, fee) -> 1_000 + tax + fee);\nSystem.out.println(total.join());","Tax finishes first. At what point can thenCombine calculate the bill?"],"scheduling":["Remind a customer about an unpaid order","var reminder = scheduler.schedule(this::sendReminder, 2, SECONDS);\nscheduler.schedule(() -> reminder.cancel(false), 500, MILLISECONDS);","Will the reminder run if payment arrives at 500 ms? Then compare the two periodic schedules."],"virtual":["Six sleeping tasks and two payment permits","try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {\n    for (int i = 0; i < 6; i++) executor.execute(this::simulateCall);\n}\n// In the simulated provider call\nif (!permits.tryAcquire()) return unavailable();\ntry { return callProvider(); }\nfinally { permits.release(); }","Compare identical sleeps with one carrier, then see which requests get through a two-permit semaphore."],"hikari":["Two connections and one waiting request","spring.datasource.hikari.maximum-pool-size=2\nspring.datasource.hikari.connection-timeout=1000","Two transactions hold both connections for three seconds. When can the third request run SQL?"],"transaction":["Flush an order insert and force rollback","@Transactional\npublic void createOrder(Order order) {\n    orderRepo.saveAndFlush(order);\n    throw new IllegalStateException(\"Rollback demo\");\n}","Will the order exist after the rollback even though the SQL log shows INSERT?"],"isolation":["Two sessions read the same price","-- Session A, choose an isolation level first\nSTART TRANSACTION;\nSELECT price FROM lab_order WHERE id = 123;\n-- Session B updates the price to 120 and commits\n-- Session A repeats its SELECT before committing","Predict whether A sees 100 or 120 under each isolation level."],"propagation":["An order and a separately committed audit record","// Outer service calls a separate Spring bean\n@Transactional(propagation = Propagation.REQUIRES_NEW)\npublic void saveAudit(String orderId) {\n    auditRepository.save(new Audit(orderId));\n}","Predict which rows remain after outer rollback. Then picture the same call with only one pool connection."],"listener":["Tell the kitchen after order commit","@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)\npublic void notifyKitchen(OrderCreatedEvent event) {\n    System.out.println(\"Kitchen notified for \" + event.orderId());\n}","Publish the same event in commit and rollback runs. Which listeners fire?"],"asyncWrites":["Order rolls back while items remain","@Transactional\npublic void createOrder(OrderRequest request) {\n    orderRepo.save(request.order());\n    itemService.saveAsync(request.items());\n    throw new IllegalStateException(\"Fail order\");\n}","Predict which write can survive when the item repository uses its own worker transaction."],"context":["A worker is reused across two requests","try {\n    locationId.set(100);\n    handleRequest();\n} finally {\n    locationId.remove();\n}","The next task reads the same ThreadLocal on the same worker. What changes when cleanup is disabled?"],"mdc":["Carry req-101 into employee-1 logs","String requestId = MDC.get(\"requestId\"); // submitting thread\nreturn () -> {\n    try {\n        if (requestId != null) MDC.put(\"requestId\", requestId);\n        else MDC.remove(\"requestId\");\n        task.run();\n    } finally {\n        MDC.remove(\"requestId\"); // isolated worker in this lab\n    }\n};","Toggle the decorator and compare the request ID on the HTTP thread and the async worker."],"routing":["Follow the request across three executors","@Async(\"employeeExecutor\")\npublic CompletableFuture<String> inspect() {\n    return CompletableFuture.completedFuture(\n            Thread.currentThread().getName());\n}","Which thread runs the HTTP handler, the annotated method, and a further supplyAsync supplier?"]};
 const variantExamples = {
+ 'Cancel while running': ['Cancel an already-running scheduled task', 'ScheduledFuture<?> future = scheduler.schedule(this::refreshToken, 2, SECONDS);\nscheduler.schedule(() -> future.cancel(false), 4, SECONDS);', 'At 4 seconds the Future is canceled. Does the running task still set the token at 12 seconds?'],
 "Fixed pool, six sleeps": ["Reuse two workers for six tasks","try (var pool = Executors.newFixedThreadPool(2)) {\n    for (int i = 0; i < 6; i++) pool.execute(() -> sleep(1000));\n}","How many groups of one-second waits fit on two workers?"],
 "Virtual executor, six sleeps": ["Give each of six tasks a virtual thread","try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {\n    for (int i = 0; i < 6; i++) pool.execute(() -> sleep(1000));\n}","Can six one-second waits overlap without six dedicated platform threads?"],
 "Six calls, two semaphore permits": ["Share two permits across six virtual threads","permits.acquire();\ntry {\n    Thread.sleep(1000);\n} finally {\n    permits.release();\n}","How many requests sleep inside the permitted section at once?"],
@@ -194,7 +211,91 @@ function showExample(){
  el('question').textContent=question;
 }
 const el=id=>document.getElementById(id);
-let steps=[],cursor=0;
+let steps=[],cursor=0,queueMode='Bounded';
+const topicLabels={
+ lifecycle:'Thread lifecycle, wait and notify',race:'Race, volatile and atomics',locks:'Locks and deadlocks',
+ executor:'Fixed, bounded and unbounded pools',callable:'Callable and Future.get()',future:'CompletableFuture',
+ scheduling:'Scheduling and cancellation',virtual:'Virtual threads and semaphores',hikari:'HikariCP saturation',
+ transaction:'ACID, flush and rollback',isolation:'Transaction isolation',propagation:'Transaction propagation',
+ listener:'Transactional listeners',context:'ThreadLocal and MDC',routing:'Spring async executors'
+};
+const colors=['#2ab67a','#4586ed','#e65257','#e0a83d'];
+function addTiles(parent,title,values,tone){
+ const section=document.createElement('section'),heading=document.createElement('h3'),tiles=document.createElement('div');
+ heading.textContent=title;tiles.className='tiles';
+ for(const value of values.length?values:['Empty']){
+  const tile=document.createElement('div');tile.className='tile '+tone;tile.textContent=value;tiles.append(tile);
+ }
+ section.append(heading,tiles);parent.append(section);
+}
+function renderBoard(){
+ const kind=el('scenario').value;
+ const current=steps[cursor-1];
+ const diagram=el('diagram'),board=el('board'),links=el('diagramLinks');
+ board.replaceChildren();links.replaceChildren();
+ el('latest').hidden=!current;
+ el('latest').textContent=current?current.time+' ms | '+current.title+' — '+current.detail:'';
+ const image=kind==='scheduling'&&el('variant').value==='Cancel while running'?'cancel-running':kind;
+ diagram.src='diagrams/'+image+'.png';
+ diagram.alt=topicLabels[kind]+' diagram';
+ diagram.hidden=kind==='executor'||kind==='hikari';
+ if(kind==='executor'||kind==='hikari'){
+  const link=document.createElement('a');link.href='diagrams/'+(kind==='executor'?'executor-decision':'hikari')+'.png';
+  link.textContent=kind==='executor'?'View admission flowchart':'View connection pool diagram';
+  links.append(link);
+  if(kind==='executor'){
+   const submission=steps.find(step=>step.title==='shutdown()');
+   const state=current?.state??submission?.state;
+   if(state){
+    addTiles(board,'Worker threads',state.workers.map(w=>'Worker '+w.id+' · '+(w.task===null?'idle':'Task '+w.task)),'mint');
+    addTiles(board,'Task queue',state.waiting.map(task=>'Task '+task),'amber');
+    if(state.caller!==null) addTiles(board,'Submitting thread',['Task '+state.caller],'blue');
+   }
+  }else{
+   const state=current?.state??steps.filter(step=>step.time===0).at(-1)?.state;
+   if(state){
+    addTiles(board,'Checked-out connections',state.busy.map(id=>'Request '+id),'mint');
+    addTiles(board,'Waiting for a connection',state.waiting.map(id=>'Request '+id),'amber');
+   }
+  }
+ }
+}
+function renderMetrics(){
+ const kind=el('scenario').value;
+ const bar=el('stats'),metrics=el('metrics');
+ bar.replaceChildren();metrics.replaceChildren();
+ const step=kind==='executor'?steps.find(s=>s.title==='shutdown()'):steps.filter(s=>s.time===0).at(-1);
+ if(!step?.state || !['executor','hikari'].includes(kind))return;
+ const state=step.state;
+ const values=kind==='executor'?
+  [['Executing',state.workers.filter(w=>w.task!==null).length],['Queued',state.waiting.length],['Rejected',state.rejected],['Completed',state.completed]]:
+  [['Active',state.busy.length],['Waiting',state.waiting.length],['Idle',state.connections-state.busy.length]];
+ const total=values.reduce((sum,item)=>sum+item[1],0);
+ values.forEach(([label,count],i)=>{
+  const segment=document.createElement('span');segment.style.width=(total?count/total*100:0)+'%';segment.style.background=colors[i];bar.append(segment);
+  const metric=document.createElement('div'),figure=document.createElement('strong');
+  metric.className='metric';metric.textContent=label;figure.textContent=count;figure.style.color=colors[i];metric.append(figure);metrics.append(metric);
+ });
+}
+function modeButtons(){
+ const modes=el('modes');modes.replaceChildren();
+ if(el('scenario').value!=='executor')return;
+ for(const label of ['Bounded','Unbounded','Fixed pool lab']){
+  const button=document.createElement('button');button.type='button';button.textContent=label;
+  button.setAttribute('aria-pressed',queueMode===label);
+  button.addEventListener('click',()=>{
+   queueMode=label;
+   if(label==='Fixed pool lab'){
+    for(const [name,value] of Object.entries({core:2,max:2,queue:10,tasks:10,duration:5000,gap:0,policy:'AbortPolicy'})){
+     const field=el('settings').elements.namedItem(name);field.value=value;field.dispatchEvent(new Event('input'));
+    }
+   }
+   modeButtons();reset();
+  });
+  modes.append(button);
+ }
+}
+
 function option(select,value,label){select.add(new Option(label,value));}
 function draw(){
   el('timeline').replaceChildren(...steps.slice(0,cursor).map(step=>{
@@ -208,13 +309,21 @@ function draw(){
   el('progress').textContent=cursor+' / '+steps.length+' events';
   el('empty').hidden=cursor>0;
   el('next').disabled=el('all').disabled=cursor>=steps.length;
+  renderBoard();
 }
 function reset(){
   const scenario=scenarios[el('scenario').value];
   const values={};
   for(const field of el('settings').elements){
     if(!field.reportValidity()) return;
-    values[field.name]=field.type==='number'?field.valueAsNumber:field.value;
+    values[field.name]=field.type==='range'?field.valueAsNumber:field.value;
+  }
+  if(el('scenario').value==='executor'){
+    if(queueMode!=='Bounded') values.queue=Number.MAX_SAFE_INTEGER;
+    if(values.max<values.core) values.max=values.core;
+    const core=el('settings').elements.namedItem('core'),max=el('settings').elements.namedItem('max');
+    max.min=core.value;
+    if(Number(max.value)<Number(core.value)){max.value=core.value;max.previousElementSibling.textContent=max.value;}
   }
   cursor=0;
   showExample();
@@ -223,6 +332,7 @@ function reset(){
     steps=scenario.run(el('variant').value,values);
     el('empty').textContent='Choose Next step to reveal the first event.';
   }catch(error){steps=[];el('empty').textContent=error.message;}
+  renderMetrics();
   draw();
 }
 function selectScenario(){
@@ -236,14 +346,20 @@ function selectScenario(){
   for(const name of Object.keys(scenario.variants??{})) option(el('variant'),name,name);
   if(requested.key===key && Object.hasOwn(scenario.variants??{},requested.variant)) el('variant').value=requested.variant;
   el('settings').replaceChildren();
+  for(const button of el('topics').children) button.setAttribute('aria-pressed',button.dataset.topic===key);
   el('setup').hidden=!scenario.fields;
   for(const [name,[label,initial,min,max]] of Object.entries(scenario.fields??{})){
     const wrapper=document.createElement('label');wrapper.textContent=label;
     const control=document.createElement(Array.isArray(initial)?'select':'input');control.name=name;
     if(Array.isArray(initial)){for(const item of initial) option(control,item,item);}
-    else{control.type='number';control.required=true;control.min=min;control.max=max;control.value=initial;}
+    else{
+      control.type='range';control.min=min;control.max=name==='queue'?100:max;control.value=initial;
+      const value=document.createElement('output');value.textContent=initial;wrapper.append(value);
+      control.addEventListener('input',()=>{value.textContent=control.value;reset();});
+    }
     wrapper.append(control);el('settings').append(wrapper);
   }
+  modeButtons();
   writeLocation();
   reset();
 }
@@ -255,7 +371,12 @@ function writeLocation(){
  const key=el('scenario').value, variant=el('variant').value;
  history.replaceState(null,'','#'+key+(variant?'/'+encodeURIComponent(variant):''));
 }
-for(const [key,scenario] of Object.entries(scenarios)) option(el('scenario'),key,scenario.title);
+for(const [key,scenario] of Object.entries(scenarios)){
+ option(el('scenario'),key,scenario.title);
+ const button=document.createElement('button');button.type='button';button.dataset.topic=key;button.textContent=topicLabels[key];
+ button.addEventListener('click',()=>{el('scenario').value=key;selectScenario();document.getElementById('example').scrollIntoView({block:'start'});});
+ el('topics').append(button);
+}
 const requested=readLocation().key;
 el('scenario').value=Object.hasOwn(scenarios,requested)?requested:'executor';
 el('scenario').addEventListener('change',selectScenario);
