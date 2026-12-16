@@ -1,0 +1,223 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Java Concurrency Lab</title>
+<style>
+:root{color-scheme:dark;--ink:#eaf0fa;--muted:#9fb0c6;--bg:#101826;--panel:#172335;--line:#30425b;--accent:#83f0c7}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:36px 22px 70px}header{padding:32px;border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at top right,#224d55,transparent 65%),#172335}h1{font-size:clamp(32px,6vw,54px);line-height:1.05;margin:0 0 13px}h2{margin:0}p{margin:.5em 0;color:var(--muted)}.controls,.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;margin-top:18px}label{display:grid;gap:4px;color:var(--muted);font-size:14px}button,select,input{font:inherit;color:var(--ink);background:#111b2a;border:1px solid #536985;border-radius:8px;padding:8px 12px}input{width:104px}select{max-width:100%}button{cursor:pointer}button.primary{background:var(--accent);color:#10261f;border-color:transparent;font-weight:700}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.actions{margin-top:16px}.actions span{color:var(--muted);margin-left:auto}.timeline{list-style:none;margin:0;padding:0}.timeline li{display:grid;grid-template-columns:85px 1fr;gap:12px;border-top:1px solid var(--line);padding:12px 0}.timeline li:last-child strong{color:var(--accent)}time{color:var(--muted);font:14px ui-monospace,monospace;padding-top:4px}.answer{margin-top:16px;border-left:3px solid var(--accent);padding-left:12px}summary{cursor:pointer;color:var(--accent)}@media(max-width:480px){header,.card{padding:16px}.timeline li{grid-template-columns:62px 1fr}.actions span{margin-left:0}}
+</style>
+<main><header><h1>Java Concurrency Lab</h1><p>Predict the outcome, then step through Java and Spring concurrency scenarios.</p></header>
+<section class="card"><div class="controls"><label>Scenario<select id="scenario"></select></label><label id="variantLabel">Experiment<select id="variant"></select></label></div><p id="question"></p><form id="settings" class="controls"></form><div class="actions"><button id="reset">Reset</button><button id="next" class="primary">Next step</button><button id="all">Show all</button><span id="progress" aria-live="polite"></span></div></section>
+<section class="card"><h2>Timeline</h2><p id="empty">Choose Next step to reveal the first event.</p><ol id="timeline" class="timeline"></ol><details class="answer"><summary>Interview explanation</summary><p id="answer"></p></details></section>
+<p>Timelines model the stated assumptions. Real runtimes can vary with scheduling, contention, and configuration.</p></main>
+<script>
+'use strict';
+const event = (time, title, detail) => ({time,title,detail});
+const row = ([time,title,detail]) => event(time,title,detail);
+function scripted(title, question, answer, variants) {
+  return {title,question,answer,variants,run:variant=>variants[variant].map(row)};
+}
+function executorModel({core,max,queue,tasks,duration,gap,policy}) {
+  if(max<core) throw Error('Maximum workers must be at least the core size.');
+  const events=[], workers=[], waiting=[];
+  let now=0;
+  const log=(title,detail)=>events.push(event(now,title,detail));
+  const start=(worker,task,reason)=>{
+    worker.task=task; worker.end=now+duration;
+    log('Task '+task+' starts on worker '+worker.id,reason+' Queue: '+waiting.length+'.');
+  };
+  const advance=target=>{
+    while(true){
+      const busy=workers.filter(w=>w.task!==null);
+      if(!busy.length) break;
+      const worker=busy.reduce((a,b)=>a.end<=b.end?a:b);
+      if(worker.end>target) break;
+      now=worker.end;
+      log('Task '+worker.task+' finishes','Worker '+worker.id+' is available.');
+      worker.task=null;
+      if(waiting.length) start(worker,waiting.shift(),'The worker takes the next queued task.');
+    }
+    now=target;
+  };
+  for(let task=1;task<=tasks;task++){
+    if(task>1) advance(now+gap);
+    if(workers.length<core){
+      const worker={id:workers.length+1}; workers.push(worker);
+      start(worker,task,'The executor creates a core worker.');
+    }else if(waiting.length<queue){
+      waiting.push(task);
+      log('Task '+task+' enters the queue','Workers: '+workers.length+'. Queue: '+waiting.length+'/'+queue+'.');
+      const idle=workers.find(w=>w.task===null);
+      if(idle) start(idle,waiting.shift(),'An idle worker takes the queued task.');
+    }else if(workers.length<max){
+      const worker={id:workers.length+1}; workers.push(worker);
+      start(worker,task,'The queue is full, so the executor adds a worker.');
+    }else if(policy==='CallerRunsPolicy'){
+      log('Task '+task+' starts on the submitting thread','The pool and queue are full. This submitter waits inside execute().');
+      advance(now+duration);
+      log('Task '+task+' finishes on the submitting thread','execute() returns. The next submission sees current capacity.');
+    }else{
+      log('Task '+task+' rejected','AbortPolicy throws RejectedExecutionException. Both limits are reached.');
+    }
+  }
+  log('shutdown()','New submissions stop. Accepted tasks can finish.');
+  while(workers.some(w=>w.task!==null)){
+    advance(Math.min(...workers.filter(w=>w.task!==null).map(w=>w.end)));
+  }
+  log('Executor terminated','All accepted tasks have finished.');
+  return events;
+}
+function poolModel({connections,hold,timeout,requests}) {
+  const events=[], waiting=[], busy=[];
+  const log=(time,title,detail)=>events.push(event(time,title,detail));
+  const counts=()=>busy.length+' active, '+(connections-busy.length)+' idle, '+waiting.length+' pending.';
+  const borrow=(id,time)=>{
+    busy.push({id,end:time+hold});
+    log(time,'Request '+id+' borrows a connection',counts());
+  };
+  for(let id=1;id<=requests;id++){
+    if(busy.length<connections) borrow(id,0);
+    else{waiting.push({id,end:timeout});log(0,'Request '+id+' waits',counts());}
+  }
+  while(busy.length||waiting.length){
+    const nextEnd=Math.min(...busy.map(w=>w.end));
+    const nextTimeout=waiting[0]?.end??Infinity;
+    if(nextTimeout<nextEnd){
+      const request=waiting.shift();
+      log(nextTimeout,'Request '+request.id+' times out','Acquisition deadline reached before SQL could run. '+counts());
+    }else{
+      const index=busy.findIndex(w=>w.end===nextEnd);
+      const request=busy.splice(index,1)[0];
+      log(nextEnd,'Request '+request.id+' returns its connection','Its transaction finishes. '+counts());
+      if(waiting.length) borrow(waiting.shift().id,nextEnd);
+    }
+  }
+  return events;
+}
+const scenarios = {
+  lifecycle: scripted('Thread lifecycle and monitors','Which resource does a waiting thread still hold?','sleep() retains the monitor. Object.wait() releases the same monitor and reacquires it before returning. join() waits for a thread to terminate.',{
+    'Sleep and contention':[[0,'t1 is NEW','The Thread object exists before start().'],[1,'t1 is RUNNABLE','The scheduler can run it and it acquires monitor A.'],[2,'t1 is TIMED_WAITING','It sleeps inside synchronized(A) and retains A.'],[3,'t2 is BLOCKED','It tries to enter synchronized(A).'],[1002,'t1 exits the block','A becomes available.'],[1003,'t2 enters','Both eventually terminate and main can finish join().']],
+    'Wait and notify':[[0,'Waiter acquires A','The condition is false, so it calls A.wait() inside a while loop.'],[1,'Waiter is WAITING','A is available to another thread.'],[2,'Notifier acquires A','It changes the condition and calls notifyAll().'],[3,'Notifier releases A','The waiter competes to reacquire A.'],[4,'Waiter rechecks the condition','It continues because the condition is true.']],
+    'Daemon and join':[[0,'main starts a daemon worker','The worker sleeps for one second.'],[1,'main reaches join()','main stays alive while waiting for the worker.'],[1000,'Worker finishes','join() returns. Without the join, main could finish earlier and the JVM could exit while only daemon threads remain.']]
+  }),
+  race: scripted('Counter races and atomic updates','Two threads increment a counter that starts at 10. What can the final value be?','static shares the field, volatile gives visibility and ordering, and an atomic increment or a shared lock protects the whole update.',{
+    'Plain or volatile ++':[[0,'t1 reads 10','The increment has separate read, add and write steps.'],[1,'t2 reads 10','Both threads compute 11.'],[2,'t1 writes 11','One update becomes visible.'],[3,'t2 writes 11','Final value 11. One increment was lost even if the field was volatile.']],
+    'Synchronized or atomic increment':[[0,'t1 increments 10 to 11','A common monitor or incrementAndGet protects the full update.'],[1,'t2 increments 11 to 12','Final value 12.']]
+  }),
+  locks: scripted('Lock scope and deadlock','Can both withdrawals succeed? Can both transfers finish?','A shared lock protects check-and-update. Consistent acquisition order prevents the circular wait in this example.',{
+    'Withdrawal':[[0,'t1 acquires the account lock','Balance is ₹1,000. t1 withdraws ₹800.'],[1,'t1 releases in finally','Balance is ₹200.'],[2,'t2 acquires the same lock','It rejects the second ₹800 withdrawal.']],
+    'Opposite order':[[0,'t1 holds A','The latch keeps it here until t2 holds B.'],[1,'t2 holds B','Both attempt their second acquisition.'],[2,'Circular wait','t1 needs B. t2 needs A. A monitor deadlock can be detected by ThreadMXBean.']],
+    'Consistent order':[[0,'t1 gets A then B','t2 waits for A while holding neither lock.'],[1,'t1 exits','It releases B then A.'],[2,'t2 gets A then B','Both finish without a cycle.']]
+  }),
+  executor: {title:'Thread pool and rejection',question:'Predict which task fills the queue, grows the pool or runs on the caller.',answer:'A ThreadPoolExecutor prefers core workers, then the queue, then extra workers. Every call checks capacity again. During CallerRunsPolicy, regular workers continue and the submitting thread pauses until its inline task finishes.', fields:{core:['Core',2,1,12],max:['Maximum',4,1,20],queue:['Queue slots',2,1,10000],tasks:['Tasks',7,1,40],duration:['Task ms',1000,1,60000],gap:['Arrival gap ms',0,0,60000],policy:['Policy',['AbortPolicy','CallerRunsPolicy']]},run:(_,values)=>executorModel(values)},
+  callable: scripted('Callable and Future.get()','When does the caller wait, and what happens to the second task?', 'Callable returns a result and can throw. Future.get() waits for completion and reports a task failure through ExecutionException. Submit independent work before waiting when you want overlap.',{
+    'Submit both first':[[0,'Submit tax and service charge','Two workers start independently. main reaches tax.get().'],[2000,'Tax returns ₹50','main reaches service.get().'],[3000,'Service returns ₹100','Bill ₹1,150. Both tasks took about 3 seconds together.']],
+    'Get before second submission':[[0,'Submit tax','main calls tax.get() before submitting service work.'],[2000,'Tax returns ₹50','Only now can main submit service work.'],[5000,'Service returns ₹100','Bill ₹1,150 after about 5 seconds.']],
+    'Task fails':[[0,'Submit Callable','The caller receives a Future.'],[2000,'Callable throws','get() raises ExecutionException and the underlying failure is its cause.']]
+  }),
+  future: scripted('CompletableFuture dependencies','What must complete before the next stage runs?', 'Use thenApply for a value, thenCompose for a dependent future, thenCombine for two independent results, and exceptionally when a fallback is appropriate.',{
+    'Combine tax and fees':[[0,'Submit both suppliers','They use the chosen two-worker executor.'],[2000,'Tax completes','The combination still needs the fee.'],[3000,'Fee completes','thenCombine creates total ₹1,150 and the final join returns.']],
+    'Compose then apply':[[0,'Fetch transaction ID','The payment lookup needs this result.'],[1000,'thenCompose starts payment lookup','The callback returns the still-pending payment future.'],[3000,'Payment future completes','thenApply formats the value. A final join reads the formatted result.']],
+    'Recover failure':[[0,'Fetch order','The chain begins normally.'],[1000,'Fetch payment','The dependent future starts.'],[3000,'Provider lookup fails','exceptionally returns Payment status unavailable. The recovered future completes successfully.']]
+  }),
+  scheduling: scripted('Scheduled executor','Will the interval run from the scheduled start or the last finish?', 'Fixed rate targets a start cadence. Fixed delay starts its delay after completion. A periodic task does not overlap itself. cancel(false) prevents future execution of a pending reminder.',{
+    'Fixed rate':[[0,'Check starts','500 ms work.'],[500,'Check finishes','Period is 1 second from the scheduled start.'],[1000,'Next check starts','About 1,000 ms between starts.']],
+    'Fixed delay':[[0,'Check starts','500 ms work.'],[500,'Check finishes','The 1,000 ms delay begins now.'],[1500,'Next check starts','About 1,500 ms between starts.']],
+    'Overrun':[[0,'Check starts','Period is 1 second. Work takes 2 seconds.'],[1000,'Next scheduled start passes','The existing run continues.'],[2000,'Next execution can start','The overdue execution can start as soon as the previous run finishes.']],
+    'Cancel reminder':[[0,'Reminder scheduled','Due in 2 seconds.'],[500,'Payment received','cancel(false) succeeds before the reminder starts.'],[2000,'Scheduled time passes','The canceled reminder does not run.']]
+  }),
+  virtual: scripted('Virtual threads and downstream limits','What limits progress here: carriers, monitors, or a scarce downstream resource?', 'A virtual thread can unmount while waiting. A fixed worker slot, a pinned carrier and an application semaphore are distinct constraints.',{
+    'One carrier, plain sleep':[[0,'V1 sleeps','It unmounts from the carrier.'],[1,'V2 starts and sleeps','The same carrier can run V2 while V1 sleeps.'],[1001,'Both can finish','The sleeps overlap.']],
+    'Java 21 monitor pinning':[[0,'V1 sleeps while holding A','It remains mounted. V2 has a different monitor but needs the only carrier.'],[1000,'V1 finishes sleeping','V2 starts and sleeps under its own monitor.'],[2000,'V2 finishes','The carrier was occupied through each pinned sleep.']],
+    'Java 24 monitor behavior':[[0,'V1 sleeps while holding A','Monitor-related pinning is removed. The carrier becomes available.'],[1,'V2 sleeps under distinct B','The sleeps overlap. If both used A, mutual exclusion would still apply.'],[1001,'Both can finish','The separate monitors do not serialize the sleeps.']],
+    'Semaphore and HTTP':[[0,'Four virtual handlers arrive','Two acquire permits and enter the provider call.'],[0,'Two requests cannot acquire permits','With immediate tryAcquire they can return HTTP 503.'],[3000,'Provider calls complete','Both permitted calls return success and release their permits.']]
+  }),
+  hikari: {title:'Database connection acquisition',question:'Which requests get connections, and which hit the acquisition timeout?',answer:'A transaction typically keeps a borrowed JDBC connection until commit or rollback. Active counts checked-out connections, including transactions that are temporarily idle in application code. Virtual threads do not raise the database pool limit.',fields:{connections:['Connections',2,1,20],hold:['Hold ms',3000,1,60000],timeout:['Timeout ms',1000,1,60000],requests:['Requests',3,1,40]},run:(_,values)=>poolModel(values)},
+  transaction: scripted('Transactions, flush and rollback','Which changes are durable, and when?', 'Flush sends pending SQL. Commit makes the transaction durable. A transaction is the atomic unit. ACID also addresses valid state, concurrent visibility, and durability after commit.',{
+    'One transaction':[[0,'Begin and acquire connection','Order and items participate in the same transaction.'],[1,'Flush sends INSERT statements','The transaction can still roll back.'],[2,'Application throws','Rollback undoes both writes and returns the connection.']],
+    'Repository transactions':[[0,'Repository save commits','No outer transaction is active.'],[1,'Second repository save commits','It opens and commits its own transaction.'],[2,'Caller throws','Both earlier commits remain.']],
+    'Async items':[[0,'HTTP transaction saves order','The worker starts independently.'],[1,'Async repository saveAll commits items','The caller transaction does not propagate to the worker.'],[2,'Caller rolls back','Committed items remain. The demo assumes independent inserts with no enforced dependency that blocks the worker.']]
+  }),
+  isolation: scripted('Transaction isolation','What can the second read observe after another transaction changes a row?', 'Under READ COMMITTED a fresh read can see the other transaction’s commit. REPEATABLE READ preserves a repeatable view for the modeled snapshot reads. Locking reads and database engines have additional rules.',{
+    'READ COMMITTED':[[0,'A reads price 100','Transaction A starts reading.'],[1,'B changes price to 120 and commits','The new price is committed.'],[2,'A reads again','It can see 120. This is a nonrepeatable read.']],
+    'REPEATABLE READ':[[0,'A reads price 100','A establishes its consistent snapshot.'],[1,'B changes price to 120 and commits','B commits independently.'],[2,'A repeats its snapshot read','It still sees 100 in this model.']]
+  }),
+  propagation: scripted('Transaction propagation','Does the inner operation share a connection and rollback with the caller?', 'REQUIRED joins an active transaction or starts one. REQUIRES_NEW suspends an existing transaction and starts an independent one. NESTED typically uses a savepoint where supported.',{
+    'REQUIRED':[[0,'Outer borrows A','Order write begins.'],[1,'Audit joins using A','Both writes share one transaction.'],[2,'Outer rolls back','Both writes roll back.']],
+    'REQUIRES_NEW':[[0,'Outer borrows A','Order write begins.'],[1,'Outer suspended, audit borrows B','Connection A stays checked out.'],[2,'Audit commits','B returns to the pool.'],[3,'Outer rolls back','Order is undone. The committed audit remains.']],
+    'NESTED savepoint':[[0,'Outer borrows A','Order write begins.'],[1,'Inner creates a savepoint on A','A supported transaction manager marks the rollback point.'],[2,'Inner rolls back to savepoint','Caller handles the failure.'],[3,'Outer commits','Order remains. Inner changes were undone.']],
+    'SUPPORTS and MANDATORY':[[0,'No caller transaction','SUPPORTS permits the method to run without a transaction. MANDATORY fails.'],[1,'Caller has an active transaction','Both join it.']],
+    'NOT_SUPPORTED and NEVER':[[0,'No caller transaction','Both permit the method to run without a transaction.'],[1,'Caller has an active transaction','NOT_SUPPORTED suspends it. NEVER fails.']]
+  }),
+  listener: scripted('Transactional event listeners','Will the kitchen notification run when order creation fails?', 'Publish inside the transaction. AFTER_COMMIT runs for successful commits and AFTER_ROLLBACK for rollbacks. AFTER_COMPLETION covers either. A plain synchronous EventListener runs on publication.',{
+    'Commit':[[0,'Publish event','A plain listener can run immediately. Transactional listeners register for a phase.'],[1,'BEFORE_COMMIT','Spring begins committing.'],[2,'Database commits','AFTER_COMMIT and AFTER_COMPLETION are eligible. Their labels do not define ordering between listeners.']],
+    'Rollback':[[0,'Publish event','A plain listener can already have run.'],[1,'Caller throws before commit attempt','The transaction rolls back.'],[2,'Completion callbacks','AFTER_ROLLBACK and AFTER_COMPLETION run. AFTER_COMMIT does not.']]
+  }),
+  context: scripted('ThreadLocal and MDC','What value does the reusable worker see on its next task?', 'ThreadLocal and MDC attach state to the current thread. Capture on submission, install on the worker around the original task, then remove or restore the value in finally.',{
+    'Worker reused without cleanup':[[0,'Task 1 sets 100','The value belongs to worker-1.'],[1,'Task 1 returns','The worker stays alive.'],[2,'Task 2 reads 100','The same worker still has the old value.']],
+    'Decorator disabled':[[0,'Filter sets request ID','HTTP thread reads req-101.'],[1,'Async worker runs','Its context has no request ID.'],[2,'Filter clears its value','Request thread cleanup affects its own context.']],
+    'Decorator enabled and cleaned':[[0,'Capture req-101 on submission','The request thread supplies the snapshot.'],[1,'Install req-101 on worker','The wrapper calls the original Runnable.'],[2,'Remove in finally','The worker can be reused.'],[3,'Next request has no header','The worker sees null.']]
+  }),
+  routing: scripted('Spring async executor routing','Which executor decides where each stage runs?', 'Tomcat request execution, Spring’s named @Async executor and CompletableFuture are independent routing decisions. Pass an explicit executor to async future stages when their execution policy matters.',{
+    'Virtual HTTP, named platform pool':[[0,'Tomcat dispatches HTTP request','isVirtual() is true.'],[1,'Spring invokes @Async through the proxy','The named employeeExecutor chooses its platform worker.'],[2,'Worker calls supplyAsync without executor','The supplier normally runs in the common pool.']],
+    'Explicit future executor':[[0,'Request submits supplier','supplyAsync receives a virtual-thread executor.'],[1,'Virtual worker runs supplier','The explicit executor determines thread type.'],[2,'Non-async continuation runs','It can run on the completion thread or inline when attaching to an already completed stage.']]
+  })
+};
+const el=id=>document.getElementById(id);
+let steps=[],cursor=0;
+function option(select,value,label){select.add(new Option(label,value));}
+function draw(){
+  el('timeline').replaceChildren(...steps.slice(0,cursor).map(step=>{
+    const item=document.createElement('li');
+    const time=document.createElement('time'); time.textContent=step.time+' ms';
+    const body=document.createElement('div');
+    const title=document.createElement('strong');title.textContent=step.title;
+    const detail=document.createElement('p');detail.textContent=step.detail;
+    body.append(title,detail);item.append(time,body);return item;
+  }));
+  el('progress').textContent=cursor+' / '+steps.length+' events';
+  el('empty').hidden=cursor>0;
+  el('next').disabled=el('all').disabled=cursor>=steps.length;
+}
+function reset(){
+  const scenario=scenarios[el('scenario').value];
+  const values={};
+  for(const field of el('settings').elements){
+    if(!field.reportValidity()) return;
+    values[field.name]=field.type==='number'?field.valueAsNumber:field.value;
+  }
+  cursor=0;
+  try{
+    steps=scenario.run(el('variant').value,values);
+    el('empty').textContent='Choose Next step to reveal the first event.';
+  }catch(error){steps=[];el('empty').textContent=error.message;}
+  draw();
+}
+function selectScenario(){
+  const key=el('scenario').value, scenario=scenarios[key];
+  location.hash=key;
+  el('question').textContent=scenario.question;
+  el('answer').textContent=scenario.answer;
+  el('variant').replaceChildren();
+  el('variantLabel').hidden=!scenario.variants;
+  el('variantLabel').style.display=scenario.variants?'grid':'none';
+  for(const name of Object.keys(scenario.variants??{})) option(el('variant'),name,name);
+  el('settings').replaceChildren();
+  for(const [name,[label,initial,min,max]] of Object.entries(scenario.fields??{})){
+    const wrapper=document.createElement('label');wrapper.textContent=label;
+    const control=document.createElement(Array.isArray(initial)?'select':'input');control.name=name;
+    if(Array.isArray(initial)){for(const item of initial) option(control,item,item);}
+    else{control.type='number';control.required=true;control.min=min;control.max=max;control.value=initial;}
+    wrapper.append(control);el('settings').append(wrapper);
+  }
+  reset();
+}
+for(const [key,scenario] of Object.entries(scenarios)) option(el('scenario'),key,scenario.title);
+const requested=location.hash.slice(1);
+el('scenario').value=Object.hasOwn(scenarios,requested)?requested:'executor';
+el('scenario').addEventListener('change',selectScenario);
+el('variant').addEventListener('change',reset);
+el('settings').addEventListener('change',reset);
+el('settings').addEventListener('submit',e=>{e.preventDefault();reset();});
+el('reset').addEventListener('click',reset);
+el('next').addEventListener('click',()=>{cursor++;draw();});
+el('all').addEventListener('click',()=>{cursor=steps.length;draw();});
+window.addEventListener('hashchange',()=>{const key=location.hash.slice(1);if(Object.hasOwn(scenarios,key)&&key!==el('scenario').value){el('scenario').value=key;selectScenario();}});
+selectScenario();
+</script></html>
