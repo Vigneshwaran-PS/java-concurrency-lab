@@ -32,38 +32,41 @@ header p{display:none}
 .metric{background:none;border:0;padding:4px}.metric strong{font-size:clamp(22px,4vw,34px)}
 [hidden]{display:none!important}
 
-.lab-nav{display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin-bottom:14px}
-.lab-nav>label{gap:4px}
-#labMenu{position:relative;margin:0;min-width:min(100%,280px)}
-#labMenu>summary{padding:10px 14px;background:#161616;border:1px solid #424242;border-radius:9px;color:#eee;cursor:pointer}
-#activeTopic{color:#bdeedb;margin-left:9px}
-#topics{position:absolute;z-index:4;top:calc(100% + 6px);left:0;width:min(360px,calc(100vw - 40px));max-height:min(62vh,520px);overflow:auto;background:#171717;border:1px solid #454545;border-radius:12px;padding:8px;box-shadow:0 14px 30px #000a}
+header h1{font-size:clamp(24px,3vw,38px)}
+header h1 a{color:inherit;text-decoration:none}
+.lab-layout{margin-top:18px}
+.lab-content{min-width:0}
+.lab-nav:has(#variantLabel[hidden]){display:none}
+.lab-nav>label{display:grid;gap:4px;width:fit-content;max-width:100%}
+#variant{max-width:100%}
+#labMenu{margin:0}
+#labMenu>summary{padding:9px 12px;background:#161616;border:1px solid #424242;border-radius:9px;color:#eee;cursor:pointer;width:fit-content}
+#activeTopic{color:#bdeedb;margin-left:8px}
+#topics{background:#151515;border:1px solid #414141;border-radius:12px;padding:8px}
 #topics details{margin:0}
-#topics summary,#topics a{padding:9px 10px}
-#topics a{display:block;margin-left:8px;border-radius:7px;color:#eee;text-decoration:none}
+#topics details>summary{padding:9px 10px;color:#bdeedb;cursor:pointer;font-weight:600}
+#topics a{display:block;margin:2px 0;padding:8px 10px;border-radius:7px;color:#eee;text-decoration:none;line-height:1.35}
 #topics a:hover,#topics a:focus-visible{background:#2b2b2b}
 #topics a[aria-current=page]{background:#c3f6e3;color:#10241d;font-weight:650}
-header h1{font-size:clamp(24px,3vw,38px)}
-
-header h1 a{color:inherit;text-decoration:none}
 @media(min-width:768px){
- #labMenu{width:auto;flex:1 1 660px}
+ .lab-layout{display:grid;grid-template-columns:clamp(194px,23vw,258px) minmax(0,1fr);gap:clamp(18px,3vw,42px);align-items:start}
+ .lab-sidebar{position:sticky;top:18px;max-height:calc(100dvh - 36px);overflow:auto;scrollbar-width:thin}
  #labMenu>summary{display:none}
- #topics{position:static;display:flex;flex-wrap:wrap;gap:6px;width:auto;max-height:none;overflow:visible;background:none;border:0;padding:0;box-shadow:none}
- #topics details{position:relative}
- #topics details>summary{background:#161616;border:1px solid #424242;border-radius:8px}
- #topics details>div{position:absolute;z-index:5;top:calc(100% + 5px);left:0;min-width:240px;max-height:55vh;overflow:auto;background:#1c1c1c;border:1px solid #444;border-radius:9px;padding:5px;box-shadow:0 12px 24px #0009}
- #topics details a{margin:0}
- #topics details a[aria-current=page]{background:#c3f6e3}
+ .lab-content>.card:first-child{margin-top:0;padding-top:0}
+}
+@media(max-width:767px){
+ #topics{position:fixed;z-index:8;left:0;top:0;bottom:0;width:min(310px,84vw);overflow:auto;border-radius:0 12px 12px 0;padding:12px;box-shadow:0 0 0 100vmax #0009}
+ #labMenu[open]>summary{position:fixed;z-index:9;left:12px;top:12px;max-width:calc(min(310px,84vw) - 24px)}
+ #labMenu[open] #topics{padding-top:68px}
 }
 </style>
 <main><header><div><h1><a href="./">Java Concurrency Lab</a></h1><p>Read the code, predict the result, then step through the console.</p></div><button id="fullscreen" hidden>Full screen</button></header>
-<section class="card"><div class="lab-nav"><details id="labMenu"><summary>Topics <span id="activeTopic"></span></summary><nav id="topics" aria-label="Lab topics"></nav></details><select id="scenario" hidden aria-label="Lab"></select><label id="variantLabel">Experiment<select id="variant"></select></label></div><section class="full-section" id="setup"><h2 class="section-title">Interactive experiment</h2><div class="mode" id="modes"></div><form id="settings" class="slider-grid"></form><div class="stats" id="stats" aria-hidden="true"></div><div class="metrics" id="metrics" aria-live="polite"></div></section></section>
+<div class="lab-layout"><aside class="lab-sidebar" aria-label="Topic navigation"><details id="labMenu"><summary>Topics <span id="activeTopic"></span></summary><nav id="topics" aria-label="Lab topics"></nav></details></aside><div class="lab-content"><section class="card"><div class="lab-nav"><select id="scenario" hidden aria-label="Lab"></select><label id="variantLabel">Experiment<select id="variant"></select></label></div><section class="full-section" id="setup"><h2 class="section-title">Interactive experiment</h2><div class="mode" id="modes"></div><form id="settings" class="slider-grid"></form><div class="stats" id="stats" aria-hidden="true"></div><div class="metrics" id="metrics" aria-live="polite"></div></section></section>
 <div class="workspace"><div class="live-actions"></div>
 <section class="card"><h2 class="section-title" id="example"></h2><p id="question" class="question"></p><div id="board" class="board"></div><details id="diagramWrap"><summary>View full diagram</summary><img class="visual" id="diagram" width="1400" alt=""></details><div class="diagram-links" id="diagramLinks"></div><details open><summary>View the Java or Spring example</summary><pre class="code"><code id="code"></code></pre></details></section>
 <section class="card console"><h2 class="section-title">Console output</h2><div class="actions"><button id="next" class="primary">Next step</button><button id="all">Run to end</button><button id="reset">Reset</button><span id="progress" aria-live="polite"></span></div><p id="empty">Choose Next step to reveal the first event.</p><div id="latest" class="outcome" aria-live="polite"></div><details><summary>Show console history</summary><ol id="timeline" class="timeline"></ol></details><details class="answer"><summary>Why it happens</summary><p id="answer"></p></details></section>
 </div>
-<p>Timelines model the stated assumptions. Real runtimes can vary with scheduling, contention, and configuration.</p></main>
+<p>Timelines model the stated assumptions. Real runtimes can vary with scheduling, contention, and configuration.</p></div></div></main>
 <script>
 'use strict';
 const event = (time, title, detail) => ({time,title,detail});
@@ -422,7 +425,7 @@ function selectScenario(){
   for(const link of el('topics').querySelectorAll('a')){
     if(link.dataset.topic===key){
       link.setAttribute('aria-current','page');
-      if(!wideScreen.matches)link.closest('details').open=true;
+      link.closest('details').open=true;
     }else link.removeAttribute('aria-current');
   }
   el('setup').hidden=!scenario.fields;
@@ -475,8 +478,7 @@ for(const [name,keys] of topicGroups){
    selectScenario();
    el('labMenu').open=wideScreen.matches;
    if(wideScreen.matches){
-     group.open=false;
-     summary.focus();
+     link.focus();
    }else el('labMenu').querySelector('summary').focus();
   });
   links.append(link);
@@ -497,7 +499,7 @@ el('labMenu').addEventListener('keydown',event=>{
 document.addEventListener('pointerdown',event=>{
  if(!el('labMenu').contains(event.target)){
   if(!wideScreen.matches)el('labMenu').open=false;
-  for(const group of el('topics').children)if(wideScreen.matches)group.open=false;
+
  }
 });
 function applyNavLayout(){
