@@ -59,6 +59,21 @@ header h1 a{color:inherit;text-decoration:none}
  #labMenu[open]>summary{position:fixed;z-index:9;left:12px;top:12px;max-width:calc(min(310px,84vw) - 24px)}
  #labMenu[open] #topics{padding-top:68px}
 }
+
+main{max-width:none;padding:0 18px 44px;background:transparent}
+header{padding:14px 0;margin:0}
+header h1{font-size:clamp(20px,2.5vw,30px);margin:0}
+.lab-content>.card:first-child{padding-top:0}
+#setup{margin-top:0}
+.slider-grid label{min-width:0}
+@media(min-width:768px){
+ :root{--sidebar-width:clamp(210px,20vw,270px)}
+ main{padding-left:calc(var(--sidebar-width) + clamp(18px,3vw,42px));padding-right:clamp(18px,3vw,42px)}
+ .lab-layout{display:block;margin-top:18px}
+ .lab-sidebar{position:fixed;inset:0 auto 0 0;width:var(--sidebar-width);max-height:none;overflow:auto;z-index:4;background:#151515;border-right:1px solid #363636}
+ #topics{border:0;border-radius:0;padding:18px 10px;min-height:100dvh}
+ .slider-grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
+}
 </style>
 <main><header><div><h1><a href="./">Java Concurrency Lab</a></h1><p>Read the code, predict the result, then step through the console.</p></div><button id="fullscreen" hidden>Full screen</button></header>
 <div class="lab-layout"><aside class="lab-sidebar" aria-label="Topic navigation"><details id="labMenu"><summary>Topics <span id="activeTopic"></span></summary><nav id="topics" aria-label="Lab topics"></nav></details></aside><div class="lab-content"><section class="card"><div class="lab-nav"><select id="scenario" hidden aria-label="Lab"></select><label id="variantLabel">Experiment<select id="variant"></select></label></div><section class="full-section" id="setup"><h2 class="section-title">Interactive experiment</h2><div class="mode" id="modes"></div><form id="settings" class="slider-grid"></form><div class="stats" id="stats" aria-hidden="true"></div><div class="metrics" id="metrics" aria-live="polite"></div></section></section>
@@ -391,16 +406,18 @@ function draw(){
 function reset(){
   const scenario=scenarios[el('scenario').value];
   const values={};
+  if(el('scenario').value==='executor'){
+    const core=el('settings').elements.namedItem('core');
+    const max=el('settings').elements.namedItem('max');
+    max.min=core.value;
+    max.previousElementSibling.textContent=max.value;
+  }
   for(const field of el('settings').elements){
     if(!field.reportValidity()) return;
     values[field.name]=field.type==='range'?field.valueAsNumber:field.value;
   }
-  if(el('scenario').value==='executor'){
-    if(queueMode==='Unbounded') values.queue=Number.MAX_SAFE_INTEGER;
-    if(values.max<values.core) values.max=values.core;
-    const core=el('settings').elements.namedItem('core'),max=el('settings').elements.namedItem('max');
-    max.min=core.value;
-    if(Number(max.value)<Number(core.value)){max.value=core.value;max.previousElementSibling.textContent=max.value;}
+  if(el('scenario').value==='executor'&&queueMode==='Unbounded'){
+    values.queue=Number.MAX_SAFE_INTEGER;
   }
   cursor=0;
   showExample();
