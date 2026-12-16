@@ -1,10 +1,13 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Java Concurrency Lab</title>
 <style>
 :root{color-scheme:dark;--ink:#eaf0fa;--muted:#9fb0c6;--bg:#101826;--panel:#172335;--line:#30425b;--accent:#83f0c7}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:36px 22px 70px}header{padding:32px;border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at top right,#224d55,transparent 65%),#172335}h1{font-size:clamp(32px,6vw,54px);line-height:1.05;margin:0 0 13px}h2{margin:0}p{margin:.5em 0;color:var(--muted)}.controls,.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;margin-top:18px}label{display:grid;gap:4px;color:var(--muted);font-size:14px}button,select,input{font:inherit;color:var(--ink);background:#111b2a;border:1px solid #536985;border-radius:8px;padding:8px 12px}input{width:104px}select{max-width:100%}button{cursor:pointer}button.primary{background:var(--accent);color:#10261f;border-color:transparent;font-weight:700}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.actions{margin-top:16px}.actions span{color:var(--muted);margin-left:auto}.timeline{list-style:none;margin:0;padding:0}.timeline li{display:grid;grid-template-columns:85px 1fr;gap:12px;border-top:1px solid var(--line);padding:12px 0}.timeline li:last-child strong{color:var(--accent)}time{color:var(--muted);font:14px ui-monospace,monospace;padding-top:4px}.answer{margin-top:16px;border-left:3px solid var(--accent);padding-left:12px}summary{cursor:pointer;color:var(--accent)}@media(max-width:480px){header,.card{padding:16px}.timeline li{grid-template-columns:62px 1fr}.actions span{margin-left:0}}
-</style>
-<main><header><h1>Java Concurrency Lab</h1><p>Predict the outcome, then step through Java and Spring concurrency scenarios.</p></header>
-<section class="card"><div class="controls"><label>Scenario<select id="scenario"></select></label><label id="variantLabel">Experiment<select id="variant"></select></label></div><p id="question"></p><form id="settings" class="controls"></form><div class="actions"><button id="reset">Reset</button><button id="next" class="primary">Next step</button><button id="all">Show all</button><span id="progress" aria-live="polite"></span></div></section>
-<section class="card"><h2>Timeline</h2><p id="empty">Choose Next step to reveal the first event.</p><ol id="timeline" class="timeline"></ol><details class="answer"><summary>Interview explanation</summary><p id="answer"></p></details></section>
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.workspace .card{min-width:0}.code{margin:14px 0 0;padding:16px;overflow:auto;background:#0c1421;border:1px solid var(--line);border-radius:10px;color:#bde1ff;font:14px/1.65 ui-monospace,monospace;white-space:pre}.console{background:#0c1421}.console .timeline li{font:14px/1.55 ui-monospace,monospace}.console .timeline li p{font:14px/1.55 system-ui,sans-serif}main{max-width:none;padding:28px clamp(16px,4vw,64px) 45px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}header button{white-space:nowrap}.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.setup{margin-top:14px}.setup[hidden],button[hidden]{display:none}.setup form{margin-top:10px}.section-title{font-size:22px}.question{color:var(--ink)}.variant-select label{max-width:100%}@media(max-width:820px){.workspace{grid-template-columns:1fr;gap:0}header{flex-wrap:wrap}}</style>
+<main><header><div><h1>Java Concurrency Lab</h1><p>Read the code, predict the result, then step through the console.</p></div><button id="fullscreen" hidden>Full screen</button></header>
+<section class="card"><div class="controls variant-select"><label>Lab<select id="scenario"></select></label><label id="variantLabel">Run<select id="variant"></select></label></div><details class="setup" id="setup"><summary>Change the lab settings</summary><form id="settings" class="controls"></form></details></section>
+<div class="workspace">
+<section class="card"><h2 class="section-title" id="example"></h2><p id="question" class="question"></p><pre class="code"><code id="code"></code></pre></section>
+<section class="card console"><h2 class="section-title">Console output</h2><div class="actions"><button id="next" class="primary">Next step</button><button id="all">Run to end</button><button id="reset">Reset</button><span id="progress" aria-live="polite"></span></div><p id="empty">Choose Next step to reveal the first event.</p><ol id="timeline" class="timeline"></ol><details class="answer"><summary>Why it happens</summary><p id="answer"></p></details></section>
+</div>
 <p>Timelines model the stated assumptions. Real runtimes can vary with scheduling, contention, and configuration.</p></main>
 <script>
 'use strict';
@@ -126,6 +129,9 @@ const scenarios = {
     'One carrier, plain sleep':[[0,'V1 sleeps','It unmounts from the carrier.'],[1,'V2 starts and sleeps','The same carrier can run V2 while V1 sleeps.'],[1001,'Both can finish','The sleeps overlap.']],
     'Java 21 monitor pinning':[[0,'V1 sleeps while holding A','It remains mounted. V2 has a different monitor but needs the only carrier.'],[1000,'V1 finishes sleeping','V2 starts and sleeps under its own monitor.'],[2000,'V2 finishes','The carrier was occupied through each pinned sleep.']],
     'Java 24 monitor behavior':[[0,'V1 sleeps while holding A','Monitor-related pinning is removed. The carrier becomes available.'],[1,'V2 sleeps under distinct B','The sleeps overlap. If both used A, mutual exclusion would still apply.'],[1001,'Both can finish','The separate monitors do not serialize the sleeps.']],
+    'Fixed pool, six sleeps':[[0,'Tasks 1 and 2 start','Two platform workers are available. Tasks 3–6 queue.'],[1000,'Tasks 3 and 4 start','Workers reuse the same threads after tasks 1 and 2 finish.'],[2000,'Tasks 5 and 6 start','The last pair leaves the queue.'],[3000,'All six finish','The lab measured approximately 3,023 ms.']],
+    'Virtual executor, six sleeps':[[0,'All six virtual tasks start or become runnable','Each sleeps for one second. Their waits can overlap.'],[1000,'All six can finish','The lab measured approximately 1,041 ms.']],
+    'Six calls, two semaphore permits':[[0,'Tasks 1 and 2 acquire permits','Four other virtual tasks wait for a permit.'],[1000,'First pair releases permits','Two more calls can start.'],[2000,'Second pair releases permits','The last two calls can start.'],[3000,'All six calls finish','The labels illustrate one possible scheduling order.']],
     'Semaphore and HTTP':[[0,'Four virtual handlers arrive','Two acquire permits and enter the provider call.'],[0,'Two requests cannot acquire permits','With immediate tryAcquire they can return HTTP 503.'],[3000,'Provider calls complete','Both permitted calls return success and release their permits.']]
   }),
   hikari: {title:'Database connection acquisition',question:'Which requests get connections, and which hit the acquisition timeout?',answer:'A transaction typically keeps a borrowed JDBC connection until commit or rollback. Active counts checked-out connections, including transactions that are temporarily idle in application code. Virtual threads do not raise the database pool limit.',fields:{connections:['Connections',2,1,20],hold:['Hold ms',3000,1,60000],timeout:['Timeout ms',1000,1,60000],requests:['Requests',3,1,40]},run:(_,values)=>poolModel(values)},
@@ -159,6 +165,34 @@ const scenarios = {
     'Explicit future executor':[[0,'Request submits supplier','supplyAsync receives a virtual-thread executor.'],[1,'Virtual worker runs supplier','The explicit executor determines thread type.'],[2,'Non-async continuation runs','It can run on the completion thread or inline when attaching to an already completed stage.']]
   })
 };
+const labExamples = {"lifecycle":["Employee onboarding and thread states","Thread worker = new Thread(() -> onboard(100), \"onboarding\");\nSystem.out.println(worker.getState()); // NEW\nworker.start();\nworker.join();\nSystem.out.println(worker.getState()); // TERMINATED","Which code runs on the worker, and when can main read its result?"],"monitor":["Sleep and notify on the same monitor","synchronized (monitor) {\n    while (!ready) {\n        monitor.wait();\n    }\n}\n// Notifier, in a separate thread\nsynchronized (monitor) {\n    ready = true;\n    monitor.notifyAll();\n}","Predict what the second thread sees while the first sleeps, then compare with wait()."],"race":["Two threads increment the same counter","counter++;                         // plain or volatile int\nsynchronized (lock) { counter++; }  // use one shared monitor\natomic.incrementAndGet();          // alternate fix","Both workers read 10. What does each write, and how many updates survive?"],"locks":["Two withdrawals compete for ₹1,000","lock.lock();\ntry {\n    if (balance < amount) return false;\n    balance -= amount;\n    return true;\n} finally {\n    lock.unlock();\n}","Predict the final balance after two ₹800 withdrawals, then flip the lock order in the deadlock variant."],"executor":["Seven submissions to a bounded pool","var pool = new ThreadPoolExecutor(\n        2, 4, 10, TimeUnit.SECONDS,\n        new ArrayBlockingQueue<>(2),\n        new ThreadPoolExecutor.AbortPolicy());","Predict the pool and queue size after task 4 and which thread handles task 7."],"callable":["Calculate tax and service charge","Future<Integer> tax = pool.submit(() -> calculateTax());\nFuture<Integer> fee = pool.submit(() -> calculateFee());\nint total = 1_000 + tax.get() + fee.get();","Run both submission orders. Which line prevents the second calculation from starting in the sequential case?"],"future":["Fetch the order, then its payment","CompletableFuture<String> result = fetchOrderAsync(executor)\n        .thenCompose(id -> fetchPaymentAsync(id, executor))\n        .thenApply(payment -> \"Payment: \" + payment)\n        .exceptionally(error -> \"Payment status unavailable\");","Follow the ID into the dependent lookup. Which stage runs if the lookup throws?"],"combine":["Combine the bill components","CompletableFuture<Integer> total = taxFuture.thenCombine(\n        feeFuture, (tax, fee) -> 1_000 + tax + fee);\nSystem.out.println(total.join());","Tax finishes first. At what point can thenCombine calculate the bill?"],"scheduling":["Remind a customer about an unpaid order","var reminder = scheduler.schedule(this::sendReminder, 2, SECONDS);\nscheduler.schedule(() -> reminder.cancel(false), 500, MILLISECONDS);","Will the reminder run if payment arrives at 500 ms? Then compare the two periodic schedules."],"virtual":["Six sleeping tasks and two payment permits","try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {\n    for (int i = 0; i < 6; i++) executor.execute(this::simulateCall);\n}\n// In the simulated provider call\nif (!permits.tryAcquire()) return unavailable();\ntry { return callProvider(); }\nfinally { permits.release(); }","Compare identical sleeps with one carrier, then see which requests get through a two-permit semaphore."],"hikari":["Two connections and one waiting request","spring.datasource.hikari.maximum-pool-size=2\nspring.datasource.hikari.connection-timeout=1000","Two transactions hold both connections for three seconds. When can the third request run SQL?"],"transaction":["Flush an order insert and force rollback","@Transactional\npublic void createOrder(Order order) {\n    orderRepo.saveAndFlush(order);\n    throw new IllegalStateException(\"Rollback demo\");\n}","Will the order exist after the rollback even though the SQL log shows INSERT?"],"isolation":["Two sessions read the same price","-- Session A, choose an isolation level first\nSTART TRANSACTION;\nSELECT price FROM lab_order WHERE id = 123;\n-- Session B updates the price to 120 and commits\n-- Session A repeats its SELECT before committing","Predict whether A sees 100 or 120 under each isolation level."],"propagation":["An order and a separately committed audit record","// Outer service calls a separate Spring bean\n@Transactional(propagation = Propagation.REQUIRES_NEW)\npublic void saveAudit(String orderId) {\n    auditRepository.save(new Audit(orderId));\n}","Predict which rows remain after outer rollback. Then picture the same call with only one pool connection."],"listener":["Tell the kitchen after order commit","@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)\npublic void notifyKitchen(OrderCreatedEvent event) {\n    System.out.println(\"Kitchen notified for \" + event.orderId());\n}","Publish the same event in commit and rollback runs. Which listeners fire?"],"asyncWrites":["Order rolls back while items remain","@Transactional\npublic void createOrder(OrderRequest request) {\n    orderRepo.save(request.order());\n    itemService.saveAsync(request.items());\n    throw new IllegalStateException(\"Fail order\");\n}","Predict which write can survive when the item repository uses its own worker transaction."],"context":["A worker is reused across two requests","try {\n    locationId.set(100);\n    handleRequest();\n} finally {\n    locationId.remove();\n}","The next task reads the same ThreadLocal on the same worker. What changes when cleanup is disabled?"],"mdc":["Carry req-101 into employee-1 logs","String requestId = MDC.get(\"requestId\"); // submitting thread\nreturn () -> {\n    try {\n        if (requestId != null) MDC.put(\"requestId\", requestId);\n        else MDC.remove(\"requestId\");\n        task.run();\n    } finally {\n        MDC.remove(\"requestId\"); // isolated worker in this lab\n    }\n};","Toggle the decorator and compare the request ID on the HTTP thread and the async worker."],"routing":["Follow the request across three executors","@Async(\"employeeExecutor\")\npublic CompletableFuture<String> inspect() {\n    return CompletableFuture.completedFuture(\n            Thread.currentThread().getName());\n}","Which thread runs the HTTP handler, the annotated method, and a further supplyAsync supplier?"]};
+const variantExamples = {
+"Fixed pool, six sleeps": ["Reuse two workers for six tasks","try (var pool = Executors.newFixedThreadPool(2)) {\n    for (int i = 0; i < 6; i++) pool.execute(() -> sleep(1000));\n}","How many groups of one-second waits fit on two workers?"],
+"Virtual executor, six sleeps": ["Give each of six tasks a virtual thread","try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {\n    for (int i = 0; i < 6; i++) pool.execute(() -> sleep(1000));\n}","Can six one-second waits overlap without six dedicated platform threads?"],
+"Six calls, two semaphore permits": ["Share two permits across six virtual threads","permits.acquire();\ntry {\n    Thread.sleep(1000);\n} finally {\n    permits.release();\n}","How many requests sleep inside the permitted section at once?"],
+"REQUIRED": ["Join the outer transaction","@Transactional(propagation = Propagation.REQUIRED)\npublic void saveAudit(String id) {\n    auditRepository.save(new Audit(id));\n}","Does the audit still exist after the caller rolls back?"],
+"NESTED savepoint": ["Create a savepoint on the outer transaction","@Transactional(propagation = Propagation.NESTED)\npublic void saveAudit(String id) {\n    auditRepository.save(new Audit(id));\n}","If the transaction manager supports savepoints, what remains after the inner scope rolls back and the outer transaction commits?"],
+"READ COMMITTED": ["Read twice under READ COMMITTED","SET TRANSACTION ISOLATION LEVEL READ COMMITTED;\nSTART TRANSACTION;\nSELECT price FROM lab_order WHERE id = 123;\n-- B updates the price and commits before A repeats SELECT","Can the second query see session B's committed update?"],
+"REPEATABLE READ": ["Read twice from one snapshot","SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;\nSTART TRANSACTION;\nSELECT price FROM lab_order WHERE id = 123;\n-- B updates the price and commits before A repeats SELECT","Will the repeated snapshot read return the old price?"],
+ 'Wait and notify': labExamples.monitor,
+ 'Combine tax and fees': labExamples.combine,
+ 'Async items': labExamples.asyncWrites,
+ 'Decorator enabled and cleaned': labExamples.mdc,
+ 'Decorator disabled': ['Submit work without a decorator', 'MDC.put("requestId", "req-101"); // HTTP thread\nasyncService.inspect();            // worker reads its own MDC', 'Will employee-1 see req-101?'],
+ 'Fixed rate': ['Run a check on a fixed cadence', 'scheduler.scheduleAtFixedRate(this::check, 0, 1, SECONDS);', 'The check takes 500 ms. Predict when the next run starts.'],
+ 'Fixed delay': ['Wait after the check finishes', 'scheduler.scheduleWithFixedDelay(this::check, 0, 1, SECONDS);', 'The check takes 500 ms. Predict when the next run starts.'],
+ 'Java 21 monitor pinning': ['Sleep inside synchronized on Java 21', 'synchronized (taskSpecificLock) {\n    Thread.sleep(1000);\n}', 'Both tasks have distinct locks and share one carrier. Will the sleeps overlap?'],
+ 'Java 24 monitor behavior': ['Repeat the monitor experiment on Java 24', 'synchronized (taskSpecificLock) {\n    Thread.sleep(1000);\n}', 'The tasks use distinct monitors. Which resources can the JVM reuse while they sleep?'],
+ 'One carrier, plain sleep': ['Sleep without holding a monitor', 'executor.execute(() -> sleep(1000));\nexecutor.execute(() -> sleep(1000));', 'Both tasks share one carrier. Can the second start before the first wakes up?'],
+ 'Get before second submission': ['Wait for tax before submitting the fee', 'int tax = pool.submit(() -> calculateTax()).get();\nint fee = pool.submit(() -> calculateFee()).get();', 'When does the second task get submitted?'],
+ 'Task fails': ['Read a failure from the Future', 'Future<Integer> tax = pool.submit(() -> {\n    throw new IllegalStateException("Tax unavailable");\n});\ntax.get();', 'What exception does get throw, and where is the original error?']
+};
+function showExample(){
+ const [title,code,question]=variantExamples[el('variant').value]??labExamples[el('scenario').value];
+ el('example').textContent=title;
+ el('code').textContent=code;
+ el('question').textContent=question;
+}
 const el=id=>document.getElementById(id);
 let steps=[],cursor=0;
 function option(select,value,label){select.add(new Option(label,value));}
@@ -183,6 +217,8 @@ function reset(){
     values[field.name]=field.type==='number'?field.valueAsNumber:field.value;
   }
   cursor=0;
+  showExample();
+  el('answer').parentElement.open=false;
   try{
     steps=scenario.run(el('variant').value,values);
     el('empty').textContent='Choose Next step to reveal the first event.';
@@ -191,14 +227,16 @@ function reset(){
 }
 function selectScenario(){
   const key=el('scenario').value, scenario=scenarios[key];
-  location.hash=key;
+  const requested=readLocation();
   el('question').textContent=scenario.question;
   el('answer').textContent=scenario.answer;
   el('variant').replaceChildren();
   el('variantLabel').hidden=!scenario.variants;
   el('variantLabel').style.display=scenario.variants?'grid':'none';
   for(const name of Object.keys(scenario.variants??{})) option(el('variant'),name,name);
+  if(requested.key===key && Object.hasOwn(scenario.variants??{},requested.variant)) el('variant').value=requested.variant;
   el('settings').replaceChildren();
+  el('setup').hidden=!scenario.fields;
   for(const [name,[label,initial,min,max]] of Object.entries(scenario.fields??{})){
     const wrapper=document.createElement('label');wrapper.textContent=label;
     const control=document.createElement(Array.isArray(initial)?'select':'input');control.name=name;
@@ -206,18 +244,33 @@ function selectScenario(){
     else{control.type='number';control.required=true;control.min=min;control.max=max;control.value=initial;}
     wrapper.append(control);el('settings').append(wrapper);
   }
+  writeLocation();
   reset();
 }
+function readLocation(){
+ const [key, encoded='']=location.hash.slice(1).split('/');
+ try{return {key,variant:decodeURIComponent(encoded)};}catch{return {key,variant:''};}
+}
+function writeLocation(){
+ const key=el('scenario').value, variant=el('variant').value;
+ history.replaceState(null,'','#'+key+(variant?'/'+encodeURIComponent(variant):''));
+}
 for(const [key,scenario] of Object.entries(scenarios)) option(el('scenario'),key,scenario.title);
-const requested=location.hash.slice(1);
+const requested=readLocation().key;
 el('scenario').value=Object.hasOwn(scenarios,requested)?requested:'executor';
 el('scenario').addEventListener('change',selectScenario);
-el('variant').addEventListener('change',reset);
+el('variant').addEventListener('change',()=>{writeLocation();reset();});
 el('settings').addEventListener('change',reset);
 el('settings').addEventListener('submit',e=>{e.preventDefault();reset();});
 el('reset').addEventListener('click',reset);
 el('next').addEventListener('click',()=>{cursor++;draw();});
 el('all').addEventListener('click',()=>{cursor=steps.length;draw();});
-window.addEventListener('hashchange',()=>{const key=location.hash.slice(1);if(Object.hasOwn(scenarios,key)&&key!==el('scenario').value){el('scenario').value=key;selectScenario();}});
+window.addEventListener('hashchange',()=>{const {key}=readLocation();if(Object.hasOwn(scenarios,key)){el('scenario').value=key;selectScenario();}});
+const full=el('fullscreen');
+if(document.fullscreenEnabled){
+ full.hidden=false;
+ full.addEventListener('click', async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch(error){full.textContent='Full screen unavailable';}});
+ document.addEventListener('fullscreenchange',()=>{full.textContent=document.fullscreenElement?'Exit full screen':'Full screen';});
+}
 selectScenario();
 </script></html>
