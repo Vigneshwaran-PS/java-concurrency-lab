@@ -2,11 +2,40 @@
 <style>
 :root{color-scheme:dark;--ink:#eaf0fa;--muted:#9fb0c6;--bg:#101826;--panel:#172335;--line:#30425b;--accent:#83f0c7}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:36px 22px 70px}header{padding:32px;border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at top right,#224d55,transparent 65%),#172335}h1{font-size:clamp(32px,6vw,54px);line-height:1.05;margin:0 0 13px}h2{margin:0}p{margin:.5em 0;color:var(--muted)}.controls,.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;margin-top:18px}label{display:grid;gap:4px;color:var(--muted);font-size:14px}button,select,input{font:inherit;color:var(--ink);background:#111b2a;border:1px solid #536985;border-radius:8px;padding:8px 12px}input{width:104px}select{max-width:100%}button{cursor:pointer}button.primary{background:var(--accent);color:#10261f;border-color:transparent;font-weight:700}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.actions{margin-top:16px}.actions span{color:var(--muted);margin-left:auto}.timeline{list-style:none;margin:0;padding:0}.timeline li{display:grid;grid-template-columns:85px 1fr;gap:12px;border-top:1px solid var(--line);padding:12px 0}.timeline li:last-child strong{color:var(--accent)}time{color:var(--muted);font:14px ui-monospace,monospace;padding-top:4px}.answer{margin-top:16px;border-left:3px solid var(--accent);padding-left:12px}summary{cursor:pointer;color:var(--accent)}@media(max-width:480px){header,.card{padding:16px}.timeline li{grid-template-columns:62px 1fr}.actions span{margin-left:0}}
 .workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.workspace .card{min-width:0}.code{margin:14px 0 0;padding:16px;overflow:auto;background:#0c1421;border:1px solid var(--line);border-radius:10px;color:#bde1ff;font:14px/1.65 ui-monospace,monospace;white-space:pre}.console{background:#0c1421}.console .timeline li{font:14px/1.55 ui-monospace,monospace}.console .timeline li p{font:14px/1.55 system-ui,sans-serif}main{max-width:none;padding:28px clamp(16px,4vw,64px) 45px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}header button{white-space:nowrap}.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.setup{margin-top:14px}.setup[hidden],button[hidden]{display:none}.setup form{margin-top:10px}.section-title{font-size:22px}.question{color:var(--ink)}.variant-select label{max-width:100%}@media(max-width:820px){.workspace{grid-template-columns:1fr;gap:0}header{flex-wrap:wrap}}html{scroll-behavior:smooth}body{background:#080b10}.card,header{background:#141921;border-color:#383d45}.topic-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:12px 0 0}.topic-list button{text-align:left;font-size:14px}.topic-list button[aria-pressed="true"],.mode button[aria-pressed="true"]{background:#ccf8e5;color:#0e3228;border-color:#ccf8e5}.controls input[type=range]{width:100%;padding:0;accent-color:#ccf8e5}.slider-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 22px}.slider-grid label{color:#ddd}.slider-grid output{font-size:21px;color:#fff}.mode{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.stats{display:flex;overflow:hidden;border-radius:10px;min-height:30px;background:#29313d;margin:16px 0 10px}.metrics{display:flex;flex-wrap:wrap;gap:8px}.metric{flex:1;min-width:115px;background:#202730;border-radius:10px;padding:10px}.metric strong{display:block;font-size:23px}.visual{width:100%;height:auto;display:block;margin:12px 0}.board{display:grid;gap:12px;margin-top:14px}.board section{border:1px solid #434954;border-radius:14px;padding:14px}.board h3{margin:0 0 10px;font-size:17px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px}.tile{border-radius:10px;padding:11px;text-align:center;color:#122031;background:#d8ebff}.tile.mint{background:#ccf8e5}.tile.amber{background:#fff1c5}.tile.red{background:#ffd8d4}.outcome{padding:12px;border-left:4px solid #83f0c7;margin:12px 0;background:#0b131c}.full-section{margin-top:16px}.diagram-links{display:flex;flex-wrap:wrap;gap:10px}.diagram-links a{color:#bce4ff}.workspace{display:block}header a{color:#83f0c7}.topic-list[hidden],section[hidden],.mode[hidden],.visual[hidden]{display:none}@media(min-width:900px){.slider-grid{grid-template-columns:repeat(2,minmax(220px,1fr))}}
+
+:root{--ink:#eee;--muted:#c5c5c5;--bg:#000;--panel:#181818;--line:#383838;--accent:#c3f6e3}
+main{max-width:1550px;padding:24px clamp(16px,5vw,76px) 60px}
+header{background:none;border:0;border-bottom:1px solid #333;border-radius:0;padding:0 0 16px}
+header p{display:none}
+.workspace{display:flex;flex-direction:column;gap:10px}
+.workspace .card,.card{background:#000;border:0;border-radius:0;padding:14px 0}
+.live-actions{padding:4px 0}.live-actions .actions{gap:8px}.live-actions #latest{margin:10px 0 0}
+.board{padding:14px;border:1px solid #333;border-radius:20px}
+.board section{background:#000;border:1px solid #333;border-radius:14px;padding:14px}
+.board section:has(.mint){border-color:#008a80}
+.board section:has(.mint) h3{color:#2abcae}
+.board section:has(.amber) h3{color:#e6952c}
+.board .tile{display:grid;place-items:center;text-align:center;border:0;border-radius:12px;padding:14px;font-size:clamp(14px,2vw,24px);min-height:60px}
+.board .tile.mint{background:#cdf8e7;color:#0a5748;min-height:90px}
+.board .tile.amber{background:#fff1c5;color:#913e0b}
+.board .tile.red{background:#ffd6d1;color:#711f1b}
+.board section:has(.amber) .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#setup{background:#191919;border:1px solid #414141;border-radius:24px;padding:clamp(16px,3vw,30px)}
+.mode button{border:0;background:none;border-radius:999px}
+.mode button[aria-pressed=true]{background:#2c2c2c;color:#fff}
+.slider-grid{display:grid;grid-template-columns:1fr;gap:18px}
+.slider-grid output{font-size:20px;font-weight:600}
+.slider-grid input[type=range]{width:100%;appearance:none;height:27px;border-radius:100px;background:#272727}
+.slider-grid input[type=range]::-webkit-slider-thumb{appearance:none;width:24px;height:24px;border-radius:50%;background:white}
+.slider-grid input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:white}
+.stats{height:27px;margin:18px 0 10px;border-radius:8px}
+.metric{background:none;border:0;padding:4px}.metric strong{font-size:clamp(22px,4vw,34px)}
+[hidden]{display:none!important}
 </style>
 <main><header><div><h1>Java Concurrency Lab</h1><p>Read the code, predict the result, then step through the console.</p></div><button id="fullscreen" hidden>Full screen</button></header>
 <section class="card"><h2 class="section-title">Choose a topic</h2><div class="topic-list" id="topics"></div><div class="controls variant-select full-section"><label>Lab<select id="scenario"></select></label><label id="variantLabel">Run<select id="variant"></select></label></div><section class="full-section" id="setup"><h2 class="section-title">Interactive experiment</h2><div class="mode" id="modes"></div><form id="settings" class="slider-grid"></form><div class="stats" id="stats" aria-hidden="true"></div><div class="metrics" id="metrics" aria-live="polite"></div></section></section>
-<div class="workspace">
-<section class="card"><h2 class="section-title" id="example"></h2><p id="question" class="question"></p><div id="board" class="board"></div><img class="visual" id="diagram" width="1400" alt=""><div class="diagram-links" id="diagramLinks"></div><details><summary>View the Java or Spring example</summary><pre class="code"><code id="code"></code></pre></details></section>
+<div class="workspace"><div class="live-actions"></div>
+<section class="card"><h2 class="section-title" id="example"></h2><p id="question" class="question"></p><div id="board" class="board"></div><details id="diagramWrap"><summary>View full diagram</summary><img class="visual" id="diagram" width="1400" alt=""></details><div class="diagram-links" id="diagramLinks"></div><details open><summary>View the Java or Spring example</summary><pre class="code"><code id="code"></code></pre></details></section>
 <section class="card console"><h2 class="section-title">Console output</h2><div class="actions"><button id="next" class="primary">Next step</button><button id="all">Run to end</button><button id="reset">Reset</button><span id="progress" aria-live="polite"></span></div><p id="empty">Choose Next step to reveal the first event.</p><div id="latest" class="outcome" aria-live="polite"></div><details><summary>Show console history</summary><ol id="timeline" class="timeline"></ol></details><details class="answer"><summary>Why it happens</summary><p id="answer"></p></details></section>
 </div>
 <p>Timelines model the stated assumptions. Real runtimes can vary with scheduling, contention, and configuration.</p></main>
@@ -123,7 +152,7 @@ const scenarios = {
     'Opposite order':[[0,'t1 holds A','The latch keeps it here until t2 holds B.'],[1,'t2 holds B','Both attempt their second acquisition.'],[2,'Circular wait','t1 needs B. t2 needs A. A monitor deadlock can be detected by ThreadMXBean.']],
     'Consistent order':[[0,'t1 gets A then B','t2 waits for A while holding neither lock.'],[1,'t1 exits','It releases B then A.'],[2,'t2 gets A then B','Both finish without a cycle.']]
   }),
-  executor: {title:'Thread pool and rejection',question:'Predict which task fills the queue, grows the pool or runs on the caller.',answer:'A ThreadPoolExecutor prefers core workers, then the queue, then extra workers. Every call checks capacity again. During CallerRunsPolicy, regular workers continue and the submitting thread pauses until its inline task finishes.', fields:{core:['Core',2,1,12],max:['Maximum',4,1,20],queue:['Queue slots',2,1,10000],tasks:['Tasks',7,1,40],duration:['Task ms',1000,1,60000],gap:['Arrival gap ms',0,0,60000],policy:['Policy',['AbortPolicy','CallerRunsPolicy']]},run:(_,values)=>executorModel(values)},
+  executor: {title:'Thread pool and rejection',question:'Predict which task fills the queue, grows the pool or runs on the caller.',answer:'A ThreadPoolExecutor prefers core workers, then the queue, then extra workers. Every call checks capacity again. During CallerRunsPolicy, regular workers continue and the submitting thread pauses until its inline task finishes.', fields:{core:['Core pool size',2,1,12],max:['Maximum pool size',5,1,20],queue:['Queue capacity',10,1,10000],tasks:['Submitted tasks',20,1,40],duration:['Task ms',1000,1,60000],gap:['Arrival gap ms',0,0,60000],policy:['Policy',['AbortPolicy','CallerRunsPolicy']]},run:(_,values)=>executorModel(values)},
   callable: scripted('Callable and Future.get()','When does the caller wait, and what happens to the second task?', 'Callable returns a result and can throw. Future.get() waits for completion and reports a task failure through ExecutionException. Submit independent work before waiting when you want overlap.',{
     'Submit both first':[[0,'Submit tax and service charge','Two workers start independently. main reaches tax.get().'],[2000,'Tax returns ₹50','main reaches service.get().'],[3000,'Service returns ₹100','Bill ₹1,150. Both tasks took about 3 seconds together.']],
     'Get before second submission':[[0,'Submit tax','main calls tax.get() before submitting service work.'],[2000,'Tax returns ₹50','Only now can main submit service work.'],[5000,'Service returns ₹100','Bill ₹1,150 after about 5 seconds.']],
@@ -207,7 +236,7 @@ const variantExamples = {
 function showExample(){
  const [title,code,question]=variantExamples[el('variant').value]??labExamples[el('scenario').value];
  el('example').textContent=title;
- el('code').textContent=code;
+ el('code').textContent=el('variant').value==='Wait and notify'?"public class WaitingThreadDemo {\n    private final Object monitor = new Object();\n    private boolean ready;\n\n    public static void main(String[] args) throws InterruptedException {\n        var demo = new WaitingThreadDemo();\n        var waiter = new Thread(demo::awaitReady, \"waiter\");\n        var notifier = new Thread(demo::signalReady, \"notifier\");\n        waiter.start();\n        try {\n            long deadline = System.nanoTime() + 2_000_000_000L;\n            while (waiter.getState() != Thread.State.WAITING) {\n                if (System.nanoTime() - deadline >= 0) {\n                    throw new IllegalStateException(\"Waiter did not reach WAITING\");\n                }\n                Thread.sleep(1);\n            }\n            System.out.println(\"Waiter state: \" + waiter.getState());\n        } finally {\n            notifier.start();\n            notifier.join();\n            waiter.join();\n        }\n    }\n\n    private void awaitReady() {\n        synchronized (monitor) {\n            try {\n                while (!ready) {\n                    monitor.wait();\n                }\n                System.out.println(\"Waiter: ready is true\");\n            } catch (InterruptedException e) {\n                Thread.currentThread().interrupt();\n            }\n        }\n    }\n\n    private void signalReady() {\n        synchronized (monitor) {\n            ready = true;\n            System.out.println(\"Notifier: signaling waiters\");\n            monitor.notifyAll();\n        }\n    }\n}":code;
  el('question').textContent=question;
 }
 const el=id=>document.getElementById(id);
@@ -235,10 +264,21 @@ function renderBoard(){
  board.replaceChildren();links.replaceChildren();
  el('latest').hidden=!current;
  el('latest').textContent=current?current.time+' ms | '+current.title+' — '+current.detail:'';
+ const lockCards={
+ 'Withdrawal':[['Ready','Ready'],['Holds account lock','Waiting for the lock'],['Released lock · ₹200 remains','Ready to acquire the lock'],['Withdrew ₹800','Withdrawal rejected · ₹200 remains']],
+ 'Opposite order':[['Ready','Ready'],['Holds A','Ready'],['Holds A · waiting for B','Holds B · waiting for A'],['Blocked on B','Blocked on A']],
+ 'Consistent order':[['Ready','Ready'],['Holds A and B','Waiting for A · holds neither lock'],['Released A and B','Ready to acquire A'],['Finished','Acquires A and B · finishes']]
+ };
+ if(kind==='locks'){
+  const mode=el('variant').value;
+  addTiles(board,mode,lockCards[mode][cursor].map((state,i)=>'Thread '+(i+1)+' · '+state),mode==='Opposite order'&&cursor===3?'red':'mint');
+ }
  const image=kind==='scheduling'&&el('variant').value==='Cancel while running'?'cancel-running':kind;
  diagram.src='diagrams/'+image+'.png';
  diagram.alt=topicLabels[kind]+' diagram';
  diagram.hidden=kind==='executor'||kind==='hikari';
+ el('diagramWrap').hidden=diagram.hidden;
+ board.hidden=!['locks','executor','hikari'].includes(kind);
  if(kind==='executor'||kind==='hikari'){
   const link=document.createElement('a');link.href='diagrams/'+(kind==='executor'?'executor-decision':'hikari')+'.png';
   link.textContent=kind==='executor'?'View admission flowchart':'View connection pool diagram';
@@ -268,7 +308,7 @@ function renderMetrics(){
  if(!step?.state || !['executor','hikari'].includes(kind))return;
  const state=step.state;
  const values=kind==='executor'?
-  [['Executing',state.workers.filter(w=>w.task!==null).length],['Queued',state.waiting.length],['Rejected',state.rejected],['Completed',state.completed]]:
+  [['Executing',state.workers.filter(w=>w.task!==null).length],['Queued',state.waiting.length],['Rejected',state.rejected],...(state.completed?[['Completed',state.completed]]:[]),...(state.caller!==null?[['Caller',1]]:[])]:
   [['Active',state.busy.length],['Waiting',state.waiting.length],['Idle',state.connections-state.busy.length]];
  const total=values.reduce((sum,item)=>sum+item[1],0);
  values.forEach(([label,count],i)=>{
@@ -319,7 +359,7 @@ function reset(){
     values[field.name]=field.type==='range'?field.valueAsNumber:field.value;
   }
   if(el('scenario').value==='executor'){
-    if(queueMode!=='Bounded') values.queue=Number.MAX_SAFE_INTEGER;
+    if(queueMode==='Unbounded') values.queue=Number.MAX_SAFE_INTEGER;
     if(values.max<values.core) values.max=values.core;
     const core=el('settings').elements.namedItem('core'),max=el('settings').elements.namedItem('max');
     max.min=core.value;
@@ -359,6 +399,7 @@ function selectScenario(){
     }
     wrapper.append(control);el('settings').append(wrapper);
   }
+  el('diagramWrap').open=false;
   modeButtons();
   writeLocation();
   reset();
@@ -380,7 +421,7 @@ for(const [key,scenario] of Object.entries(scenarios)){
 const requested=readLocation().key;
 el('scenario').value=Object.hasOwn(scenarios,requested)?requested:'executor';
 el('scenario').addEventListener('change',selectScenario);
-el('variant').addEventListener('change',()=>{writeLocation();reset();});
+el('variant').addEventListener('change',()=>{el('diagramWrap').open=el('variant').value==='Cancel while running';writeLocation();reset();});
 el('settings').addEventListener('change',reset);
 el('settings').addEventListener('submit',e=>{e.preventDefault();reset();});
 el('reset').addEventListener('click',reset);
@@ -393,5 +434,8 @@ if(document.fullscreenEnabled){
  full.addEventListener('click', async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch(error){full.textContent='Full screen unavailable';}});
  document.addEventListener('fullscreenchange',()=>{full.textContent=document.fullscreenElement?'Exit full screen':'Full screen';});
 }
+const controls=el('next').parentElement;
+document.querySelector('.live-actions').append(controls,el('empty'),el('latest'));
 selectScenario();
+el('diagramWrap').open=el('variant').value==='Cancel while running';
 </script></html>
