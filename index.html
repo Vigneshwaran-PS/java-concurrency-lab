@@ -91,6 +91,10 @@ header h1{font-size:clamp(20px,2.5vw,30px);margin:0}
 .embedded-lab .lab-layout{display:block;margin:0}
 .embedded-lab .slider-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px 16px}
 .embedded-lab #setup{padding:14px}
+
+.embedded-lab .embedded-section{margin:14px 0 0}
+.embedded-lab .embedded-section h3{margin:0 0 8px;font-size:16px;color:var(--ink)}
+.embedded-lab .embedded-section .code{margin-top:0}
 </style>
 <main><header><div><h1><a href="./">Java Concurrency Lab</a></h1><p>Read the code, predict the result, then step through the console.</p></div><nav class="site-nav" aria-label="Site"><a href="guides/">Guides</a><a href="./" aria-current="page">Simulator</a><button id="fullscreen" hidden>Full screen</button></nav></header>
 <div class="lab-layout"><aside class="lab-sidebar" aria-label="Topic navigation"><details id="labMenu"><summary>Topics <span id="activeTopic"></span></summary><nav id="topics" aria-label="Lab topics"></nav></details></aside><div class="lab-content"><section class="card"><div class="lab-nav"><select id="scenario" hidden aria-label="Lab"></select><label id="variantLabel">Experiment<select id="variant"></select></label></div><section class="full-section" id="setup" tabindex="-1"><h2 class="section-title">Interactive experiment</h2><div class="mode" id="modes"></div><form id="settings" class="slider-grid"></form><div class="stats" id="stats" aria-hidden="true"></div><div class="metrics" id="metrics" aria-live="polite"></div></section></section>
@@ -440,7 +444,7 @@ function reset(){
   }
   cursor=0;
   showExample();
-  el('answer').parentElement.open=false;
+  if(!embedded) el('answer').parentElement.open=false;
   try{
     steps=scenario.run(el('variant').value,values);
     el('empty').textContent='Choose Next step to reveal the first event.';
@@ -601,7 +605,21 @@ document.querySelector('.live-actions').append(controls,el('empty'),el('latest')
 openRoute(!embedded && Boolean(location.hash));
 if(embedded){
  const main=document.querySelector('main');
- el('code').closest('details').open=false;
+ for(const [details,label] of [
+  [el('diagramWrap'),'Diagram'],
+  [el('code').closest('details'),'Code example'],
+  [el('timeline').closest('details'),'Console history'],
+  [el('answer').closest('details'),'Why it happens']
+ ]){
+  const section=document.createElement('section');
+  section.className=[details.className,'embedded-section'].filter(Boolean).join(' ');
+  section.id=details.id;
+  section.hidden=details.hidden;
+  const heading=document.createElement('h3');
+  heading.textContent=label;
+  section.append(heading,...Array.from(details.children).filter(child=>child.tagName!=='SUMMARY'));
+  details.replaceWith(section);
+ }
  const observer=new ResizeObserver(()=>{
   window.parent.postMessage({type:'concurrency-lab-height',height:Math.ceil(main.getBoundingClientRect().height)},location.origin);
  });
