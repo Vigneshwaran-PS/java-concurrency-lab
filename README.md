@@ -1,13 +1,27 @@
-# Java Concurrency Lab
+# Learning Lab
 
-Open `index.html` in a browser to explore 15 interactive sections. The app runs locally and uses no network dependencies. Executor saturation and connection acquisition are computed from the controls. The other sections walk through curated timelines so the important interleavings are easy to reproduce.
+A static site for everything I am learning, organized by subject. Open `index.html` in a browser, or serve the folder with any static server.
 
-Use a scenario's fragment to link straight to it, for example `index.html#callable`, `index.html#hikari`, or `index.html#context`. The three article drafts use relative links so they also work from the published site. When pasting into Medium, replace relative simulator links with the published HTTPS URL plus the same fragment.
+## Layout
 
-## Publish the simulator on GitHub Pages
+| Path | What it is |
+| --- | --- |
+| `index.html` | Home page. Subjects, their guides, and planned subjects. |
+| `guides/` | One HTML page per guide, plus the shared sidebar (`course-nav.js`) and styles (`guides.css`). |
+| `simulator.html` | Interactive experiments. Link to one with a fragment, for example `simulator.html#callable/Task%20fails`. |
+| `diagrams/` | Images used by the guides and the simulator. |
 
-Add the files to the root of a new repository and push to your publishing branch. In repository settings, open Pages and select that branch and the root folder as the source. Use the HTTPS URL shown in Pages settings as the base for links in Medium and LinkedIn.
+Each lesson follows the same order: concept, code, expected output, step-through simulation, common mistakes.
 
-The model includes discrete scheduling assumptions. The connection simulation gives a return at the exact deadline priority over timeout. Real boundary outcomes depend on timing. The executor simulation models a single submitter, FIFO queueing, and no idle worker retirement during the run.
+## Add a subject or a guide
 
-Start with the Thread Pool scenario to see how the executor admits, queues, and rejects tasks.
+1. Write the guide as `guides/<name>.html`. Copy an existing guide for the header, sidebar and scripts.
+2. Add the guide to the sidebar block (`<nav aria-label="Course topics">`) in every page under `guides/`.
+3. On `index.html`, add an `<li>` to the subject's card, or copy a subject card for a new subject. Move a "Coming next" card into the subjects when you start it.
+4. Links to the simulator from a guide (`../simulator.html#topic/Experiment`) automatically become embedded step-through labs.
+
+## Publish on GitHub Pages
+
+In repository settings, open Pages and deploy from the `main` branch, root folder. Keep the repository public on GitHub Free, or Pages is unpublished.
+
+Old links of the form `index.html#topic/...` still work: the home page forwards them to `simulator.html`.

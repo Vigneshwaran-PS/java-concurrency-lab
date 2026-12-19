@@ -1,6 +1,6 @@
 'use strict';
 
-const simulator = new URL('../', location.href);
+const simulator = new URL('../simulator.html', location.href);
 const groups = new Map();
 const frames = new Map();
 

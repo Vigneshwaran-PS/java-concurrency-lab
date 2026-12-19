@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Java Concurrency Lab</title><link rel="stylesheet" href="guides.css?v=portal3"><link rel="stylesheet" href="../code-tools.css"><script defer src="../code-tools.js"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="./"><span class="brand-icon" aria-hidden="true">J</span>Java Concurrency Lab</a><nav aria-label="Site"><a href="./" aria-current="page">Guides</a><a href="../">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>1. Java threads and Spring pools</summary><details class="unit" open><summary>Thread basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#cores-os-threads-and-scheduling">Cores and scheduling</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#starting-a-thread-and-waiting-for-it">Start and join</a><a href="#which-thread-state-am-i-actually-seeing">Thread states and monitors</a><a href="#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a></details><details class="unit"><summary>Shared state</summary><a href="#shared-state-visibility-and-atomicity">Visibility and atomicity</a><a href="#compare-and-set-for-a-conditional-update">Compare-and-set</a><a href="#volatile-flags-and-state-in-spring-beans">State in Spring beans</a><a href="#choose-the-lock-scope">Choosing a lock scope</a><a href="#reentrantlock-lock-ownership-and-deadlocks">Locks and deadlocks</a></details><details class="unit"><summary>Executors and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools and backpressure</a><a href="#rejection-policies-and-pool-isolation">Rejection and pool isolation</a><a href="#getting-a-callable-result-with-futureget">Callable and Future</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit"><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads</a><a href="#carriers-and-the-virtual-thread-scheduler">Carriers and the scheduler</a><a href="#limit-resources-not-threads">Limit resources, not threads</a><a href="#async-named-executors-and-virtual-http-handlers">Spring async executors</a><a href="#configure-tomcats-request-threads">Tomcat request threads</a><a href="#size-request-threads-with-littles-law">Little’s law</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Custom Spring thread pool</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details><details class="chapter" data-page="database"><summary>2. Database pools and transactions</summary><details class="unit"><summary>Connections</summary><a href="database.html#what-does-a-transaction-hold">What a transaction holds</a><a href="database.html#reading-hikaricp-under-load">HikariCP under load</a><a href="database.html#a-connection-pool-is-not-a-thread-pool">Connection pool vs thread pool</a><a href="database.html#size-the-pool-against-the-database">Sizing the pool</a><a href="database.html#match-app-pool-metrics-to-mysql-activity">MySQL diagnostics</a></details><details class="unit"><summary>Transactions</summary><a href="database.html#acid-and-the-difference-between-flush-and-commit">ACID, flush, and commit</a><a href="database.html#isolation-with-concrete-reads">Isolation levels</a><a href="database.html#transaction-propagation">Propagation</a><a href="database.html#when-async-writes-survive-a-caller-rollback">Async writes and rollback</a><a href="database.html#send-an-event-after-the-order-commits">Transaction events</a></details><details class="unit"><summary>Practice</summary><a href="database.html#more-experiments">More experiments</a><a href="database.html#references">References</a></details></details><details class="chapter" data-page="threadlocal"><summary>3. ThreadLocal and MDC</summary><details class="unit"><summary>Context propagation</summary><a href="threadlocal.html#threadlocal-stores-a-value-per-thread">ThreadLocal basics</a><a href="threadlocal.html#request-flow-and-taskdecorator">Request flow and TaskDecorator</a><a href="threadlocal.html#mdc-for-correlated-logs">MDC and logging</a><a href="threadlocal.html#context-to-propagate-across-the-async-boundary">Context across async boundaries</a></details><details class="unit"><summary>Practice</summary><a href="threadlocal.html#more-experiments">More experiments</a><a href="threadlocal.html#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=portal3"><link rel="stylesheet" href="../code-tools.css"><script defer src="../code-tools.js"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>1. Java threads and Spring pools</summary><details class="unit" open><summary>Thread basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#cores-os-threads-and-scheduling">Cores and scheduling</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#starting-a-thread-and-waiting-for-it">Start and join</a><a href="#which-thread-state-am-i-actually-seeing">Thread states and monitors</a><a href="#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a></details><details class="unit"><summary>Shared state</summary><a href="#shared-state-visibility-and-atomicity">Visibility and atomicity</a><a href="#compare-and-set-for-a-conditional-update">Compare-and-set</a><a href="#volatile-flags-and-state-in-spring-beans">State in Spring beans</a><a href="#choose-the-lock-scope">Choosing a lock scope</a><a href="#reentrantlock-lock-ownership-and-deadlocks">Locks and deadlocks</a></details><details class="unit"><summary>Executors and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools and backpressure</a><a href="#rejection-policies-and-pool-isolation">Rejection and pool isolation</a><a href="#getting-a-callable-result-with-futureget">Callable and Future</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit"><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads</a><a href="#carriers-and-the-virtual-thread-scheduler">Carriers and the scheduler</a><a href="#limit-resources-not-threads">Limit resources, not threads</a><a href="#async-named-executors-and-virtual-http-handlers">Spring async executors</a><a href="#configure-tomcats-request-threads">Tomcat request threads</a><a href="#size-request-threads-with-littles-law">Little’s law</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Custom Spring thread pool</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details><details class="chapter" data-page="database"><summary>2. Database pools and transactions</summary><details class="unit"><summary>Connections</summary><a href="database.html#what-does-a-transaction-hold">What a transaction holds</a><a href="database.html#reading-hikaricp-under-load">HikariCP under load</a><a href="database.html#a-connection-pool-is-not-a-thread-pool">Connection pool vs thread pool</a><a href="database.html#size-the-pool-against-the-database">Sizing the pool</a><a href="database.html#match-app-pool-metrics-to-mysql-activity">MySQL diagnostics</a></details><details class="unit"><summary>Transactions</summary><a href="database.html#acid-and-the-difference-between-flush-and-commit">ACID, flush, and commit</a><a href="database.html#isolation-with-concrete-reads">Isolation levels</a><a href="database.html#transaction-propagation">Propagation</a><a href="database.html#when-async-writes-survive-a-caller-rollback">Async writes and rollback</a><a href="database.html#send-an-event-after-the-order-commits">Transaction events</a></details><details class="unit"><summary>Practice</summary><a href="database.html#more-experiments">More experiments</a><a href="database.html#references">References</a></details></details><details class="chapter" data-page="threadlocal"><summary>3. ThreadLocal and MDC</summary><details class="unit"><summary>Context propagation</summary><a href="threadlocal.html#threadlocal-stores-a-value-per-thread">ThreadLocal basics</a><a href="threadlocal.html#request-flow-and-taskdecorator">Request flow and TaskDecorator</a><a href="threadlocal.html#mdc-for-correlated-logs">MDC and logging</a><a href="threadlocal.html#context-to-propagate-across-the-async-boundary">Context across async boundaries</a></details><details class="unit"><summary>Practice</summary><a href="threadlocal.html#more-experiments">More experiments</a><a href="threadlocal.html#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
 <p>I submitted seven tasks to a pool with two core workers, four maximum
 workers, and two queue slots. Task 7 was rejected. Then I switched the
@@ -159,7 +159,7 @@ public class ThreadTaskDemo {
 local variable in that worker. The main thread uses <code>join()</code>
 to wait for the worker to finish. The Callable and Future section shows
 how to retrieve a result from another thread. <a
-href="../#callable/Call%20directly%20on%20a%20Thread">Try direct
+href="../simulator.html#callable/Call%20directly%20on%20a%20Thread">Try direct
 Callable execution</a>.</p>
 <h2 id="starting-a-thread-and-waiting-for-it">Starting a thread and
 waiting for it</h2>
@@ -176,7 +176,7 @@ waiting for it</h2>
     }
 }</code></pre>
 <p class="try-exercise"><strong>Try it.</strong> <a
-href="../#lifecycle/Daemon%20and%20join">Does the worker finish before
+href="../simulator.html#lifecycle/Daemon%20and%20join">Does the worker finish before
 main exits, with and without join()?</a> Use <strong>Next
 step</strong> to reveal what happens.</p>
 <p><img src="../diagrams/lifecycle.png"
@@ -279,9 +279,9 @@ signals. The waiter must reacquire the monitor and recheck
 <code>ready</code> before continuing. The <code>while</code> loop
 handles wakeups where the condition is still false.</p>
 <p class="try-exercise"><strong>Try it.</strong> <a
-href="../#lifecycle/Sleep%20and%20contention">Predict what the second
+href="../simulator.html#lifecycle/Sleep%20and%20contention">Predict what the second
 thread sees while the first sleeps inside synchronized</a>, then compare
-with <a href="../#lifecycle/Wait%20and%20notify">wait() and
+with <a href="../simulator.html#lifecycle/Wait%20and%20notify">wait() and
 notifyAll()</a>.</p>
 <p><img src="../diagrams/lifecycle.png"
 alt="Thread states and monitor ownership during sleep, wait, and notify" /></p>
@@ -403,7 +403,7 @@ counter’s lock.</p>
     }
 }</code></pre>
 <p class="try-exercise"><strong>Try it.</strong> <a
-href="../#race/Plain%20or%20volatile%20%2B%2B">Both workers read 10.
+href="../simulator.html#race/Plain%20or%20volatile%20%2B%2B">Both workers read 10.
 What does each write, and how many updates survive?</a> Use <strong>Next
 step</strong> to reveal what happens.</p>
 <p><img src="../diagrams/race.png"
@@ -541,9 +541,9 @@ public class WithdrawalDemo {
         System.out.println(&quot;Balance: &quot; + account.balance);
     }
 }</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a href="../#locks/Withdrawal">Compare two
-withdrawals</a>, then try <a href="../#locks/Opposite%20order">opposite
-lock order</a> and <a href="../#locks/Consistent%20order">consistent
+<p class="try-exercise"><strong>Try it.</strong> <a href="../simulator.html#locks/Withdrawal">Compare two
+withdrawals</a>, then try <a href="../simulator.html#locks/Opposite%20order">opposite
+lock order</a> and <a href="../simulator.html#locks/Consistent%20order">consistent
 lock order</a>.</p>
 <p><img src="../diagrams/locks.png"
 alt="Shared balance, circular wait, and consistent lock order" /></p>
@@ -601,7 +601,7 @@ public class FixedPoolDemo {
 <p>A bounded pool adds a limit on how many tasks can wait. The following
 experiment uses two core workers, four maximum workers, and two queue
 slots.</p>
-<p class="try-exercise"><strong>Try it.</strong> <a href="../#executor">Open the bounded-pool
+<p class="try-exercise"><strong>Try it.</strong> <a href="../simulator.html#executor">Open the bounded-pool
 simulator</a> and set core size to 2, maximum size to 4, queue capacity
 to 2, and submitted tasks to 7. Which thread handles task 7?</p>
 <p><img src="../diagrams/fixed-pool.png"
@@ -698,7 +698,7 @@ and repeat. With the bounded queue the snapshots are <strong>2/0, 2/2,
 3/2, 4/2</strong>, and task 7 is rejected. With the effectively
 unbounded queue the pool stays at two workers and all seven submissions
 are accepted. For CallerRunsPolicy, use the <a
-href="../#executor">executor simulator</a>. If you adapt the code, give
+href="../simulator.html#executor">executor simulator</a>. If you adapt the code, give
 the overflow task work that can finish without waiting for the
 submitting thread to open the latch.</p>
 <h3
@@ -778,9 +778,9 @@ you a Future directly.</p>
 Future&lt;Integer&gt; fee = pool.submit(() -&gt; calculateFee());
 int total = 1_000 + tax.get() + fee.get();</code></pre>
 <p class="try-exercise"><strong>Try it.</strong> Compare <a
-href="../#callable/Submit%20both%20first">submitting both tasks
+href="../simulator.html#callable/Submit%20both%20first">submitting both tasks
 first</a> with <a
-href="../#callable/Get%20before%20second%20submission">waiting before
+href="../simulator.html#callable/Get%20before%20second%20submission">waiting before
 submitting the second task</a>.</p>
 <p><img src="../diagrams/callable.png"
 alt="Parallel and sequential Future.get timelines for a bill" /></p>
@@ -832,7 +832,7 @@ roughly three seconds and the serial run takes roughly five. In fail
 mode, get exposes ExecutionException with the tax error as its cause.
 Executor close still waits for any accepted task that is running. In an
 interview, explain how submitting both tasks before the first get makes
-overlap possible. <a href="../#callable/Submit%20both%20first">Replay
+overlap possible. <a href="../simulator.html#callable/Submit%20both%20first">Replay
 the Callable timeline</a></p>
 <h3 id="wait-for-a-group-with-invokeall">Wait for a group with
 invokeAll</h3>
@@ -869,7 +869,7 @@ public class PaymentFutureDemo {
     }
 }</code></pre>
 <p class="try-exercise"><strong>Try it.</strong> <a
-href="../#future/Compose%20then%20apply">Follow the ID into the
+href="../simulator.html#future/Compose%20then%20apply">Follow the ID into the
 dependent lookup. Which stage runs if the lookup throws?</a> Use
 <strong>Next step</strong> to reveal what happens.</p>
 <p><img src="../diagrams/future.png"
@@ -879,7 +879,7 @@ alt="Independent and dependent CompletableFuture stages" /></p>
         feeFuture, (tax, fee) -&gt; 1_000 + tax + fee);
 System.out.println(total.join());</code></pre>
 <p class="try-exercise"><strong>Try it.</strong> <a
-href="../#future/Combine%20tax%20and%20fees">Tax finishes first. At what
+href="../simulator.html#future/Combine%20tax%20and%20fees">Tax finishes first. At what
 point can thenCombine calculate the bill?</a> Use <strong>Next
 step</strong> to reveal what happens.</p>
 <table>
@@ -984,9 +984,9 @@ public class ReminderDemo {
     }
 }</code></pre>
 <p class="try-exercise"><strong>Try it.</strong> <a
-href="../#scheduling/Cancel%20reminder">Cancel the payment reminder</a>,
-then compare <a href="../#scheduling/Fixed%20rate">fixed rate</a> with
-<a href="../#scheduling/Fixed%20delay">fixed delay</a>.</p>
+href="../simulator.html#scheduling/Cancel%20reminder">Cancel the payment reminder</a>,
+then compare <a href="../simulator.html#scheduling/Fixed%20rate">fixed rate</a> with
+<a href="../simulator.html#scheduling/Fixed%20delay">fixed delay</a>.</p>
 <p><img src="../diagrams/scheduling.png"
 alt="Fixed rate and fixed delay start times with a cancellation example" /></p>
 <p><img src="../diagrams/cancel-running.png"
@@ -1014,7 +1014,7 @@ scheduler.scheduleWithFixedDelay(this::check, 0, 1, TimeUnit.SECONDS);</code></p
 <p>Run those as separate experiments with the same 500 ms check. Predict
 the start times before opening <strong>Fixed rate</strong> or
 <strong>Fixed delay</strong>.</p>
-<p>Now try the <a href="../#scheduling/Cancel%20while%20running">Cancel
+<p>Now try the <a href="../simulator.html#scheduling/Cancel%20while%20running">Cancel
 while running lab</a>. The task starts at 2 seconds and cancellation
 succeeds at 4 seconds. The Future is canceled and done, so get throws
 CancellationException. Because the call was cancel(false), the worker is
@@ -1112,11 +1112,11 @@ public class VirtualThreadDemo {
     }
 }</code></pre>
 <p class="try-exercise"><strong>Try it.</strong> Compare <a
-href="../#virtual/Fixed%20pool%2C%20six%20sleeps">six tasks in a fixed
+href="../simulator.html#virtual/Fixed%20pool%2C%20six%20sleeps">six tasks in a fixed
 pool</a> with <a
-href="../#virtual/Virtual%20executor%2C%20six%20sleeps">six virtual
+href="../simulator.html#virtual/Virtual%20executor%2C%20six%20sleeps">six virtual
 threads</a>. Then try <a
-href="../#virtual/Six%20calls%2C%20two%20semaphore%20permits">limiting
+href="../simulator.html#virtual/Six%20calls%2C%20two%20semaphore%20permits">limiting
 concurrency to two permits</a>.</p>
 <p><img src="../diagrams/virtual.png"
 alt="Carrier behavior and two-permit semaphore groups" /></p>
@@ -1295,7 +1295,7 @@ public CompletableFuture&lt;String&gt; inspect() {
             Thread.currentThread().getName());
 }</code></pre>
 <p class="try-exercise"><strong>Try it.</strong> <a
-href="../#routing/Virtual%20HTTP%2C%20named%20platform%20pool">Which
+href="../simulator.html#routing/Virtual%20HTTP%2C%20named%20platform%20pool">Which
 thread runs the HTTP handler, the annotated method, and a further
 supplyAsync supplier?</a> Use <strong>Next step</strong> to reveal what
 happens.</p>
@@ -1558,7 +1558,7 @@ implementation uses the simpler application-lifetime bean and leaves the
 </thead>
 <tbody>
 <tr class="odd">
-<td><a href="../#lifecycle/Sleep%20and%20contention">Thread
+<td><a href="../simulator.html#lifecycle/Sleep%20and%20contention">Thread
 lifecycle</a></td>
 <td>Call run directly, then repeat with start and join. In a separate
 run, put sleep inside a shared synchronized block.</td>
@@ -1566,7 +1566,7 @@ run, put sleep inside a shared synchronized block.</td>
 the sleeper and BLOCKED on the contender.</td>
 </tr>
 <tr class="even">
-<td><a href="../#race/Plain%20or%20volatile%20%2B%2B">Counter
+<td><a href="../simulator.html#race/Plain%20or%20volatile%20%2B%2B">Counter
 race</a></td>
 <td>Two workers each increment 200,000 times. Run plain, volatile,
 synchronized, and atomic versions.</td>
@@ -1575,7 +1575,7 @@ An occasional correct result in the race version is insufficient
 evidence of correctness.</td>
 </tr>
 <tr class="odd">
-<td><a href="../#locks/Withdrawal">Lock order</a></td>
+<td><a href="../simulator.html#locks/Withdrawal">Lock order</a></td>
 <td>Acquire two shared locks in opposite order with a latch between
 acquisitions, then use the same order in both workers with the start
 gate outside the locks.</td>
@@ -1583,7 +1583,7 @@ gate outside the locks.</td>
 run.</td>
 </tr>
 <tr class="even">
-<td><a href="../#future/Combine%20tax%20and%20fees">Future
+<td><a href="../simulator.html#future/Combine%20tax%20and%20fees">Future
 composition</a></td>
 <td>Combine independent prices with thenCombine. Fetch a transaction ID
 and use thenCompose to fetch its payment status. Add a provider-failure
@@ -1592,7 +1592,7 @@ fallback.</td>
 value. Verify what one final join returns.</td>
 </tr>
 <tr class="odd">
-<td><a href="../#scheduling/Fixed%20rate">Scheduling</a></td>
+<td><a href="../simulator.html#scheduling/Fixed%20rate">Scheduling</a></td>
 <td>Run 500 ms of work every one second using fixed rate and fixed
 delay. Cancel a two-second reminder when a simulated payment arrives
 after 500 ms.</td>
@@ -1600,7 +1600,7 @@ after 500 ms.</td>
 prints.</td>
 </tr>
 <tr class="even">
-<td><a href="../#virtual/Virtual%20executor%2C%20six%20sleeps">Virtual
+<td><a href="../simulator.html#virtual/Virtual%20executor%2C%20six%20sleeps">Virtual
 threads</a></td>
 <td>Compare six sleeping tasks on two fixed workers and six virtual
 threads. Repeat with a two-permit semaphore. On Java 21, repeat the
@@ -1634,4 +1634,4 @@ task execution and scheduling</a></p></li>
 href="https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html">Spring
 Boot task execution and scheduling</a></p></li>
 </ul>
-<nav class="chapter-links" aria-label="Chapter navigation"><a href="database.html">Next chapter · Database pools and transactions</a></nav></article><aside class="exercise-rail"><nav aria-label="Practice in the simulator"><h2>Practice in the simulator</h2><a href="../#lifecycle/Sleep%20and%20contention">Thread lifecycle<span aria-hidden="true">↗</span></a><a href="../#executor">Bounded thread pool<span aria-hidden="true">↗</span></a><a href="../#scheduling/Fixed%20delay">Fixed-delay scheduling<span aria-hidden="true">↗</span></a></nav></aside></main><script src="course-nav.js" defer></script><script src="inline-exercises.js" defer></script></body></html>
+<nav class="chapter-links" aria-label="Chapter navigation"><a href="database.html">Next chapter · Database pools and transactions</a></nav></article><aside class="exercise-rail"><nav aria-label="Practice in the simulator"><h2>Practice in the simulator</h2><a href="../simulator.html#lifecycle/Sleep%20and%20contention">Thread lifecycle<span aria-hidden="true">↗</span></a><a href="../simulator.html#executor">Bounded thread pool<span aria-hidden="true">↗</span></a><a href="../simulator.html#scheduling/Fixed%20delay">Fixed-delay scheduling<span aria-hidden="true">↗</span></a></nav></aside></main><script src="course-nav.js" defer></script><script src="inline-exercises.js" defer></script></body></html>

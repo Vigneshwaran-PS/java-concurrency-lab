@@ -1,0 +1,712 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Simulator · Learning Lab</title>
+<link rel="stylesheet" href="code-tools.css"><script defer src="code-tools.js"></script>
+<style>
+:root{color-scheme:dark;--ink:#eaf0fa;--muted:#9fb0c6;--bg:#101826;--panel:#172335;--line:#30425b;--accent:#83f0c7}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:36px 22px 70px}header{padding:32px;border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at top right,#224d55,transparent 65%),#172335}h1{font-size:clamp(32px,6vw,54px);line-height:1.05;margin:0 0 13px}h2{margin:0}p{margin:.5em 0;color:var(--muted)}.controls,.actions{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px;margin-top:18px}label{display:grid;gap:4px;color:var(--muted);font-size:14px}button,select,input{font:inherit;color:var(--ink);background:#111b2a;border:1px solid #536985;border-radius:8px;padding:8px 12px}input{width:104px}select{max-width:100%}button{cursor:pointer}button.primary{background:var(--accent);color:#10261f;border-color:transparent;font-weight:700}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.actions{margin-top:16px}.actions span{color:var(--muted);margin-left:auto}.timeline{list-style:none;margin:0;padding:0}.timeline li{display:grid;grid-template-columns:85px 1fr;gap:12px;border-top:1px solid var(--line);padding:12px 0}.timeline li:last-child strong{color:var(--accent)}time{color:var(--muted);font:14px ui-monospace,monospace;padding-top:4px}.answer{margin-top:16px;border-left:3px solid var(--accent);padding-left:12px}summary{cursor:pointer;color:var(--accent)}@media(max-width:480px){header,.card{padding:16px}.timeline li{grid-template-columns:62px 1fr}.actions span{margin-left:0}}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}.workspace .card{min-width:0}.code{margin:14px 0 0;padding:16px;overflow:auto;background:#0c1421;border:1px solid var(--line);border-radius:10px;color:#bde1ff;font:14px/1.65 ui-monospace,monospace;white-space:pre}.console{background:#0c1421}.console .timeline li{font:14px/1.55 ui-monospace,monospace}.console .timeline li p{font:14px/1.55 system-ui,sans-serif}main{max-width:none;padding:28px clamp(16px,4vw,64px) 45px}header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}header button{white-space:nowrap}.toolbar{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}.setup{margin-top:14px}.setup[hidden],button[hidden]{display:none}.setup form{margin-top:10px}.section-title{font-size:22px}.question{color:var(--ink)}.variant-select label{max-width:100%}@media(max-width:820px){.workspace{grid-template-columns:1fr;gap:0}header{flex-wrap:wrap}}html{scroll-behavior:smooth}body{background:#080b10}.card,header{background:#141921;border-color:#383d45}.topic-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:12px 0 0}.topic-list button{text-align:left;font-size:14px}.topic-list button[aria-pressed="true"],.mode button[aria-pressed="true"]{background:#ccf8e5;color:#0e3228;border-color:#ccf8e5}.controls input[type=range]{width:100%;padding:0;accent-color:#ccf8e5}.slider-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 22px}.slider-grid label{color:#ddd}.slider-grid output{font-size:21px;color:#fff}.mode{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.stats{display:flex;overflow:hidden;border-radius:10px;min-height:30px;background:#29313d;margin:16px 0 10px}.metrics{display:flex;flex-wrap:wrap;gap:8px}.metric{flex:1;min-width:115px;background:#202730;border-radius:10px;padding:10px}.metric strong{display:block;font-size:23px}.visual{width:100%;height:auto;display:block;margin:12px 0}.board{display:grid;gap:12px;margin-top:14px}.board section{border:1px solid #434954;border-radius:14px;padding:14px}.board h3{margin:0 0 10px;font-size:17px}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:9px}.tile{border-radius:10px;padding:11px;text-align:center;color:#122031;background:#d8ebff}.tile.mint{background:#ccf8e5}.tile.amber{background:#fff1c5}.tile.red{background:#ffd8d4}.outcome{padding:12px;border-left:4px solid #83f0c7;margin:12px 0;background:#0b131c}.full-section{margin-top:16px}.diagram-links{display:flex;flex-wrap:wrap;gap:10px}.diagram-links a{color:#bce4ff}.workspace{display:block}header a{color:#83f0c7}.topic-list[hidden],section[hidden],.mode[hidden],.visual[hidden]{display:none}@media(min-width:900px){.slider-grid{grid-template-columns:repeat(2,minmax(220px,1fr))}}
+
+:root{--ink:#eee;--muted:#c5c5c5;--bg:#000;--panel:#181818;--line:#383838;--accent:#c3f6e3}
+main{max-width:1550px;padding:24px clamp(16px,5vw,76px) 60px}
+header{background:none;border:0;border-bottom:1px solid #333;border-radius:0;padding:0 0 16px}
+header p{display:none}
+.workspace{display:flex;flex-direction:column;gap:10px}
+.workspace .card,.card{background:#000;border:0;border-radius:0;padding:14px 0}
+.live-actions{padding:4px 0}.live-actions .actions{gap:8px}.live-actions #latest{margin:10px 0 0}
+.board{padding:14px;border:1px solid #333;border-radius:20px}
+.board section{background:#000;border:1px solid #333;border-radius:14px;padding:14px}
+.board section:has(.mint){border-color:#008a80}
+.board section:has(.mint) h3{color:#2abcae}
+.board section:has(.amber) h3{color:#e6952c}
+.board .tile{display:grid;place-items:center;text-align:center;border:0;border-radius:12px;padding:14px;font-size:clamp(14px,2vw,24px);min-height:60px}
+.board .tile.mint{background:#cdf8e7;color:#0a5748;min-height:90px}
+.board .tile.amber{background:#fff1c5;color:#913e0b}
+.board .tile.red{background:#ffd6d1;color:#711f1b}
+.board section:has(.amber) .tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#setup{background:#191919;border:1px solid #414141;border-radius:24px;padding:clamp(16px,3vw,30px)}
+.mode button{border:0;background:none;border-radius:999px}
+.mode button[aria-pressed=true]{background:#2c2c2c;color:#fff}
+.slider-grid{display:grid;grid-template-columns:1fr;gap:18px}
+.slider-grid output{font-size:20px;font-weight:600}
+.slider-grid input[type=range]{width:100%;appearance:none;height:27px;border-radius:100px;background:#272727}
+.slider-grid input[type=range]::-webkit-slider-thumb{appearance:none;width:24px;height:24px;border-radius:50%;background:white}
+.slider-grid input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:white}
+.stats{height:27px;margin:18px 0 10px;border-radius:8px}
+.metric{background:none;border:0;padding:4px}.metric strong{font-size:clamp(22px,4vw,34px)}
+[hidden]{display:none!important}
+
+header h1{font-size:clamp(24px,3vw,38px)}
+header h1 a{color:inherit;text-decoration:none}
+.lab-layout{margin-top:18px}
+.lab-content{min-width:0}
+.lab-nav:has(#variantLabel[hidden]){display:none}
+.lab-nav>label{display:grid;gap:4px;width:fit-content;max-width:100%}
+#variant{max-width:100%}
+#labMenu{margin:0}
+#labMenu>summary{padding:9px 12px;background:#161616;border:1px solid #424242;border-radius:9px;color:#eee;cursor:pointer;width:fit-content}
+#activeTopic{color:#bdeedb;margin-left:8px}
+#topics{background:#151515;border:1px solid #414141;border-radius:12px;padding:8px}
+#topics details{margin:0}
+#topics details>summary{padding:9px 10px;color:#bdeedb;cursor:pointer;font-weight:600}
+#topics a{display:block;margin:2px 0;padding:8px 10px;border-radius:7px;color:#eee;text-decoration:none;line-height:1.35}
+#topics a:hover,#topics a:focus-visible{background:#2b2b2b}
+#topics a[aria-current=page]{background:#c3f6e3;color:#10241d;font-weight:650}
+@media(min-width:768px){
+ .lab-layout{display:grid;grid-template-columns:clamp(194px,23vw,258px) minmax(0,1fr);gap:clamp(18px,3vw,42px);align-items:start}
+ .lab-sidebar{position:sticky;top:18px;max-height:calc(100dvh - 36px);overflow:auto;scrollbar-width:thin}
+ #labMenu>summary{display:none}
+ .lab-content>.card:first-child{margin-top:0;padding-top:0}
+}
+@media(max-width:767px){
+ #topics{position:fixed;z-index:8;left:0;top:0;bottom:0;width:min(310px,84vw);overflow:auto;border-radius:0 12px 12px 0;padding:12px;box-shadow:0 0 0 100vmax #0009}
+ #labMenu[open]>summary{position:fixed;z-index:9;left:12px;top:12px;max-width:calc(min(310px,84vw) - 24px)}
+ #labMenu[open] #topics{padding-top:68px}
+}
+
+main{max-width:none;padding:0 18px 44px;background:transparent}
+header{padding:14px 0;margin:0}
+header h1{font-size:clamp(20px,2.5vw,30px);margin:0}
+.lab-content>.card:first-child{padding-top:0}
+#setup{margin-top:0}
+.slider-grid label{min-width:0}
+@media(min-width:768px){
+ :root{--sidebar-width:clamp(210px,20vw,270px)}
+ main{padding-left:calc(var(--sidebar-width) + clamp(18px,3vw,42px));padding-right:clamp(18px,3vw,42px)}
+ .lab-layout{display:block;margin-top:18px}
+ .lab-sidebar{position:fixed;inset:0 auto 0 0;width:var(--sidebar-width);max-height:none;overflow:auto;z-index:4;background:#151515;border-right:1px solid #363636}
+ #topics{border:0;border-radius:0;padding:18px 10px;min-height:100dvh}
+ .slider-grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
+}
+
+#topics .topic-group{border-bottom:1px solid #303030;padding:4px 0}
+#topics .topic-group:last-child{border-bottom:0}
+#topics .topic-group>summary{font-size:15px}
+#topics .topic-section{margin:0 6px 2px 8px}
+#topics .topic-section>summary{padding:7px 8px;font-size:14px;font-weight:550;color:#eee}
+#topics a{font-size:14px;padding:7px 8px;margin-left:8px}
+#topics .topic-section>a{margin-left:18px;color:#ddd;font-size:13px}
+#topics a[aria-current=page]{color:#10241d}
+#variant,#setup{scroll-margin-top:18px}
+.site-nav{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.site-nav a{padding:6px 4px}.site-nav a[aria-current=page]{color:var(--ink);font-weight:650}
+.embedded-lab body{margin:0;background:#0d141a}
+.embedded-lab main{padding:12px clamp(12px,2vw,20px);max-width:none}
+.embedded-lab main>header,.embedded-lab .lab-sidebar,.embedded-lab .lab-content>p:last-child{display:none}
+.embedded-lab .lab-layout{display:block;margin:0}
+.embedded-lab .slider-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px 16px}
+.embedded-lab #setup{padding:14px}
+
+.embedded-lab .embedded-section{margin:14px 0 0}
+.embedded-lab .embedded-section h3{margin:0 0 8px;font-size:16px;color:var(--ink)}
+.embedded-lab .embedded-section .code{margin-top:0}
+
+.embedded-lab{color-scheme:light;--ink:#20353c;--muted:#4c626a;--line:#c4d6d8;--panel:#f0f6f6;--accent:#b9e9d9}
+.embedded-lab body{background:#fff}
+.embedded-lab main{padding:12px}
+.embedded-lab .lab-content{border:1px solid #d6e3e5;border-radius:9px;overflow:hidden;background:#fff}
+.lab-panel{min-width:0;padding:14px}
+.lab-panel .question{margin:0 0 12px;font-size:14px}
+.lab-panel .lab-nav{margin:0 0 10px}
+.lab-panel #setup,.lab-panel .board{background:#f4f8f8;border:1px solid #c4d6d8;border-radius:8px;margin:0 0 12px}
+.lab-panel .board section{background:#fff;border-color:#c4d6d8}
+.lab-panel .actions{margin:0;gap:6px;flex-wrap:wrap}
+.lab-panel .actions button,.lab-panel select,.lab-panel .mode button{background:#f1f7f7;color:#20353c;border-color:#acc6ca;font-size:13px}
+.lab-panel .actions .primary,.lab-panel .mode button[aria-pressed=true]{background:#b9e9d9;color:#113b32}
+.lab-panel .slider-grid label,.lab-panel .slider-grid output{color:var(--ink)}
+@media(max-width:600px){.board .tiles{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}.board .tile,.board .tile.mint{min-height:44px;padding:8px;font-size:14px}}
+.lab-panel .slider-grid input[type=range]{background:#d6e7e8;border-color:#a6c3c7}
+.lab-panel #empty,.lab-panel #latest{margin:8px 0 0;font-size:14px}
+.lab-panel #latest{background:#edf7f3;color:#24483d;padding:8px}
+.lab-panel .live-actions{padding:0}
+.lab-panel .board:not([hidden]){margin-top:12px}
+.lab-panel #timeline{margin:10px 0 0;max-height:340px;overflow:auto}
+.lab-panel .embed-code{margin:0 0 12px}
+.lab-panel .embed-code summary,.lab-panel .embed-output summary{color:#154638;font-weight:650;margin-bottom:6px}
+.lab-panel .embed-code .code{max-height:360px;font-size:13px}
+.lab-panel .embed-output{margin:0 0 12px}
+.output-box{margin:12px 0 0}
+.output-box pre{margin:8px 0 0;padding:14px;background:#0c1421;color:#d6f5e6;border:1px solid var(--line);border-radius:10px;font:13px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow:auto}
+.output-box[hidden]{display:none}
+.lab-panel .embed-output pre{margin:0;padding:12px;background:#0c1421;color:#d6f5e6;border-radius:8px;font:13px/1.55 ui-monospace,monospace;white-space:pre-wrap;overflow:auto;max-height:280px}
+.lab-panel #latest{display:none}
+.lab-panel .timeline li{grid-template-columns:60px 1fr}
+.lab-panel .timeline li:last-child{border-color:#589d89;background:#e3f4ee}
+.lab-panel .timeline li strong{color:#154638}
+.lab-panel .embed-answer{margin:12px 0 0;background:#f4f8f8;border-left:3px solid #589d89;padding:8px 12px}
+.lab-panel .embed-answer summary{color:#154638;font-weight:650}
+.lab-panel .embed-answer p{color:#20353c;margin:6px 0 0}
+.lab-panel #timeline:empty{display:none}
+.lab-panel .timeline li{background:#f1f7f7;border-color:#d6e3e5;padding:7px 9px}
+.lab-panel .timeline li p{margin:2px 0 0}
+
+.embedded-lab main{padding:0}
+.embedded-lab .lab-content{border:0;border-radius:0}
+.experiment-choices{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.embedded-lab .experiment-choices button{border:1px solid #acc6ca;border-radius:6px;background:#f1f7f7;color:#24434d;font-size:13px;padding:5px 9px}
+.embedded-lab .experiment-choices button[aria-pressed=true]{border-color:#589d89;background:#d4efe6;color:#154638;font-weight:650}
+</style>
+<main><header><div><h1><a href="./">Learning Lab</a></h1><p>Read the code, predict the result, then step through the console.</p></div><nav class="site-nav" aria-label="Site"><a href="./">Home</a><a href="guides/">Guides</a><a href="simulator.html" aria-current="page">Simulator</a><button id="fullscreen" hidden>Full screen</button></nav></header>
+<div class="lab-layout"><aside class="lab-sidebar" aria-label="Topic navigation"><details id="labMenu"><summary>Topics <span id="activeTopic"></span></summary><nav id="topics" aria-label="Lab topics"></nav></details></aside><div class="lab-content"><section class="card"><div class="lab-nav"><select id="scenario" hidden aria-label="Lab"></select><label id="variantLabel">Experiment<select id="variant"></select></label></div><section class="full-section" id="setup" tabindex="-1"><h2 class="section-title">Interactive experiment</h2><div class="mode" id="modes"></div><form id="settings" class="slider-grid"></form><div class="stats" id="stats" aria-hidden="true"></div><div class="metrics" id="metrics" aria-live="polite"></div></section></section>
+<div class="workspace"><div class="live-actions"></div>
+<section class="card"><h2 class="section-title" id="example"></h2><p id="question" class="question"></p><div id="board" class="board"></div><details id="diagramWrap"><summary>View full diagram</summary><img class="visual" id="diagram" width="1400" alt=""></details><div class="diagram-links" id="diagramLinks"></div><details open><summary>View the Java or Spring example</summary><pre class="code"><code id="code"></code></pre></details><details open class="output-box" id="outputBox"><summary>Expected output</summary><pre id="output"></pre></details></section>
+<section class="card console"><h2 class="section-title">Console output</h2><div class="actions"><button id="next" class="primary">Next step</button><button id="all">Run to end</button><button id="reset">Reset</button><span id="progress" aria-live="polite"></span></div><p id="empty">Choose Next step to reveal the first event.</p><div id="latest" class="outcome" aria-live="polite"></div><details><summary>Show console history</summary><ol id="timeline" class="timeline"></ol></details><details class="answer"><summary>Why it happens</summary><p id="answer"></p></details></section>
+</div>
+<p>Timelines model the stated assumptions. Real runtimes can vary with scheduling, contention, and configuration.</p></div></div></main>
+<script>
+'use strict';
+const embedded = new URLSearchParams(location.search).get('embed') === '1' && window.parent !== window;
+if(embedded) document.documentElement.classList.add('embedded-lab');
+const event = (time, title, detail) => ({time,title,detail});
+const row = ([time,title,detail]) => event(time,title,detail);
+function scripted(title, question, answer, variants) {
+  return {title,question,answer,variants,run:variant=>variants[variant].map(row)};
+}
+function executorModel({core,max,queue,tasks,duration,gap,policy}) {
+  if(max<core) throw Error('Maximum workers must be at least the core size.');
+  const events=[], workers=[], waiting=[];
+  let now=0, rejected=0, completed=0, caller=null;
+  const log=(title,detail)=>events.push({...event(now,title,detail),state:{
+    workers:workers.map(worker=>({id:worker.id,task:worker.task})),
+    waiting:[...waiting], rejected, completed, caller
+  }});
+  const start=(worker,task,reason)=>{
+    worker.task=task; worker.end=now+duration;
+    log('Task '+task+' starts on worker '+worker.id,reason+' Queue: '+waiting.length+'.');
+  };
+  const advance=target=>{
+    while(true){
+      const busy=workers.filter(w=>w.task!==null);
+      if(!busy.length) break;
+      const worker=busy.reduce((a,b)=>a.end<=b.end?a:b);
+      if(worker.end>target) break;
+      now=worker.end;
+      const finished=worker.task;
+      worker.task=null;
+      completed++;
+      log('Task '+finished+' finishes','Worker '+worker.id+' is available.');
+      if(waiting.length) start(worker,waiting.shift(),'The worker takes the next queued task.');
+    }
+    now=target;
+  };
+  for(let task=1;task<=tasks;task++){
+    if(task>1) advance(now+gap);
+    if(workers.length<core){
+      const worker={id:workers.length+1}; workers.push(worker);
+      start(worker,task,'The executor creates a core worker.');
+    }else if(waiting.length<queue){
+      waiting.push(task);
+      log('Task '+task+' enters the queue','Workers: '+workers.length+'. Queue: '+waiting.length+'/'+queue+'.');
+      const idle=workers.find(w=>w.task===null);
+      if(idle) start(idle,waiting.shift(),'An idle worker takes the queued task.');
+    }else if(workers.length<max){
+      const worker={id:workers.length+1}; workers.push(worker);
+      start(worker,task,'The queue is full, so the executor adds a worker.');
+    }else if(policy==='CallerRunsPolicy'){
+      caller=task;
+      log('Task '+task+' starts on the submitting thread','The pool and queue are full. This submitter waits inside execute().');
+      advance(now+duration);
+      caller=null;
+      completed++;
+      log('Task '+task+' finishes on the submitting thread','execute() returns. The next submission sees current capacity.');
+    }else{
+      rejected++;
+      log('Task '+task+' rejected','AbortPolicy throws RejectedExecutionException. Both limits are reached.');
+    }
+  }
+  log('shutdown()','New submissions stop. Accepted tasks can finish.');
+  while(workers.some(w=>w.task!==null)){
+    advance(Math.min(...workers.filter(w=>w.task!==null).map(w=>w.end)));
+  }
+  log('Executor terminated','All accepted tasks have finished.');
+  return events;
+}
+function poolModel({connections,hold,timeout,requests}) {
+  const events=[], waiting=[], busy=[];
+  let timedOut=0, returned=0;
+  const log=(time,title,detail)=>events.push({...event(time,title,detail),state:{
+    busy:busy.map(entry=>entry.id),waiting:waiting.map(entry=>entry.id),timedOut,returned,connections
+  }});
+  const counts=()=>busy.length+' active, '+(connections-busy.length)+' idle, '+waiting.length+' pending.';
+  const borrow=(id,time)=>{
+    busy.push({id,end:time+hold});
+    log(time,'Request '+id+' borrows a connection',counts());
+  };
+  for(let id=1;id<=requests;id++){
+    if(busy.length<connections) borrow(id,0);
+    else{waiting.push({id,end:timeout});log(0,'Request '+id+' waits',counts());}
+  }
+  while(busy.length||waiting.length){
+    const nextEnd=Math.min(...busy.map(w=>w.end));
+    const nextTimeout=waiting[0]?.end??Infinity;
+    if(nextTimeout<nextEnd){
+      const request=waiting.shift();
+      timedOut++;
+      log(nextTimeout,'Request '+request.id+' times out','Acquisition deadline reached before SQL could run. '+counts());
+    }else{
+      const index=busy.findIndex(w=>w.end===nextEnd);
+      const request=busy.splice(index,1)[0];
+      returned++;
+      log(nextEnd,'Request '+request.id+' returns its connection','Its transaction finishes. '+counts());
+      if(waiting.length) borrow(waiting.shift().id,nextEnd);
+    }
+  }
+  return events;
+}
+const scenarios = {
+  lifecycle: scripted('Thread lifecycle and monitors','Which resource does a waiting thread still hold?','sleep() retains the monitor. Object.wait() releases the same monitor and reacquires it before returning. join() waits for a thread to terminate.',{
+    'Sleep and contention':[[0,'t1 is NEW','The Thread object exists before start().'],[1,'t1 is RUNNABLE','The scheduler can run it and it acquires monitor A.'],[2,'t1 is TIMED_WAITING','It sleeps inside synchronized(A) and retains A.'],[3,'t2 is BLOCKED','It tries to enter synchronized(A).'],[1002,'t1 exits the block','A becomes available.'],[1003,'t2 enters','Both eventually terminate and main can finish join().']],
+    'Wait and notify':[[0,'Waiter acquires A','The condition is false, so it calls A.wait() inside a while loop.'],[1,'Waiter is WAITING','A is available to another thread.'],[2,'Notifier acquires A','It changes the condition and calls notifyAll().'],[3,'Notifier releases A','The waiter competes to reacquire A.'],[4,'Waiter rechecks the condition','It continues because the condition is true.']],
+    'Daemon and join':[[0,'main starts a daemon worker','The worker sleeps for one second.'],[1,'main reaches join()','main stays alive while waiting for the worker.'],[1000,'Worker finishes','join() returns. Without the join, main could finish earlier and the JVM could exit while only daemon threads remain.']]
+  }),
+  race: scripted('Counter races and atomic updates','Two threads increment a counter that starts at 10. What can the final value be?','static shares the field, volatile gives visibility and ordering, and an atomic increment or a shared lock protects the whole update.',{
+    'Plain or volatile ++':[[0,'t1 reads 10','The increment has separate read, add and write steps.'],[1,'t2 reads 10','Both threads compute 11.'],[2,'t1 writes 11','One update becomes visible.'],[3,'t2 writes 11','Final value 11. One increment was lost even if the field was volatile.']],
+    'Synchronized or atomic increment':[[0,'t1 increments 10 to 11','A common monitor or incrementAndGet protects the full update.'],[1,'t2 increments 11 to 12','Final value 12.']]
+  }),
+  locks: scripted('Lock scope and deadlock','Can both withdrawals succeed? Can both transfers finish?','A shared lock protects check-and-update. Consistent acquisition order prevents the circular wait in this example.',{
+    'Withdrawal':[[0,'t1 acquires the account lock','Balance is ₹1,000. t1 withdraws ₹800.'],[1,'t1 releases in finally','Balance is ₹200.'],[2,'t2 acquires the same lock','It rejects the second ₹800 withdrawal.']],
+    'Opposite order':[[0,'t1 holds A','The latch keeps it here until t2 holds B.'],[1,'t2 holds B','Both attempt their second acquisition.'],[2,'Circular wait','t1 needs B. t2 needs A. A monitor deadlock can be detected by ThreadMXBean.']],
+    'Consistent order':[[0,'t1 gets A then B','t2 waits for A while holding neither lock.'],[1,'t1 exits','It releases B then A.'],[2,'t2 gets A then B','Both finish without a cycle.']]
+  }),
+  executor: {title:'Thread pool and rejection',question:'Predict which task fills the queue, grows the pool or runs on the caller.',answer:'A ThreadPoolExecutor prefers core workers, then the queue, then extra workers. Every call checks capacity again. During CallerRunsPolicy, regular workers continue and the submitting thread pauses until its inline task finishes.', fields:{core:['Core pool size',2,1,12],max:['Maximum pool size',5,1,20],queue:['Queue capacity',10,1,10000],tasks:['Submitted tasks',20,1,40],duration:['Task ms',1000,1,60000],gap:['Arrival gap ms',0,0,60000],policy:['Policy',['AbortPolicy','CallerRunsPolicy']]},run:(_,values)=>executorModel(values)},
+  callable: scripted('Callable and Future.get()','When does the caller wait, and what happens to the second task?', 'Callable returns a result and can throw. Future.get() waits for completion and reports a task failure through ExecutionException. Submit independent work before waiting when you want overlap.',{
+    'Call directly on a Thread':[[0,'Start the worker','Thread.start() runs the Runnable on worker.'],[1,'First call returns','worker calls callable.call() and prints the result.'],[2,'Second call returns','The same worker calls callable.call() again and prints the result.'],[3,'Worker finishes','main continues after worker.join().']],
+    'Submit both first':[[0,'Submit tax and service charge','Two workers start independently. main reaches tax.get().'],[2000,'Tax returns ₹50','main reaches service.get().'],[3000,'Service returns ₹100','Bill ₹1,150. Both tasks took about 3 seconds together.']],
+    'Get before second submission':[[0,'Submit tax','main calls tax.get() before submitting service work.'],[2000,'Tax returns ₹50','Only now can main submit service work.'],[5000,'Service returns ₹100','Bill ₹1,150 after about 5 seconds.']],
+    'Task fails':[[0,'Submit Callable','The caller receives a Future.'],[2000,'Callable throws','get() raises ExecutionException and the underlying failure is its cause.']]
+  }),
+  future: scripted('CompletableFuture dependencies','What must complete before the next stage runs?', 'Use thenApply for a value, thenCompose for a dependent future, thenCombine for two independent results, and exceptionally when a fallback is appropriate.',{
+    'Combine tax and fees':[[0,'Submit both suppliers','They use the chosen two-worker executor.'],[2000,'Tax completes','The combination still needs the fee.'],[3000,'Fee completes','thenCombine creates total ₹1,150 and the final join returns.']],
+    'Compose then apply':[[0,'Fetch transaction ID','The payment lookup needs this result.'],[1000,'thenCompose starts payment lookup','The callback returns the still-pending payment future.'],[3000,'Payment future completes','thenApply formats the value. A final join reads the formatted result.']],
+    'Recover failure':[[0,'Fetch order','The chain begins normally.'],[1000,'Fetch payment','The dependent future starts.'],[3000,'Provider lookup fails','exceptionally returns Payment status unavailable. The recovered future completes successfully.']]
+  }),
+  scheduling: scripted('Scheduled executor','Will the interval run from the scheduled start or the last finish?', 'Fixed rate targets a start cadence. Fixed delay starts its delay after completion. A periodic task does not overlap itself. cancel(false) prevents future execution of a pending reminder.',{
+    'Fixed rate':[[0,'Check starts','500 ms work.'],[500,'Check finishes','Period is 1 second from the scheduled start.'],[1000,'Next check starts','About 1,000 ms between starts.']],
+    'Fixed delay':[[0,'Check starts','500 ms work.'],[500,'Check finishes','The 1,000 ms delay begins now.'],[1500,'Next check starts','About 1,500 ms between starts.']],
+    'Overrun':[[0,'Check starts','Period is 1 second. Work takes 2 seconds.'],[1000,'Next scheduled start passes','The existing run continues.'],[2000,'Next execution can start','The overdue execution can start as soon as the previous run finishes.']],
+    'Cancel while running':[[0,'Future pending','Schedule the task with a two-second delay.'],[2000,'Worker starts','The task will set the token after ten seconds of work.'],[4000,'cancel(false) succeeds','The Future is canceled and done. get() throws CancellationException. The running task is not interrupted.'],[12000,'Token becomes 1001','The task finishes its side effect. The Future remains canceled.']],
+    'Cancel reminder':[[0,'Reminder scheduled','Due in 2 seconds.'],[500,'Payment received','cancel(false) succeeds before the reminder starts.'],[2000,'Scheduled time passes','The canceled reminder does not run.']]
+  }),
+  virtual: scripted('Virtual threads and downstream limits','What limits progress here: carriers, monitors, or a scarce downstream resource?', 'A virtual thread can unmount while waiting. A fixed worker slot, a pinned carrier and an application semaphore are distinct constraints.',{
+    'One carrier, plain sleep':[[0,'V1 sleeps','It unmounts from the carrier.'],[1,'V2 starts and sleeps','The same carrier can run V2 while V1 sleeps.'],[1001,'Both can finish','The sleeps overlap.']],
+    'Java 21 monitor pinning':[[0,'V1 sleeps while holding A','It remains mounted. V2 has a different monitor but needs the only carrier.'],[1000,'V1 finishes sleeping','V2 starts and sleeps under its own monitor.'],[2000,'V2 finishes','The carrier was occupied through each pinned sleep.']],
+    'Java 24 monitor behavior':[[0,'V1 sleeps while holding A','Monitor-related pinning is removed. The carrier becomes available.'],[1,'V2 sleeps under distinct B','The sleeps overlap. If both used A, mutual exclusion would still apply.'],[1001,'Both can finish','The separate monitors do not serialize the sleeps.']],
+    'Fixed pool, six sleeps':[[0,'Tasks 1 and 2 start','Two platform workers are available. Tasks 3–6 queue.'],[1000,'Tasks 3 and 4 start','Workers reuse the same threads after tasks 1 and 2 finish.'],[2000,'Tasks 5 and 6 start','The last pair leaves the queue.'],[3000,'All six finish','The lab measured approximately 3,023 ms.']],
+    'Virtual executor, six sleeps':[[0,'All six virtual tasks start or become runnable','Each sleeps for one second. Their waits can overlap.'],[1000,'All six can finish','The lab measured approximately 1,041 ms.']],
+    'Six calls, two semaphore permits':[[0,'Tasks 1 and 2 acquire permits','Four other virtual tasks wait for a permit.'],[1000,'First pair releases permits','Two more calls can start.'],[2000,'Second pair releases permits','The last two calls can start.'],[3000,'All six calls finish','The labels illustrate one possible scheduling order.']],
+    'Semaphore and HTTP':[[0,'Four virtual handlers arrive','Two acquire permits and enter the provider call.'],[0,'Two requests cannot acquire permits','With immediate tryAcquire they can return HTTP 503.'],[3000,'Provider calls complete','Both permitted calls return success and release their permits.']]
+  }),
+  hikari: {title:'Database connection acquisition',question:'Which requests get connections, and which hit the acquisition timeout?',answer:'A transaction typically keeps a borrowed JDBC connection until commit or rollback. Active counts checked-out connections, including transactions that are temporarily idle in application code. Virtual threads do not raise the database pool limit.',fields:{connections:['Connections',2,1,20],hold:['Hold ms',3000,1,60000],timeout:['Timeout ms',1000,1,60000],requests:['Requests',3,1,40]},run:(_,values)=>poolModel(values)},
+  transaction: scripted('Transactions, flush and rollback','Which changes are durable, and when?', 'Flush sends pending SQL. Commit makes the transaction durable. A transaction is the atomic unit. ACID also addresses valid state, concurrent visibility, and durability after commit.',{
+    'One transaction':[[0,'Begin and acquire connection','Order and items participate in the same transaction.'],[1,'Flush sends INSERT statements','The transaction can still roll back.'],[2,'Application throws','Rollback undoes both writes and returns the connection.']],
+    'Repository transactions':[[0,'Repository save commits','No outer transaction is active.'],[1,'Second repository save commits','It opens and commits its own transaction.'],[2,'Caller throws','Both earlier commits remain.']],
+    'Async items':[[0,'HTTP transaction saves order','The worker starts independently.'],[1,'Async repository saveAll commits items','The caller transaction does not propagate to the worker.'],[2,'Caller rolls back','Committed items remain. The demo assumes independent inserts with no enforced dependency that blocks the worker.']]
+  }),
+  isolation: scripted('Transaction isolation','What can the second read observe after another transaction changes a row?', 'Under READ COMMITTED a fresh read can see the other transaction’s commit. REPEATABLE READ preserves a repeatable view for the modeled snapshot reads. Locking reads and database engines have additional rules.',{
+    'READ COMMITTED':[[0,'A reads price 100','Transaction A starts reading.'],[1,'B changes price to 120 and commits','The new price is committed.'],[2,'A reads again','It can see 120. This is a nonrepeatable read.']],
+    'REPEATABLE READ':[[0,'A reads price 100','A establishes its consistent snapshot.'],[1,'B changes price to 120 and commits','B commits independently.'],[2,'A repeats its snapshot read','It still sees 100 in this model.']]
+  }),
+  propagation: scripted('Transaction propagation','Does the inner operation share a connection and rollback with the caller?', 'REQUIRED joins an active transaction or starts one. REQUIRES_NEW suspends an existing transaction and starts an independent one. NESTED typically uses a savepoint where supported.',{
+    'REQUIRED':[[0,'Outer borrows A','Order write begins.'],[1,'Audit joins using A','Both writes share one transaction.'],[2,'Outer rolls back','Both writes roll back.']],
+    'REQUIRES_NEW':[[0,'Outer borrows A','Order write begins.'],[1,'Outer suspended, audit borrows B','Connection A stays checked out.'],[2,'Audit commits','B returns to the pool.'],[3,'Outer rolls back','Order is undone. The committed audit remains.']],
+    'NESTED savepoint':[[0,'Outer borrows A','Order write begins.'],[1,'Inner creates a savepoint on A','A supported transaction manager marks the rollback point.'],[2,'Inner rolls back to savepoint','Caller handles the failure.'],[3,'Outer commits','Order remains. Inner changes were undone.']],
+    'SUPPORTS and MANDATORY':[[0,'No caller transaction','SUPPORTS permits the method to run without a transaction. MANDATORY fails.'],[1,'Caller has an active transaction','Both join it.']],
+    'NOT_SUPPORTED and NEVER':[[0,'No caller transaction','Both permit the method to run without a transaction.'],[1,'Caller has an active transaction','NOT_SUPPORTED suspends it. NEVER fails.']]
+  }),
+  listener: scripted('Transactional event listeners','Will the kitchen notification run when order creation fails?', 'Publish inside the transaction. AFTER_COMMIT runs for successful commits and AFTER_ROLLBACK for rollbacks. AFTER_COMPLETION covers either. A plain synchronous EventListener runs on publication.',{
+    'Commit':[[0,'Publish event','A plain listener can run immediately. Transactional listeners register for a phase.'],[1,'BEFORE_COMMIT','Spring begins committing.'],[2,'Database commits','AFTER_COMMIT and AFTER_COMPLETION are eligible. Their labels do not define ordering between listeners.']],
+    'Rollback':[[0,'Publish event','A plain listener can already have run.'],[1,'Caller throws before commit attempt','The transaction rolls back.'],[2,'Completion callbacks','AFTER_ROLLBACK and AFTER_COMPLETION run. AFTER_COMMIT does not.']]
+  }),
+  context: scripted('ThreadLocal and MDC','What value does the reusable worker see on its next task?', 'ThreadLocal and MDC attach state to the current thread. Capture on submission, install on the worker around the original task, then remove or restore the value in finally.',{
+    'Worker reused without cleanup':[[0,'Task 1 sets 100','The value belongs to worker-1.'],[1,'Task 1 returns','The worker stays alive.'],[2,'Task 2 reads 100','The same worker still has the old value.']],
+    'Decorator disabled':[[0,'Filter sets request ID','HTTP thread reads req-101.'],[1,'Async worker runs','Its context has no request ID.'],[2,'Filter clears its value','Request thread cleanup affects its own context.']],
+    'Decorator enabled and cleaned':[[0,'Capture req-101 on submission','The request thread supplies the snapshot.'],[1,'Install req-101 on worker','The wrapper calls the original Runnable.'],[2,'Remove in finally','The worker can be reused.'],[3,'Next request has no header','The worker sees null.']]
+  }),
+  routing: scripted('Spring async executor routing','Which executor decides where each stage runs?', 'Tomcat request execution, Spring’s named @Async executor and CompletableFuture are independent routing decisions. Pass an explicit executor to async future stages when their execution policy matters.',{
+    'Virtual HTTP, named platform pool':[[0,'Tomcat dispatches HTTP request','isVirtual() is true.'],[1,'Spring invokes @Async through the proxy','The named employeeExecutor chooses its platform worker.'],[2,'Worker calls supplyAsync without executor','The supplier normally runs in the common pool.']],
+    'Explicit future executor':[[0,'Request submits supplier','supplyAsync receives a virtual-thread executor.'],[1,'Virtual worker runs supplier','The explicit executor determines thread type.'],[2,'Non-async continuation runs','It can run on the completion thread or inline when attaching to an already completed stage.']]
+  })
+};
+const labExamples = {"lifecycle":["Employee onboarding and thread states","Thread worker = new Thread(() -> onboard(100), \"onboarding\");\nSystem.out.println(worker.getState()); // NEW\nworker.start();\nworker.join();\nSystem.out.println(worker.getState()); // TERMINATED","Which code runs on the worker, and when can main read its result?"],"monitor":["Sleep and notify on the same monitor","synchronized (monitor) {\n    while (!ready) {\n        monitor.wait();\n    }\n}\n// Notifier, in a separate thread\nsynchronized (monitor) {\n    ready = true;\n    monitor.notifyAll();\n}","Predict what the second thread sees while the first sleeps, then compare with wait()."],"race":["Two threads increment the same counter","counter++;                         // plain or volatile int\nsynchronized (lock) { counter++; }  // use one shared monitor\natomic.incrementAndGet();          // alternate fix","Both workers read 10. What does each write, and how many updates survive?"],"locks":["Two withdrawals compete for ₹1,000","lock.lock();\ntry {\n    if (balance < amount) return false;\n    balance -= amount;\n    return true;\n} finally {\n    lock.unlock();\n}","Predict the final balance after two ₹800 withdrawals, then flip the lock order in the deadlock variant."],"executor":["Submit tasks to a thread pool","var pool = new ThreadPoolExecutor(\n        2, 4, 10, TimeUnit.SECONDS,\n        new ArrayBlockingQueue<>(2),\n        new ThreadPoolExecutor.AbortPolicy());","How many tasks run, queue, or get rejected?"],"callable":["Calculate tax and service charge","Future<Integer> tax = pool.submit(() -> calculateTax());\nFuture<Integer> fee = pool.submit(() -> calculateFee());\nint total = 1_000 + tax.get() + fee.get();","Run both submission orders. Which line prevents the second calculation from starting in the sequential case?"],"future":["Fetch the order, then its payment","CompletableFuture<String> result = fetchOrderAsync(executor)\n        .thenCompose(id -> fetchPaymentAsync(id, executor))\n        .thenApply(payment -> \"Payment: \" + payment)\n        .exceptionally(error -> \"Payment status unavailable\");","Follow the ID into the dependent lookup. Which stage runs if the lookup throws?"],"combine":["Combine the bill components","CompletableFuture<Integer> total = taxFuture.thenCombine(\n        feeFuture, (tax, fee) -> 1_000 + tax + fee);\nSystem.out.println(total.join());","Tax finishes first. At what point can thenCombine calculate the bill?"],"scheduling":["Remind a customer about an unpaid order","var reminder = scheduler.schedule(this::sendReminder, 2, SECONDS);\nscheduler.schedule(() -> reminder.cancel(false), 500, MILLISECONDS);","Will the reminder run if payment arrives at 500 ms? Then compare the two periodic schedules."],"virtual":["Six sleeping tasks and two payment permits","try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {\n    for (int i = 0; i < 6; i++) executor.execute(this::simulateCall);\n}\n// In the simulated provider call\nif (!permits.tryAcquire()) return unavailable();\ntry { return callProvider(); }\nfinally { permits.release(); }","Compare identical sleeps with one carrier, then see which requests get through a two-permit semaphore."],"hikari":["Two connections and one waiting request","spring.datasource.hikari.maximum-pool-size=2\nspring.datasource.hikari.connection-timeout=1000","Two transactions hold both connections for three seconds. When can the third request run SQL?"],"transaction":["Flush an order insert and force rollback","@Transactional\npublic void createOrder(Order order) {\n    orderRepo.saveAndFlush(order);\n    throw new IllegalStateException(\"Rollback demo\");\n}","Will the order exist after the rollback even though the SQL log shows INSERT?"],"isolation":["Two sessions read the same price","-- Session A, choose an isolation level first\nSTART TRANSACTION;\nSELECT price FROM lab_order WHERE id = 123;\n-- Session B updates the price to 120 and commits\n-- Session A repeats its SELECT before committing","Predict whether A sees 100 or 120 under each isolation level."],"propagation":["An order and a separately committed audit record","// Outer service calls a separate Spring bean\n@Transactional(propagation = Propagation.REQUIRES_NEW)\npublic void saveAudit(String orderId) {\n    auditRepository.save(new Audit(orderId));\n}","Predict which rows remain after outer rollback. Then picture the same call with only one pool connection."],"listener":["Tell the kitchen after order commit","@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)\npublic void notifyKitchen(OrderCreatedEvent event) {\n    System.out.println(\"Kitchen notified for \" + event.orderId());\n}","Publish the same event in commit and rollback runs. Which listeners fire?"],"asyncWrites":["Order rolls back while items remain","@Transactional\npublic void createOrder(OrderRequest request) {\n    orderRepo.save(request.order());\n    itemService.saveAsync(request.items());\n    throw new IllegalStateException(\"Fail order\");\n}","Predict which write can survive when the item repository uses its own worker transaction."],"context":["A worker is reused across two requests","try {\n    locationId.set(100);\n    handleRequest();\n} finally {\n    locationId.remove();\n}","The next task reads the same ThreadLocal on the same worker. What changes when cleanup is disabled?"],"mdc":["Carry req-101 into employee-1 logs","String requestId = MDC.get(\"requestId\"); // submitting thread\nreturn () -> {\n    try {\n        if (requestId != null) MDC.put(\"requestId\", requestId);\n        else MDC.remove(\"requestId\");\n        task.run();\n    } finally {\n        MDC.remove(\"requestId\"); // isolated worker in this lab\n    }\n};","Toggle the decorator and compare the request ID on the HTTP thread and the async worker."],"routing":["Follow the request across three executors","@Async(\"employeeExecutor\")\npublic CompletableFuture<String> inspect() {\n    return CompletableFuture.completedFuture(\n            Thread.currentThread().getName());\n}","Which thread runs the HTTP handler, the annotated method, and a further supplyAsync supplier?"]};
+const variantExamples = {
+ "Call directly on a Thread": ["Call a Callable twice on one Thread", "", "Which thread runs each call, and when does main continue?"],
+ 'Cancel while running': ['Cancel an already-running scheduled task', 'ScheduledFuture<?> future = scheduler.schedule(this::refreshToken, 2, SECONDS);\nscheduler.schedule(() -> future.cancel(false), 4, SECONDS);', 'At 4 seconds the Future is canceled. Does the running task still set the token at 12 seconds?'],
+"Fixed pool, six sleeps": ["Reuse two workers for six tasks","try (var pool = Executors.newFixedThreadPool(2)) {\n    for (int i = 0; i < 6; i++) pool.execute(() -> sleep(1000));\n}","How many groups of one-second waits fit on two workers?"],
+"Virtual executor, six sleeps": ["Give each of six tasks a virtual thread","try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {\n    for (int i = 0; i < 6; i++) pool.execute(() -> sleep(1000));\n}","Can six one-second waits overlap without six dedicated platform threads?"],
+"Six calls, two semaphore permits": ["Share two permits across six virtual threads","permits.acquire();\ntry {\n    Thread.sleep(1000);\n} finally {\n    permits.release();\n}","How many requests sleep inside the permitted section at once?"],
+"REQUIRED": ["Join the outer transaction","@Transactional(propagation = Propagation.REQUIRED)\npublic void saveAudit(String id) {\n    auditRepository.save(new Audit(id));\n}","Does the audit still exist after the caller rolls back?"],
+"NESTED savepoint": ["Create a savepoint on the outer transaction","@Transactional(propagation = Propagation.NESTED)\npublic void saveAudit(String id) {\n    auditRepository.save(new Audit(id));\n}","If the transaction manager supports savepoints, what remains after the inner scope rolls back and the outer transaction commits?"],
+"READ COMMITTED": ["Read twice under READ COMMITTED","SET TRANSACTION ISOLATION LEVEL READ COMMITTED;\nSTART TRANSACTION;\nSELECT price FROM lab_order WHERE id = 123;\n-- B updates the price and commits before A repeats SELECT","Can the second query see session B's committed update?"],
+"REPEATABLE READ": ["Read twice from one snapshot","SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;\nSTART TRANSACTION;\nSELECT price FROM lab_order WHERE id = 123;\n-- B updates the price and commits before A repeats SELECT","Will the repeated snapshot read return the old price?"],
+ 'Sleep and contention': ['Sleep while holding a monitor', 'synchronized (monitor) {\n    Thread.sleep(1000); // t1 keeps the monitor\n}\n// t2, meanwhile\nsynchronized (monitor) { ... }', 't1 sleeps inside synchronized. Which state does t2 show while it waits?'],
+ 'Daemon and join': ['Let main wait for a daemon worker', 'worker.setDaemon(true);\nworker.start();\nworker.join(); // remove this line and compare', 'Does "Worker finished" print if main does not call join()?'],
+ 'Overrun': ['A periodic task that runs longer than its period', 'scheduler.scheduleAtFixedRate(this::check, 0, 1, SECONDS);\n// check() takes 2 seconds', 'The period is 1 second and each run takes 2. Do two runs ever overlap?'],
+ 'SUPPORTS and MANDATORY': ['Run with or without a caller transaction', '@Transactional(propagation = Propagation.SUPPORTS)\npublic Report load() { ... }\n\n@Transactional(propagation = Propagation.MANDATORY)\npublic void audit() { ... }', 'Which method fails when the caller has no transaction?'],
+ 'NOT_SUPPORTED and NEVER': ['Run outside the caller transaction', '@Transactional(propagation = Propagation.NOT_SUPPORTED)\npublic void export() { ... }\n\n@Transactional(propagation = Propagation.NEVER)\npublic void ping() { ... }', 'The caller has an active transaction. Which method suspends it and which fails?'],
+ 'Wait and notify': labExamples.monitor,
+ 'Combine tax and fees': labExamples.combine,
+ 'Async items': labExamples.asyncWrites,
+ 'Decorator enabled and cleaned': labExamples.mdc,
+ 'Decorator disabled': ['Submit work without a decorator', 'MDC.put("requestId", "req-101"); // HTTP thread\nasyncService.inspect();            // worker reads its own MDC', 'Will employee-1 see req-101?'],
+ 'Fixed rate': ['Run a check on a fixed cadence', 'scheduler.scheduleAtFixedRate(this::check, 0, 1, SECONDS);', 'The check takes 500 ms. Predict when the next run starts.'],
+ 'Fixed delay': ['Wait after the check finishes', 'scheduler.scheduleWithFixedDelay(this::check, 0, 1, SECONDS);', 'The check takes 500 ms. Predict when the next run starts.'],
+ 'Java 21 monitor pinning': ['Sleep inside synchronized on Java 21', 'synchronized (taskSpecificLock) {\n    Thread.sleep(1000);\n}', 'Both tasks have distinct locks and share one carrier. Will the sleeps overlap?'],
+ 'Java 24 monitor behavior': ['Repeat the monitor experiment on Java 24', 'synchronized (taskSpecificLock) {\n    Thread.sleep(1000);\n}', 'The tasks use distinct monitors. Which resources can the JVM reuse while they sleep?'],
+ 'One carrier, plain sleep': ['Sleep without holding a monitor', 'executor.execute(() -> sleep(1000));\nexecutor.execute(() -> sleep(1000));', 'Both tasks share one carrier. Can the second start before the first wakes up?'],
+ 'Get before second submission': ['Wait for tax before submitting the fee', 'int tax = pool.submit(() -> calculateTax()).get();\nint fee = pool.submit(() -> calculateFee()).get();', 'When does the second task get submitted?'],
+ 'Task fails': ['Read a failure from the Future', 'Future<Integer> tax = pool.submit(() -> {\n    throw new IllegalStateException("Tax unavailable");\n});\ntax.get();', 'What exception does get throw, and where is the original error?']
+};
+const expectedOutput = {"lifecycle|Wait and notify": "Waiter state: WAITING\nNotifier: signaling waiters\nWaiter: ready is true", "lifecycle|Daemon and join": "# java DaemonThreadDemo\nMain finished\n# (the JVM can exit before the daemon worker prints)\n\n# java DaemonThreadDemo join\nWorker finished\nMain finished", "lifecycle|Sleep and contention": "NEW\nOwner: TIMED_WAITING\nContender: BLOCKED\nContender acquired the monitor\nTERMINATED", "race|Plain or volatile ++": "Expected 400000, observed 325923\n# a different number below 400000 on most runs", "race|Synchronized or atomic increment": "Expected 400000, observed 400000", "locks|Withdrawal": "Thread 1: true\nThread 2: false\nBalance: 200\n# which thread wins can change between runs", "locks|Opposite order": "[23, 22]\n# IDs of the two deadlocked threads; neither prints \"got both locks\"", "locks|Consistent order": "Thread-0 got both locks\nThread-1 got both locks\nnull\n# null = no deadlocked threads", "executor|": "Accepted 1 | workers=1 queue=0\nAccepted 2 | workers=2 queue=0\nAccepted 3 | workers=2 queue=1\n...\nAccepted 12 | workers=2 queue=10\nAccepted 13 | workers=3 queue=10\nAccepted 14 | workers=4 queue=10\nAccepted 15 | workers=5 queue=10\nRejected 16\nRejected 17\nRejected 18\nRejected 19\nRejected 20\nRan 1 on pool-1-thread-1\nRan 13 on pool-1-thread-3\n...\n# 15 \"Ran\" lines in total; their order varies", "callable|Submit both first": "1150\n# printed after about 3 seconds", "callable|Get before second submission": "1150\n# printed after about 5 seconds", "callable|Task fails": "java.lang.IllegalStateException: Tax unavailable", "callable|Call directly on a Thread": "Result: Ran on worker\nResult: Ran on worker", "future|Combine tax and fees": "1150", "future|Compose then apply": "Payment: paid for order 123", "future|Recover failure": "Payment status unavailable", "scheduling|Fixed rate": "Start at 0 ms\nStart at 1000 ms\nStart at 2000 ms\nCompleted three runs: true", "scheduling|Fixed delay": "Start at 0 ms\nStart at 1500 ms\nStart at 3000 ms\nCompleted three runs: true", "scheduling|Overrun": "Start at 0 ms\nStart at 2000 ms\nStart at 4000 ms\nCompleted three runs: true\n# runs never overlap; each late run starts when the previous one ends", "scheduling|Cancel reminder": "Canceled: true\n# \"Reminder\" is never printed", "scheduling|Cancel while running": "Canceled: true\nFuture was canceled\nToken becomes 1001\n# cancel(false) does not interrupt: the running task still finishes about 8 s later", "virtual|One carrier, plain sleep": "1 finished on VirtualThread[#22]/runnable@ForkJoinPool-1-worker-1\n2 finished on VirtualThread[#24]/runnable@ForkJoinPool-1-worker-1\n1012 ms", "virtual|Java 21 monitor pinning": "Thread[#22,ForkJoinPool-1-worker-1,5,CarrierThreads]\n    ...  <== monitors:1\n1 finished on VirtualThread[#21]/runnable@ForkJoinPool-1-worker-1\n2 finished on VirtualThread[#23]/runnable@ForkJoinPool-1-worker-1\n2015 ms\n# the pinned sleeps run one after another", "virtual|Java 24 monitor behavior": "1 finished on VirtualThread[#21]/runnable@ForkJoinPool-1-worker-1\n2 finished on VirtualThread[#23]/runnable@ForkJoinPool-1-worker-1\n1012 ms", "virtual|Fixed pool, six sleeps": "1 finished on Thread[#22,pool-1-thread-1,5,main]\n2 finished on Thread[#23,pool-1-thread-2,5,main]\n3 finished on Thread[#22,pool-1-thread-1,5,main]\n4 finished on Thread[#23,pool-1-thread-2,5,main]\n5 finished on Thread[#22,pool-1-thread-1,5,main]\n6 finished on Thread[#23,pool-1-thread-2,5,main]\n3023 ms", "virtual|Virtual executor, six sleeps": "3 finished on VirtualThread[#25]/runnable@ForkJoinPool-1-worker-3\n1 finished on VirtualThread[#21]/runnable@ForkJoinPool-1-worker-1\n...\n6 finished on VirtualThread[#30]/runnable@ForkJoinPool-1-worker-2\n1041 ms", "virtual|Six calls, two semaphore permits": "1 finished on VirtualThread[#21]/runnable@ForkJoinPool-1-worker-1\n2 finished on VirtualThread[#23]/runnable@ForkJoinPool-1-worker-2\n3 finished on ...\n4 finished on ...\n5 finished on ...\n6 finished on ...\n3030 ms\n# finishes in three pairs, about one second apart", "virtual|Semaphore and HTTP": "Request 3: would return HTTP 503\nRequest 4: would return HTTP 503\n1 finished on VirtualThread[#21]/runnable@ForkJoinPool-1-worker-1\n2 finished on VirtualThread[#23]/runnable@ForkJoinPool-1-worker-2\n1015 ms\n# which two requests get permits can vary", "context|Worker reused without cleanup": "# java ThreadLocalReuseDemo\n100\n\n# java ThreadLocalReuseDemo cleanup\nnull", "context|Decorator enabled and cleaned": "$ curl -H 'X-Request-ID: req-101' localhost:8080/lab/context\nWorker request ID: req-101", "context|Decorator disabled": "$ curl -H 'X-Request-ID: req-101' localhost:8080/lab/context\nWorker request ID: null", "isolation|READ COMMITTED": "-- Session A, first SELECT\nprice: 100\n-- Session A, after B commits\nprice: 120", "isolation|REPEATABLE READ": "-- Session A, first SELECT\nprice: 100\n-- Session A, after B commits\nprice: 100", "hikari|": "$ (three concurrent curl calls to /lab/hold)\n1                 # first request, after ~3 s\n1                 # second request, after ~3 s\nHTTP 500          # third request, after ~1 s\n\nHikariPool-1 - Connection is not available, request timed out after 1001ms\n(total=2, active=2, idle=0, waiting=0)", "transaction|One transaction": "java.lang.IllegalStateException: Force caller rollback\n\nSELECT id FROM lab_write;\n-- Empty set: both inserts rolled back with the caller", "transaction|Repository transactions": "java.lang.IllegalStateException: Force caller rollback\n\nSELECT id FROM lab_write;\n-- 1\n-- 2   (each insert committed in its own transaction)", "transaction|Async items": "java.lang.IllegalStateException: Force caller rollback\n\nSELECT id FROM lab_write;\n-- 2   (the async insert committed on its own worker; row 1 rolled back)", "propagation|REQUIRED": "java.lang.IllegalStateException: Rollback outer transaction\n\nSELECT id FROM lab_write;\n-- Empty set: the audit joined the outer transaction", "propagation|REQUIRES_NEW": "java.lang.IllegalStateException: Rollback outer transaction\n\nSELECT id FROM lab_write;\n-- 2   (the audit committed in its own transaction)", "propagation|NESTED savepoint": "SELECT id FROM lab_write;\n-- 1   (the audit rolled back to its savepoint; the outer insert committed)", "propagation|SUPPORTS and MANDATORY": "SELECT id FROM lab_write;\n-- 1\n-- 2   (SUPPORTS joined the caller's transaction)\n\n# compare() without a caller transaction throws\n# IllegalTransactionStateException (MANDATORY)", "propagation|NOT_SUPPORTED and NEVER": "SELECT id FROM lab_write;\n-- 1\n-- 2   (row 2 was written outside the suspended transaction)\n\n# compare() inside a caller transaction throws\n# IllegalTransactionStateException (NEVER)", "listener|Commit": "Before commit\nCommitted 1\nCompleted", "listener|Rollback": "Rolled back 1\nCompleted\njava.lang.IllegalStateException: Force rollback", "routing|Virtual HTTP, named platform pool": "$ curl localhost:8080/lab/payments/1\n{\"id\":\"1\",\"worker\":\"payment-1\",\"supplier\":\"ForkJoinPool.commonPool-worker-1\"}\n\n# with 7 requests at once: 4 run, 2 queue, 1 gets\n{\"error\":\"Payment pool full\"}   # HTTP 503", "routing|Explicit future executor": "Supplier virtual: true, continuation: VirtualThread[#22]/runnable@ForkJoinPool-1-worker-1\n# if the supplier finished first, the continuation can run on main instead"};
+const fullSamples = {"lifecycle": {"Wait and notify": "public class WaitingThreadDemo {\n    private final Object monitor = new Object();\n    private boolean ready;\n\n    public static void main(String[] args) throws InterruptedException {\n        var demo = new WaitingThreadDemo();\n        var waiter = new Thread(demo::awaitReady, \"waiter\");\n        var notifier = new Thread(demo::signalReady, \"notifier\");\n        waiter.start();\n        try {\n            long deadline = System.nanoTime() + 2_000_000_000L;\n            while (waiter.getState() != Thread.State.WAITING) {\n                if (System.nanoTime() - deadline >= 0) {\n                    throw new IllegalStateException(\"Waiter did not reach WAITING\");\n                }\n                Thread.sleep(1);\n            }\n            System.out.println(\"Waiter state: \" + waiter.getState());\n        } finally {\n            notifier.start();\n            notifier.join();\n            waiter.join();\n        }\n    }\n\n    private void awaitReady() {\n        synchronized (monitor) {\n            try {\n                while (!ready) {\n                    monitor.wait();\n                }\n                System.out.println(\"Waiter: ready is true\");\n            } catch (InterruptedException e) {\n                Thread.currentThread().interrupt();\n            }\n        }\n    }\n\n    private void signalReady() {\n        synchronized (monitor) {\n            ready = true;\n            System.out.println(\"Notifier: signaling waiters\");\n            monitor.notifyAll();\n        }\n    }\n}", "Daemon and join": "public class DaemonThreadDemo {\n    public static void main(String[] args) throws InterruptedException {\n        Thread worker = new Thread(() -> {\n            try {\n                Thread.sleep(500);\n                System.out.println(\"Worker finished\");\n            } catch (InterruptedException e) {\n                Thread.currentThread().interrupt();\n            }\n        }, \"background-worker\");\n\n        worker.setDaemon(true);\n        worker.start();\n        if (args.length > 0 && args[0].equals(\"join\")) {\n            worker.join();\n        }\n        System.out.println(\"Main finished\");\n    }\n}", "Sleep and contention": "import java.util.concurrent.*;\n\npublic class MonitorContentionDemo {\n    public static void main(String[] args) throws Exception {\n        Object monitor = new Object();\n        var entered = new CountDownLatch(1);\n        var release = new CountDownLatch(1);\n        Thread owner = new Thread(() -> {\n            synchronized (monitor) {\n                entered.countDown();\n                try {\n                    release.await(5, TimeUnit.SECONDS);\n                } catch (InterruptedException e) {\n                    Thread.currentThread().interrupt();\n                }\n            }\n        });\n        Thread contender = new Thread(() -> {\n            synchronized (monitor) {\n                System.out.println(\"Contender acquired the monitor\");\n            }\n        });\n        System.out.println(owner.getState());\n        owner.start();\n        entered.await();\n        contender.start();\n        try {\n            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);\n            while (contender.getState() != Thread.State.BLOCKED\n                    && System.nanoTime() < deadline) {\n                Thread.sleep(1);\n            }\n            System.out.println(\"Owner: \" + owner.getState());\n            System.out.println(\"Contender: \" + contender.getState());\n        } finally {\n            release.countDown();\n            owner.join();\n            contender.join();\n        }\n        System.out.println(owner.getState());\n    }\n}"}, "race": {"Plain or volatile ++": "public class CounterDemo {\n    public static void main(String[] args) throws Exception {\n        var counter = new Object() {\n            volatile int value;\n            void increment() { value++; }\n        };\n        Runnable work = () -> {\n            for (int i = 0; i < 200_000; i++) counter.increment();\n        };\n        Thread first = new Thread(work);\n        Thread second = new Thread(work);\n        first.start();\n        second.start();\n        first.join();\n        second.join();\n        System.out.println(\"Expected 400000, observed \" + counter.value);\n    }\n}", "Synchronized or atomic increment": "public class CounterDemo {\n    public static void main(String[] args) throws Exception {\n        var counter = new Object() {\n            volatile int value;\n            synchronized void increment() { value++; }\n        };\n        Runnable work = () -> {\n            for (int i = 0; i < 200_000; i++) counter.increment();\n        };\n        Thread first = new Thread(work);\n        Thread second = new Thread(work);\n        first.start();\n        second.start();\n        first.join();\n        second.join();\n        System.out.println(\"Expected 400000, observed \" + counter.value);\n    }\n}"}, "locks": {"Withdrawal": "import java.util.concurrent.locks.ReentrantLock;\n\npublic class WithdrawalDemo {\n    public static void main(String[] args) throws Exception {\n        var account = new Object() {\n            int balance = 1_000;\n            final ReentrantLock lock = new ReentrantLock();\n\n            boolean withdraw(int amount) {\n                lock.lock();\n                try {\n                    if (balance < amount) return false;\n                    balance -= amount;\n                    return true;\n                } finally {\n                    lock.unlock();\n                }\n            }\n        };\n        Runnable work = () -> System.out.println(\n                Thread.currentThread().getName() + \": \" + account.withdraw(800));\n        Thread first = new Thread(work, \"Thread 1\");\n        Thread second = new Thread(work, \"Thread 2\");\n        first.start();\n        second.start();\n        first.join();\n        second.join();\n        System.out.println(\"Balance: \" + account.balance);\n    }\n}", "Opposite order": "import java.lang.management.ManagementFactory;\nimport java.util.Arrays;\nimport java.util.concurrent.CountDownLatch;\n\npublic class LockOrderDemo {\n    public static void main(String[] args) throws InterruptedException {\n        Object a = new Object();\n        Object b = new Object();\n        var gate = new CountDownLatch(2);\n        Thread one = new Thread(() -> acquire(a, b, gate));\n        Thread two = new Thread(() -> acquire(b, a, gate));\n        one.setDaemon(true);\n        two.setDaemon(true);\n        one.start();\n        two.start();\n        one.join(500);\n        two.join(500);\n        System.out.println(Arrays.toString(\n                ManagementFactory.getThreadMXBean().findDeadlockedThreads()));\n    }\n\n    private static void acquire(Object first, Object second, CountDownLatch gate) {\n        synchronized (first) {\n        gate.countDown();\n        try {\n            gate.await();\n        } catch (InterruptedException e) {\n            Thread.currentThread().interrupt();\n            return;\n        }\n        \n        synchronized (second) {\n            System.out.println(Thread.currentThread().getName() + \" got both locks\");\n        }\n        }\n    }\n}", "Consistent order": "import java.lang.management.ManagementFactory;\nimport java.util.Arrays;\nimport java.util.concurrent.CountDownLatch;\n\npublic class LockOrderDemo {\n    public static void main(String[] args) throws InterruptedException {\n        Object a = new Object();\n        Object b = new Object();\n        var gate = new CountDownLatch(2);\n        Thread one = new Thread(() -> acquire(a, b, gate));\n        Thread two = new Thread(() -> acquire(a, b, gate));\n        one.setDaemon(true);\n        two.setDaemon(true);\n        one.start();\n        two.start();\n        one.join(500);\n        two.join(500);\n        System.out.println(Arrays.toString(\n                ManagementFactory.getThreadMXBean().findDeadlockedThreads()));\n    }\n\n    private static void acquire(Object first, Object second, CountDownLatch gate) {\n        \n        gate.countDown();\n        try {\n            gate.await();\n        } catch (InterruptedException e) {\n            Thread.currentThread().interrupt();\n            return;\n        }\n        synchronized (first) {\n        synchronized (second) {\n            System.out.println(Thread.currentThread().getName() + \" got both locks\");\n        }\n        }\n    }\n}"}, "executor": {"": "import java.util.concurrent.*;\n\npublic class BoundedPoolLab {\n    public static void main(String[] args) {\n        var release = new CountDownLatch(1);\n        try (var pool = new ThreadPoolExecutor(\n                2, 5, 10, TimeUnit.SECONDS,\n                new ArrayBlockingQueue<>(10),\n                new ThreadPoolExecutor.AbortPolicy())) {\n            try {\n                for (int id = 1; id <= 20; id++) {\n                    int task = id;\n                    try {\n                        pool.execute(() -> {\n                            try {\n                                release.await();\n                                System.out.println(\"Ran \" + task + \" on \"\n                                        + Thread.currentThread().getName());\n                            } catch (InterruptedException e) {\n                                Thread.currentThread().interrupt();\n                            }\n                        });\n                        System.out.printf(\"Accepted %d | workers=%d queue=%d%n\",\n                                task, pool.getPoolSize(), pool.getQueue().size());\n                    } catch (RejectedExecutionException e) {\n                        System.out.println(\"Rejected \" + task);\n                    }\n                }\n            } finally {\n                release.countDown();\n            }\n        }\n    }\n}"}, "callable": {"Submit both first": "import java.util.concurrent.*;\n\npublic class CallableDemo {\n    public static void main(String[] args) throws Exception {\n        int base = 1_000;\n        try (var pool = Executors.newFixedThreadPool(2)) {\n            Future<Integer> tax = pool.submit(() -> { Thread.sleep(2000); return 50; });\n            Future<Integer> fee = pool.submit(() -> { Thread.sleep(3000); return 100; });\n            System.out.println(base + tax.get() + fee.get());\n        }\n    }\n}", "Get before second submission": "import java.util.concurrent.*;\n\npublic class CallableDemo {\n    public static void main(String[] args) throws Exception {\n        try (var pool = Executors.newFixedThreadPool(2)) {\n            int tax = pool.submit(() -> { Thread.sleep(2000); return 50; }).get();\n            int fee = pool.submit(() -> { Thread.sleep(3000); return 100; }).get();\n            System.out.println(1000 + tax + fee);\n        }\n    }\n}", "Task fails": "import java.util.concurrent.*;\n\npublic class CallableDemo {\n    public static void main(String[] args) throws Exception {\n        try (var pool = Executors.newFixedThreadPool(2)) {\n            Future<Integer> tax = pool.submit(() -> {\n                throw new IllegalStateException(\"Tax unavailable\");\n            });\n            try {\n                System.out.println(tax.get());\n            } catch (ExecutionException e) {\n                System.out.println(e.getCause());\n            }\n        }\n    }\n}", "Call directly on a Thread": "import java.util.concurrent.Callable;\n\npublic class ThreadTaskDemo {\n    public static void main(String[] args) throws InterruptedException {\n        Callable<String> callable = () -> \"Ran on \" + Thread.currentThread().getName();\n\n        Thread worker = new Thread(() -> {\n            try {\n                String result1 = callable.call();\n                System.out.println(\"Result: \" + result1);\n\n                String result2 = callable.call();\n                System.out.println(\"Result: \" + result2);\n            } catch (Exception e) {\n                throw new RuntimeException(e);\n            }\n        }, \"worker\");\n\n        worker.start();\n        worker.join();\n    }\n}"}, "future": {"Combine tax and fees": "import java.util.concurrent.*;\n\npublic class PaymentFutureDemo {\n    public static void main(String[] args) throws Exception {\n        try (var pool = Executors.newFixedThreadPool(2)) {\n            var tax = CompletableFuture.supplyAsync(() -> 50, pool);\n            var fee = CompletableFuture.supplyAsync(() -> 100, pool);\n            System.out.println(tax.thenCombine(fee, (a, b) -> 1000 + a + b).join());\n        }\n    }\n}", "Compose then apply": "import java.util.concurrent.*;\n\npublic class PaymentFutureDemo {\n    public static void main(String[] args) throws Exception {\n        try (var pool = Executors.newFixedThreadPool(2)) {\n            var result = CompletableFuture.supplyAsync(() -> 123, pool)\n                    .thenCompose(id -> CompletableFuture.supplyAsync(() -> {\n                        return \"paid for order \" + id;\n                    }, pool))\n                    .thenApply(status -> \"Payment: \" + status)\n                    .exceptionally(error -> \"Payment status unavailable\");\n            System.out.println(result.join());\n        }\n    }\n}", "Recover failure": "import java.util.concurrent.*;\n\npublic class PaymentFutureDemo {\n    public static void main(String[] args) throws Exception {\n        try (var pool = Executors.newFixedThreadPool(2)) {\n            var result = CompletableFuture.supplyAsync(() -> 123, pool)\n                    .thenCompose(id -> CompletableFuture.supplyAsync(() -> {\n                        throw new IllegalStateException(\"Payment not found\");\n                    }, pool))\n                    .thenApply(status -> \"Payment: \" + status)\n                    .exceptionally(error -> \"Payment status unavailable\");\n            System.out.println(result.join());\n        }\n    }\n}"}, "scheduling": {"Fixed rate": "import java.util.concurrent.CountDownLatch;\nimport java.util.concurrent.Executors;\nimport java.util.concurrent.TimeUnit;\n\npublic class PeriodicLab {\n    public static void main(String[] args) throws InterruptedException {\n        boolean fixedRate = true;\n        var done = new CountDownLatch(3);\n        long start = System.nanoTime();\n        try (var scheduler = Executors.newSingleThreadScheduledExecutor()) {\n            Runnable task = () -> {\n                System.out.println(\"Start at \" +\n                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + \" ms\");\n                try {\n                    Thread.sleep(500);\n                    done.countDown();\n                } catch (InterruptedException e) {\n                    Thread.currentThread().interrupt();\n                }\n            };\n            var future = fixedRate\n                    ? scheduler.scheduleAtFixedRate(task, 0, 1, TimeUnit.SECONDS)\n                    : scheduler.scheduleWithFixedDelay(task, 0, 1, TimeUnit.SECONDS);\n            try {\n                System.out.println(\"Completed three runs: \" + done.await(8, TimeUnit.SECONDS));\n            } finally {\n                future.cancel(false);\n            }\n        }\n    }\n}", "Fixed delay": "import java.util.concurrent.CountDownLatch;\nimport java.util.concurrent.Executors;\nimport java.util.concurrent.TimeUnit;\n\npublic class PeriodicLab {\n    public static void main(String[] args) throws InterruptedException {\n        boolean fixedRate = false;\n        var done = new CountDownLatch(3);\n        long start = System.nanoTime();\n        try (var scheduler = Executors.newSingleThreadScheduledExecutor()) {\n            Runnable task = () -> {\n                System.out.println(\"Start at \" +\n                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + \" ms\");\n                try {\n                    Thread.sleep(500);\n                    done.countDown();\n                } catch (InterruptedException e) {\n                    Thread.currentThread().interrupt();\n                }\n            };\n            var future = fixedRate\n                    ? scheduler.scheduleAtFixedRate(task, 0, 1, TimeUnit.SECONDS)\n                    : scheduler.scheduleWithFixedDelay(task, 0, 1, TimeUnit.SECONDS);\n            try {\n                System.out.println(\"Completed three runs: \" + done.await(8, TimeUnit.SECONDS));\n            } finally {\n                future.cancel(false);\n            }\n        }\n    }\n}", "Overrun": "import java.util.concurrent.CountDownLatch;\nimport java.util.concurrent.Executors;\nimport java.util.concurrent.TimeUnit;\n\npublic class PeriodicLab {\n    public static void main(String[] args) throws InterruptedException {\n        boolean fixedRate = true;\n        var done = new CountDownLatch(3);\n        long start = System.nanoTime();\n        try (var scheduler = Executors.newSingleThreadScheduledExecutor()) {\n            Runnable task = () -> {\n                System.out.println(\"Start at \" +\n                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + \" ms\");\n                try {\n                    Thread.sleep(2_000);\n                    done.countDown();\n                } catch (InterruptedException e) {\n                    Thread.currentThread().interrupt();\n                }\n            };\n            var future = fixedRate\n                    ? scheduler.scheduleAtFixedRate(task, 0, 1, TimeUnit.SECONDS)\n                    : scheduler.scheduleWithFixedDelay(task, 0, 1, TimeUnit.SECONDS);\n            try {\n                System.out.println(\"Completed three runs: \" + done.await(8, TimeUnit.SECONDS));\n            } finally {\n                future.cancel(false);\n            }\n        }\n    }\n}", "Cancel reminder": "import java.util.concurrent.*;\n\npublic class ReminderDemo {\n    public static void main(String[] args) throws Exception {\n        try (var scheduler = Executors.newSingleThreadScheduledExecutor()) {\n            var reminder = scheduler.schedule(() -> System.out.println(\"Reminder\"),\n                    2, TimeUnit.SECONDS);\n            scheduler.schedule(() -> System.out.println(\"Canceled: \" + reminder.cancel(false)),\n                    500, TimeUnit.MILLISECONDS).get();\n        }\n    }\n}", "Cancel while running": "import java.util.concurrent.*;\n\npublic class RunningCancellationDemo {\n    public static void main(String[] args) throws Exception {\n        var started = new CountDownLatch(1);\n        try (var scheduler = Executors.newScheduledThreadPool(2)) {\n            var future = scheduler.schedule(() -> {\n                started.countDown();\n                Thread.sleep(10_000);\n                System.out.println(\"Token becomes 1001\");\n                return 1001;\n            }, 2, TimeUnit.SECONDS);\n            started.await();\n            Thread.sleep(2_000);\n            System.out.println(\"Canceled: \" + future.cancel(false));\n            try {\n                future.get();\n            } catch (CancellationException e) {\n                System.out.println(\"Future was canceled\");\n            }\n        }\n    }\n}"}, "virtual": {"One carrier, plain sleep": "import java.util.concurrent.*;\n\npublic class VirtualThreadDemo {\n    public static void main(String[] args) throws Exception {\n        // Use -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1\n        long start = System.nanoTime();\n        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {\n            var jobs = new java.util.ArrayList<Future<Void>>();\n            for (int i = 1; i <= 2; i++) {\n                int id = i;\n                jobs.add(pool.submit(() -> {\n                        Thread.sleep(1000);\n                        System.out.println(id + \" finished on \" + Thread.currentThread());\n                        return null;\n                }));\n            }\n            for (var job : jobs) job.get();\n        }\n        System.out.println(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + \" ms\");\n    }\n}", "Java 21 monitor pinning": "import java.util.concurrent.*;\n\npublic class VirtualThreadDemo {\n    public static void main(String[] args) throws Exception {\n        // Use -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1\n        // Run on JDK 21 with -Djdk.tracePinnedThreads=full.\n        long start = System.nanoTime();\n        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {\n            var jobs = new java.util.ArrayList<Future<Void>>();\n            for (int i = 1; i <= 2; i++) {\n                int id = i;\n                Object taskMonitor = new Object();\n                jobs.add(pool.submit(() -> {\n                        synchronized (taskMonitor) {\n                            Thread.sleep(1000);\n                            System.out.println(id + \" finished on \" + Thread.currentThread());\n                        }\n                        return null;\n                }));\n            }\n            for (var job : jobs) job.get();\n        }\n        System.out.println(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + \" ms\");\n    }\n}", "Java 24 monitor behavior": "import java.util.concurrent.*;\n\npublic class VirtualThreadDemo {\n    public static void main(String[] args) throws Exception {\n        // Use -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1\n        // Run on JDK 24 or later.\n        long start = System.nanoTime();\n        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {\n            var jobs = new java.util.ArrayList<Future<Void>>();\n            for (int i = 1; i <= 2; i++) {\n                int id = i;\n                Object taskMonitor = new Object();\n                jobs.add(pool.submit(() -> {\n                        synchronized (taskMonitor) {\n                            Thread.sleep(1000);\n                            System.out.println(id + \" finished on \" + Thread.currentThread());\n                        }\n                        return null;\n                }));\n            }\n            for (var job : jobs) job.get();\n        }\n        System.out.println(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + \" ms\");\n    }\n}", "Fixed pool, six sleeps": "import java.util.concurrent.*;\n\npublic class VirtualThreadDemo {\n    public static void main(String[] args) throws Exception {\n        long start = System.nanoTime();\n        try (var pool = Executors.newFixedThreadPool(2)) {\n            var jobs = new java.util.ArrayList<Future<Void>>();\n            for (int i = 1; i <= 6; i++) {\n                int id = i;\n                jobs.add(pool.submit(() -> {\n                        Thread.sleep(1000);\n                        System.out.println(id + \" finished on \" + Thread.currentThread());\n                        return null;\n                }));\n            }\n            for (var job : jobs) job.get();\n        }\n        System.out.println(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + \" ms\");\n    }\n}", "Virtual executor, six sleeps": "import java.util.concurrent.*;\n\npublic class VirtualThreadDemo {\n    public static void main(String[] args) throws Exception {\n        long start = System.nanoTime();\n        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {\n            var jobs = new java.util.ArrayList<Future<Void>>();\n            for (int i = 1; i <= 6; i++) {\n                int id = i;\n                jobs.add(pool.submit(() -> {\n                        Thread.sleep(1000);\n                        System.out.println(id + \" finished on \" + Thread.currentThread());\n                        return null;\n                }));\n            }\n            for (var job : jobs) job.get();\n        }\n        System.out.println(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + \" ms\");\n    }\n}", "Six calls, two semaphore permits": "import java.util.concurrent.*;\n\npublic class VirtualThreadDemo {\n    public static void main(String[] args) throws Exception {\n        var permits = new Semaphore(2);\n        long start = System.nanoTime();\n        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {\n            var jobs = new java.util.ArrayList<Future<Void>>();\n            for (int i = 1; i <= 6; i++) {\n                int id = i;\n                jobs.add(pool.submit(() -> {\n                        permits.acquire();\n                        try {\n                            Thread.sleep(1000);\n                            System.out.println(id + \" finished on \" + Thread.currentThread());\n                        } finally {\n                            permits.release();\n                        }\n                        return null;\n                }));\n            }\n            for (var job : jobs) job.get();\n        }\n        System.out.println(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + \" ms\");\n    }\n}", "Semaphore and HTTP": "import java.util.concurrent.*;\n\npublic class VirtualThreadDemo {\n    public static void main(String[] args) throws Exception {\n        var permits = new Semaphore(2);\n        long start = System.nanoTime();\n        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {\n            var jobs = new java.util.ArrayList<Future<Void>>();\n            for (int i = 1; i <= 4; i++) {\n                int id = i;\n                jobs.add(pool.submit(() -> {\n                        if (!permits.tryAcquire()) {\n                            System.out.println(\"Request \" + id + \": would return HTTP 503\");\n                            return null;\n                        }\n                        try {\n                            Thread.sleep(1000);\n                            System.out.println(id + \" finished on \" + Thread.currentThread());\n                        } finally {\n                            permits.release();\n                        }\n                        return null;\n                }));\n            }\n            for (var job : jobs) job.get();\n        }\n        System.out.println(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + \" ms\");\n    }\n}"}, "context": {"Worker reused without cleanup": "import java.util.concurrent.*;\n\npublic class ThreadLocalReuseDemo {\n    public static void main(String[] args) throws Exception {\n        var request = new ThreadLocal<Integer>();\n        try (var worker = Executors.newSingleThreadExecutor()) {\n            worker.submit(() -> {\n                request.set(100);\n                if (args.length > 0 && args[0].equals(\"cleanup\")) request.remove();\n            }).get();\n            System.out.println(worker.submit(request::get).get());\n        }\n    }\n}", "Decorator enabled and cleaned": "// Spring Boot with SLF4J/Logback. Put in a component-scanned package.\nimport java.util.concurrent.CompletableFuture;\nimport org.slf4j.MDC;\nimport org.springframework.context.annotation.*;\nimport org.springframework.scheduling.annotation.*;\nimport org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;\nimport org.springframework.stereotype.Service;\nimport org.springframework.web.bind.annotation.*;\n\n@Configuration\n@EnableAsync\nclass ContextConfig {\n    @Bean(\"employeeExecutor\")\n    ThreadPoolTaskExecutor employeeExecutor() {\n        var pool = new ThreadPoolTaskExecutor();\n        pool.setCorePoolSize(1);\n        pool.setMaxPoolSize(1);\n        pool.setThreadNamePrefix(\"employee-\");\n        pool.setTaskDecorator(task -> {\n            var captured = MDC.getCopyOfContextMap();\n            return () -> {\n                var previous = MDC.getCopyOfContextMap();\n                try {\n                    if (captured == null) MDC.clear();\n                    else MDC.setContextMap(captured);\n                    task.run();\n                } finally {\n                    if (previous == null) MDC.clear();\n                    else MDC.setContextMap(previous);\n                }\n            };\n        });\n        return pool;\n    }\n}\n\n@Service\nclass ContextWorker {\n    @Async(\"employeeExecutor\")\n    public CompletableFuture<String> inspect() {\n        return CompletableFuture.completedFuture(\n                \"Worker request ID: \" + MDC.get(\"requestId\"));\n    }\n}\n\n@RestController\nclass ContextController {\n    private final ContextWorker worker;\n\n    ContextController(ContextWorker worker) { this.worker = worker; }\n\n    @GetMapping(\"/lab/context\")\n    CompletableFuture<String> inspect(\n            @RequestHeader(name = \"X-Request-ID\", required = false) String id) {\n        if (id != null) MDC.put(\"requestId\", id);\n        try {\n            return worker.inspect();\n        } finally {\n            MDC.remove(\"requestId\");\n        }\n    }\n}", "Decorator disabled": "// Spring Boot with SLF4J/Logback. Put in a component-scanned package.\nimport java.util.concurrent.CompletableFuture;\nimport org.slf4j.MDC;\nimport org.springframework.context.annotation.*;\nimport org.springframework.scheduling.annotation.*;\nimport org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;\nimport org.springframework.stereotype.Service;\nimport org.springframework.web.bind.annotation.*;\n\n@Configuration\n@EnableAsync\nclass ContextConfig {\n    @Bean(\"employeeExecutor\")\n    ThreadPoolTaskExecutor employeeExecutor() {\n        var pool = new ThreadPoolTaskExecutor();\n        pool.setCorePoolSize(1);\n        pool.setMaxPoolSize(1);\n        pool.setThreadNamePrefix(\"employee-\");\n        // No TaskDecorator. The worker has its own MDC.\n        return pool;\n    }\n}\n\n@Service\nclass ContextWorker {\n    @Async(\"employeeExecutor\")\n    public CompletableFuture<String> inspect() {\n        return CompletableFuture.completedFuture(\n                \"Worker request ID: \" + MDC.get(\"requestId\"));\n    }\n}\n\n@RestController\nclass ContextController {\n    private final ContextWorker worker;\n\n    ContextController(ContextWorker worker) { this.worker = worker; }\n\n    @GetMapping(\"/lab/context\")\n    CompletableFuture<String> inspect(\n            @RequestHeader(name = \"X-Request-ID\", required = false) String id) {\n        if (id != null) MDC.put(\"requestId\", id);\n        try {\n            return worker.inspect();\n        } finally {\n            MDC.remove(\"requestId\");\n        }\n    }\n}"}, "isolation": {"READ COMMITTED": "-- MySQL setup, run once in either session\nCREATE TABLE IF NOT EXISTS lab_order (id INT PRIMARY KEY, price INT) ENGINE=InnoDB;\nINSERT INTO lab_order (id, price) VALUES (123, 100)\nON DUPLICATE KEY UPDATE price = 100;\n\n-- Session A\nSET TRANSACTION ISOLATION LEVEL READ COMMITTED;\nSTART TRANSACTION;\nSELECT price FROM lab_order WHERE id = 123;\n\n-- Session B, while A stays open\nSTART TRANSACTION;\nUPDATE lab_order SET price = 120 WHERE id = 123;\nCOMMIT;\n\n-- Back in session A\nSELECT price FROM lab_order WHERE id = 123;\nCOMMIT;", "REPEATABLE READ": "-- MySQL setup, run once in either session\nCREATE TABLE IF NOT EXISTS lab_order (id INT PRIMARY KEY, price INT) ENGINE=InnoDB;\nINSERT INTO lab_order (id, price) VALUES (123, 100)\nON DUPLICATE KEY UPDATE price = 100;\n\n-- Session A\nSET TRANSACTION ISOLATION LEVEL REPEATABLE READ;\nSTART TRANSACTION;\nSELECT price FROM lab_order WHERE id = 123;\n\n-- Session B, while A stays open\nSTART TRANSACTION;\nUPDATE lab_order SET price = 120 WHERE id = 123;\nCOMMIT;\n\n-- Back in session A\nSELECT price FROM lab_order WHERE id = 123;\nCOMMIT;"}, "hikari": {"": "# application.properties, Spring Boot JDBC with a configured datasource\nspring.datasource.hikari.maximum-pool-size=2\nspring.datasource.hikari.connection-timeout=1000\n\n// PoolController.java — send three concurrent requests to /lab/hold.\nimport org.springframework.jdbc.core.JdbcTemplate;\nimport org.springframework.transaction.annotation.Transactional;\nimport org.springframework.web.bind.annotation.*;\n\n@RestController\npublic class PoolController {\n    private final JdbcTemplate jdbc;\n\n    public PoolController(JdbcTemplate jdbc) {\n        this.jdbc = jdbc;\n    }\n\n    @GetMapping(\"/lab/hold\")\n    @Transactional\n    public Integer hold() throws InterruptedException {\n        Integer result = jdbc.queryForObject(\"SELECT 1\", Integer.class);\n        Thread.sleep(3_000);\n        return result;\n    }\n}"}, "transaction": {"One transaction": "// Use Spring Boot JDBC. Create lab_write(id INT PRIMARY KEY).\nimport org.springframework.jdbc.core.JdbcTemplate;\nimport org.springframework.stereotype.Service;\nimport org.springframework.transaction.annotation.Transactional;\n\n@Service\nclass Writes {\n    private final JdbcTemplate jdbc;\n\n    Writes(JdbcTemplate jdbc) { this.jdbc = jdbc; }\n\n    \n    public void insert(int id) {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (?)\", id);\n    }\n}\n\n@Service\nclass OrderRun {\n    private final Writes writes;\n\n    OrderRun(Writes writes) { this.writes = writes; }\n\n    @Transactional\n    public void run() {\n        writes.insert(1);\n        writes.insert(2);\n        throw new IllegalStateException(\"Force caller rollback\");\n    }\n}", "Repository transactions": "// Use Spring Boot JDBC. Create lab_write(id INT PRIMARY KEY).\nimport org.springframework.jdbc.core.JdbcTemplate;\nimport org.springframework.stereotype.Service;\nimport org.springframework.transaction.annotation.Transactional;\n\n@Service\nclass Writes {\n    private final JdbcTemplate jdbc;\n\n    Writes(JdbcTemplate jdbc) { this.jdbc = jdbc; }\n\n    @Transactional\n    public void insert(int id) {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (?)\", id);\n    }\n}\n\n@Service\nclass OrderRun {\n    private final Writes writes;\n\n    OrderRun(Writes writes) { this.writes = writes; }\n\n    \n    public void run() {\n        writes.insert(1);\n        writes.insert(2);\n        throw new IllegalStateException(\"Force caller rollback\");\n    }\n}", "Async items": "// Spring Boot JDBC sample. Create lab_write(id INT PRIMARY KEY).\n// Enable @EnableAsync on your configuration for the async variant.\nimport java.util.concurrent.CompletableFuture;\nimport org.springframework.jdbc.core.JdbcTemplate;\nimport org.springframework.scheduling.annotation.Async;\nimport org.springframework.stereotype.Service;\nimport org.springframework.transaction.annotation.Transactional;\n\n@Service\nclass Writes {\n    private final JdbcTemplate jdbc;\n\n    Writes(JdbcTemplate jdbc) { this.jdbc = jdbc; }\n\n    @Async\n    @Transactional\n    public CompletableFuture<Void> insert(int id) {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (?)\", id);\n        return CompletableFuture.completedFuture(null);\n    }\n}\n\n@Service\nclass OrderRun {\n    private final Writes writes;\n\n    private final JdbcTemplate jdbc;\n\n    OrderRun(Writes writes, JdbcTemplate jdbc) {\n        this.writes = writes;\n        this.jdbc = jdbc;\n    }\n\n    @Transactional\n    public void run() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (1)\");\n        writes.insert(2).join();\n        throw new IllegalStateException(\"Force caller rollback\");\n    }\n}"}, "propagation": {"REQUIRED": "// Spring Boot JDBC. Create lab_write(id INT PRIMARY KEY).\n// Call the separate AuditService bean through its Spring proxy.\nimport org.springframework.jdbc.core.JdbcTemplate;\nimport org.springframework.stereotype.Service;\nimport org.springframework.transaction.annotation.*;\n\n@Service\nclass AuditService {\n    private final JdbcTemplate jdbc;\n\n    AuditService(JdbcTemplate jdbc) { this.jdbc = jdbc; }\n\n    @Transactional(propagation = Propagation.REQUIRED)\n    public void audit() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (2)\");\n        \n    }\n\n}\n\n@Service\nclass OrderService {\n    private final AuditService audit;\n    private final JdbcTemplate jdbc;\n\n    OrderService(AuditService audit, JdbcTemplate jdbc) {\n        this.audit = audit;\n        this.jdbc = jdbc;\n    }\n\n    @Transactional\n    public void run() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (1)\");\n        audit.audit();\n        throw new IllegalStateException(\"Rollback outer transaction\");\n    }\n}", "REQUIRES_NEW": "// Spring Boot JDBC. Create lab_write(id INT PRIMARY KEY).\n// Call the separate AuditService bean through its Spring proxy.\nimport org.springframework.jdbc.core.JdbcTemplate;\nimport org.springframework.stereotype.Service;\nimport org.springframework.transaction.annotation.*;\n\n@Service\nclass AuditService {\n    private final JdbcTemplate jdbc;\n\n    AuditService(JdbcTemplate jdbc) { this.jdbc = jdbc; }\n\n    @Transactional(propagation = Propagation.REQUIRES_NEW)\n    public void audit() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (2)\");\n        \n    }\n\n}\n\n@Service\nclass OrderService {\n    private final AuditService audit;\n    private final JdbcTemplate jdbc;\n\n    OrderService(AuditService audit, JdbcTemplate jdbc) {\n        this.audit = audit;\n        this.jdbc = jdbc;\n    }\n\n    @Transactional\n    public void run() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (1)\");\n        audit.audit();\n        throw new IllegalStateException(\"Rollback outer transaction\");\n    }\n}", "NESTED savepoint": "// Spring Boot JDBC. Create lab_write(id INT PRIMARY KEY).\n// Call the separate AuditService bean through its Spring proxy.\nimport org.springframework.jdbc.core.JdbcTemplate;\nimport org.springframework.stereotype.Service;\nimport org.springframework.transaction.annotation.*;\n\n@Service\nclass AuditService {\n    private final JdbcTemplate jdbc;\n\n    AuditService(JdbcTemplate jdbc) { this.jdbc = jdbc; }\n\n    @Transactional(propagation = Propagation.NESTED)\n    public void audit() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (2)\");\n        throw new IllegalStateException(\"Rollback to savepoint\");\n    }\n\n}\n\n@Service\nclass OrderService {\n    private final AuditService audit;\n    private final JdbcTemplate jdbc;\n\n    OrderService(AuditService audit, JdbcTemplate jdbc) {\n        this.audit = audit;\n        this.jdbc = jdbc;\n    }\n\n    @Transactional\n    public void run() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (1)\");\n        try { audit.audit(); } catch (IllegalStateException expected) { }\n        \n    }\n}", "SUPPORTS and MANDATORY": "// Spring Boot JDBC. Create lab_write(id INT PRIMARY KEY).\n// Call the separate AuditService bean through its Spring proxy.\nimport org.springframework.jdbc.core.JdbcTemplate;\nimport org.springframework.stereotype.Service;\nimport org.springframework.transaction.annotation.*;\n\n@Service\nclass AuditService {\n    private final JdbcTemplate jdbc;\n\n    AuditService(JdbcTemplate jdbc) { this.jdbc = jdbc; }\n\n    @Transactional(propagation = Propagation.SUPPORTS)\n    public void audit() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (2)\");\n        \n    }\n\n    @Transactional(propagation = Propagation.MANDATORY)\n    public void compare() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (3)\");\n    }\n\n}\n\n@Service\nclass OrderService {\n    private final AuditService audit;\n    private final JdbcTemplate jdbc;\n\n    OrderService(AuditService audit, JdbcTemplate jdbc) {\n        this.audit = audit;\n        this.jdbc = jdbc;\n    }\n\n    @Transactional\n    public void run() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (1)\");\n        audit.audit();\n        \n    }\n}", "NOT_SUPPORTED and NEVER": "// Spring Boot JDBC. Create lab_write(id INT PRIMARY KEY).\n// Call the separate AuditService bean through its Spring proxy.\nimport org.springframework.jdbc.core.JdbcTemplate;\nimport org.springframework.stereotype.Service;\nimport org.springframework.transaction.annotation.*;\n\n@Service\nclass AuditService {\n    private final JdbcTemplate jdbc;\n\n    AuditService(JdbcTemplate jdbc) { this.jdbc = jdbc; }\n\n    @Transactional(propagation = Propagation.NOT_SUPPORTED)\n    public void audit() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (2)\");\n        \n    }\n\n    @Transactional(propagation = Propagation.NEVER)\n    public void compare() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (3)\");\n    }\n\n}\n\n@Service\nclass OrderService {\n    private final AuditService audit;\n    private final JdbcTemplate jdbc;\n\n    OrderService(AuditService audit, JdbcTemplate jdbc) {\n        this.audit = audit;\n        this.jdbc = jdbc;\n    }\n\n    @Transactional\n    public void run() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (1)\");\n        audit.audit();\n        \n    }\n}"}, "listener": {"Commit": "// Call OrderService.placeOrder() through its Spring proxy.\n// Configure a transaction manager and create lab_write(id INT PRIMARY KEY).\nimport org.springframework.context.ApplicationEventPublisher;\nimport org.springframework.jdbc.core.JdbcTemplate;\nimport org.springframework.stereotype.Service;\nimport org.springframework.transaction.annotation.Transactional;\nimport org.springframework.transaction.event.*;\n\nrecord OrderCreated(int id) {}\n\n@Service\nclass OrderService {\n    private final JdbcTemplate jdbc;\n    private final ApplicationEventPublisher events;\n\n    OrderService(JdbcTemplate jdbc, ApplicationEventPublisher events) {\n        this.jdbc = jdbc;\n        this.events = events;\n    }\n\n    @Transactional\n    public void placeOrder() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (1)\");\n        events.publishEvent(new OrderCreated(1));\n        // Return normally to commit.\n    }\n\n    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)\n    public void beforeCommit(OrderCreated event) { System.out.println(\"Before commit\"); }\n\n    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)\n    public void committed(OrderCreated event) { System.out.println(\"Committed \" + event.id()); }\n\n    @TransactionalEventListener(phase = TransactionPhase.AFTER_ROLLBACK)\n    public void rolledBack(OrderCreated event) { System.out.println(\"Rolled back \" + event.id()); }\n\n    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION)\n    public void completed(OrderCreated event) { System.out.println(\"Completed\"); }\n}", "Rollback": "// Call OrderService.placeOrder() through its Spring proxy.\n// Configure a transaction manager and create lab_write(id INT PRIMARY KEY).\nimport org.springframework.context.ApplicationEventPublisher;\nimport org.springframework.jdbc.core.JdbcTemplate;\nimport org.springframework.stereotype.Service;\nimport org.springframework.transaction.annotation.Transactional;\nimport org.springframework.transaction.event.*;\n\nrecord OrderCreated(int id) {}\n\n@Service\nclass OrderService {\n    private final JdbcTemplate jdbc;\n    private final ApplicationEventPublisher events;\n\n    OrderService(JdbcTemplate jdbc, ApplicationEventPublisher events) {\n        this.jdbc = jdbc;\n        this.events = events;\n    }\n\n    @Transactional\n    public void placeOrder() {\n        jdbc.update(\"INSERT INTO lab_write(id) VALUES (1)\");\n        events.publishEvent(new OrderCreated(1));\n        throw new IllegalStateException(\"Force rollback\");\n    }\n\n    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)\n    public void beforeCommit(OrderCreated event) { System.out.println(\"Before commit\"); }\n\n    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)\n    public void committed(OrderCreated event) { System.out.println(\"Committed \" + event.id()); }\n\n    @TransactionalEventListener(phase = TransactionPhase.AFTER_ROLLBACK)\n    public void rolledBack(OrderCreated event) { System.out.println(\"Rolled back \" + event.id()); }\n\n    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION)\n    public void completed(OrderCreated event) { System.out.println(\"Completed\"); }\n}"}, "routing": {"Virtual HTTP, named platform pool": "// Set spring.threads.virtual.enabled=true in application.properties.\nimport java.util.Map;\nimport java.util.concurrent.CompletableFuture;\nimport java.util.concurrent.ThreadPoolExecutor;\n\nimport org.springframework.beans.factory.annotation.Qualifier;\nimport org.springframework.context.annotation.Bean;\nimport org.springframework.context.annotation.Configuration;\nimport org.springframework.core.task.TaskRejectedException;\nimport org.springframework.http.ResponseEntity;\nimport org.springframework.scheduling.annotation.Async;\nimport org.springframework.scheduling.annotation.EnableAsync;\nimport org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;\nimport org.springframework.stereotype.Service;\nimport org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.PathVariable;\nimport org.springframework.web.bind.annotation.RestController;\n\n@Configuration\n@EnableAsync\npublic class PaymentPoolConfiguration {\n    @Bean(\"paymentExecutor\")\n    public ThreadPoolTaskExecutor paymentExecutor() {\n        var executor = new ThreadPoolTaskExecutor();\n        executor.setCorePoolSize(2);\n        executor.setMaxPoolSize(4);\n        executor.setQueueCapacity(2);\n        executor.setKeepAliveSeconds(30);\n        executor.setThreadNamePrefix(\"payment-\");\n        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());\n        executor.setWaitForTasksToCompleteOnShutdown(true);\n        executor.setAwaitTerminationSeconds(15);\n        // Install RequestIdTaskDecorator from the MDC example when needed.\n        return executor;\n    }\n}\n\n@Service\nclass PaymentWork {\n    @Async(\"paymentExecutor\")\n    public CompletableFuture<Map<String, String>> process(String id) {\n        try {\n            Thread.sleep(5_000);\n            return CompletableFuture.completedFuture(\n                    Map.of(\"id\", id, \"worker\", Thread.currentThread().getName(),\n                            \"supplier\", CompletableFuture.supplyAsync(\n                                    () -> Thread.currentThread().getName()).join()));\n        } catch (InterruptedException e) {\n            Thread.currentThread().interrupt();\n            return CompletableFuture.failedFuture(e);\n        }\n    }\n}\n\n@RestController\nclass PaymentPoolController {\n    private final PaymentWork work;\n    private final ThreadPoolTaskExecutor executor;\n\n    PaymentPoolController(PaymentWork work,\n            @Qualifier(\"paymentExecutor\") ThreadPoolTaskExecutor executor) {\n        this.work = work;\n        this.executor = executor;\n    }\n\n    @GetMapping(\"/lab/payments/{id}\")\n    CompletableFuture<ResponseEntity<Map<String, String>>> process(\n            @PathVariable(\"id\") String id) {\n        try {\n            return work.process(id).thenApply(ResponseEntity::ok);\n        } catch (TaskRejectedException e) {\n            return CompletableFuture.completedFuture(\n                    ResponseEntity.status(503).body(Map.of(\"error\", \"Payment pool full\")));\n        }\n    }\n\n    @GetMapping(\"/lab/payment-pool\")\n    Map<String, Number> pool() {\n        var pool = executor.getThreadPoolExecutor();\n        return Map.of(\"workers\", pool.getPoolSize(),\n                \"active\", pool.getActiveCount(),\n                \"queued\", pool.getQueue().size(),\n                \"completed\", pool.getCompletedTaskCount());\n    }\n}", "Explicit future executor": "import java.util.concurrent.*;\n\npublic class ExplicitFutureExecutorDemo {\n    public static void main(String[] args) throws Exception {\n        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {\n            var report = CompletableFuture\n                    .supplyAsync(() -> \"Supplier virtual: \" + Thread.currentThread().isVirtual(), executor)\n                    .thenApply(value -> value + \", continuation: \" + Thread.currentThread());\n            System.out.println(report.join());\n        }\n    }\n}"}};
+function showExample(){
+ const [title,code,question]=variantExamples[el('variant').value]??labExamples[el('scenario').value];
+ el('example').textContent=title;
+ const topic=el('scenario').value, variant=el('variant').value;
+ if(topic==='executor'){
+  el('example').textContent='Submit tasks to a thread pool';
+  el('question').textContent='How many tasks run, queue, or get rejected?';
+ }
+ el('code').textContent=fullSamples[topic]?.[variant]??code;
+ const output=expectedOutput[topic+'|'+variant];
+ el('output').textContent=output??'';
+ el('outputBox').hidden=!output;
+
+ el('question').textContent=question;
+}
+const el=id=>document.getElementById(id);
+let steps=[],cursor=0,queueMode='Bounded';
+const topicLabels={
+ lifecycle:'Thread lifecycle, wait and notify',race:'Race, volatile and atomics',locks:'Locks and deadlocks',
+ executor:'Fixed, bounded and unbounded pools',callable:'Callable and Future.get()',future:'CompletableFuture',
+ scheduling:'Scheduling and cancellation',virtual:'Virtual threads and semaphores',hikari:'HikariCP saturation',
+ transaction:'ACID, flush and rollback',isolation:'Transaction isolation',propagation:'Transaction propagation',
+ listener:'Transactional listeners',context:'ThreadLocal and MDC',routing:'Spring async executors'
+};
+const colors=['#2ab67a','#4586ed','#e65257','#e0a83d'];
+function addTiles(parent,title,values,tone){
+ const section=document.createElement('section'),heading=document.createElement('h3'),tiles=document.createElement('div');
+ heading.textContent=title;tiles.className='tiles';
+ for(const value of values.length?values:['Empty']){
+  const tile=document.createElement('div');tile.className='tile '+tone;tile.textContent=value;tiles.append(tile);
+ }
+ section.append(heading,tiles);parent.append(section);
+}
+function renderBoard(){
+ const kind=el('scenario').value;
+ const current=steps[cursor-1];
+ const diagram=el('diagram'),board=el('board'),links=el('diagramLinks');
+ board.replaceChildren();links.replaceChildren();
+ el('latest').hidden=!current;
+ el('latest').textContent=current?current.time+' ms | '+current.title+' — '+current.detail:'';
+ const lockCards={
+ 'Withdrawal':[['Ready','Ready'],['Holds account lock','Waiting for the lock'],['Released lock · ₹200 remains','Ready to acquire the lock'],['Withdrew ₹800','Withdrawal rejected · ₹200 remains']],
+ 'Opposite order':[['Ready','Ready'],['Holds A','Ready'],['Holds A · waiting for B','Holds B · waiting for A'],['Blocked on B','Blocked on A']],
+ 'Consistent order':[['Ready','Ready'],['Holds A and B','Waiting for A · holds neither lock'],['Released A and B','Ready to acquire A'],['Finished','Acquires A and B · finishes']]
+ };
+ if(kind==='locks'){
+  const mode=el('variant').value;
+  addTiles(board,mode,lockCards[mode][cursor].map((state,i)=>'Thread '+(i+1)+' · '+state),mode==='Opposite order'&&cursor===3?'red':'mint');
+ }
+ const image=kind==='scheduling'&&el('variant').value==='Cancel while running'?'cancel-running':kind;
+ if(!embedded) diagram.src='diagrams/'+image+'.png';
+ diagram.alt=topicLabels[kind]+' diagram';
+ diagram.hidden=!embedded&&(kind==='executor'||kind==='hikari');
+ el('diagramWrap').hidden=diagram.hidden;
+ board.hidden=!['locks','executor','hikari'].includes(kind);
+ if(kind==='executor'||kind==='hikari'){
+  const link=document.createElement('a');link.href='diagrams/'+(kind==='executor'?'executor-decision':'hikari')+'.png';
+  link.textContent=kind==='executor'?'View admission flowchart':'View connection pool diagram';
+  links.append(link);
+  if(kind==='executor'){
+   const submission=steps.find(step=>step.title==='shutdown()');
+   const state=current?.state??submission?.state;
+   if(state){
+    addTiles(board,'Worker threads',state.workers.map(w=>'Worker '+w.id+' · '+(w.task===null?'idle':'Task '+w.task)),'mint');
+    addTiles(board,'Task queue',state.waiting.map(task=>'Task '+task),'amber');
+    if(state.caller!==null) addTiles(board,'Submitting thread',['Task '+state.caller],'blue');
+   }
+  }else{
+   const state=current?.state??steps.filter(step=>step.time===0).at(-1)?.state;
+   if(state){
+    addTiles(board,'Checked-out connections',state.busy.map(id=>'Request '+id),'mint');
+    addTiles(board,'Waiting for a connection',state.waiting.map(id=>'Request '+id),'amber');
+   }
+  }
+ }
+}
+function renderMetrics(){
+ const kind=el('scenario').value;
+ const bar=el('stats'),metrics=el('metrics');
+ bar.replaceChildren();metrics.replaceChildren();
+ const step=kind==='executor'?steps.find(s=>s.title==='shutdown()'):steps.filter(s=>s.time===0).at(-1);
+ if(!step?.state || !['executor','hikari'].includes(kind))return;
+ const state=step.state;
+ const values=kind==='executor'?
+  [['Executing',state.workers.filter(w=>w.task!==null).length],['Queued',state.waiting.length],['Rejected',state.rejected],...(state.completed?[['Completed',state.completed]]:[]),...(state.caller!==null?[['Caller',1]]:[])]:
+  [['Active',state.busy.length],['Waiting',state.waiting.length],['Idle',state.connections-state.busy.length]];
+ const total=values.reduce((sum,item)=>sum+item[1],0);
+ values.forEach(([label,count],i)=>{
+  const segment=document.createElement('span');segment.style.width=(total?count/total*100:0)+'%';segment.style.background=colors[i];bar.append(segment);
+  const metric=document.createElement('div'),figure=document.createElement('strong');
+  metric.className='metric';metric.textContent=label;figure.textContent=count;figure.style.color=colors[i];metric.append(figure);metrics.append(metric);
+ });
+}
+function modeButtons(){
+ const modes=el('modes');modes.replaceChildren();
+ if(el('scenario').value!=='executor')return;
+ for(const label of ['Bounded','Unbounded','Fixed pool lab']){
+  const button=document.createElement('button');button.type='button';button.textContent=label;
+  button.setAttribute('aria-pressed',queueMode===label);
+  button.addEventListener('click',()=>{
+   queueMode=label;
+   if(label==='Fixed pool lab'){
+    for(const [name,value] of Object.entries({core:2,max:2,queue:10,tasks:10,duration:5000,gap:0,policy:'AbortPolicy'})){
+     const field=el('settings').elements.namedItem(name);field.value=value;field.dispatchEvent(new Event('input'));
+    }
+   }
+   modeButtons();reset();
+  });
+  modes.append(button);
+ }
+}
+
+function option(select,value,label){select.add(new Option(label,value));}
+function draw(){
+  el('timeline').replaceChildren(...steps.slice(0,cursor).map(step=>{
+    const item=document.createElement('li');
+    const time=document.createElement('time'); time.textContent=step.time+' ms';
+    const body=document.createElement('div');
+    const title=document.createElement('strong');title.textContent=step.title;
+    const detail=document.createElement('p');detail.textContent=step.detail;
+    body.append(title,detail);item.append(time,body);return item;
+  }));
+  el('progress').textContent=cursor+' / '+steps.length+' events';
+  el('empty').hidden=cursor>0;
+  el('next').disabled=el('all').disabled=cursor>=steps.length;
+  if(embedded){el('answer').closest('details').hidden=!steps.length||cursor<steps.length;el('timeline').scrollTop=el('timeline').scrollHeight;}
+  renderBoard();
+}
+function reset(){
+  const scenario=scenarios[el('scenario').value];
+  const values={};
+  if(el('scenario').value==='executor'){
+    const core=el('settings').elements.namedItem('core');
+    const max=el('settings').elements.namedItem('max');
+    max.min=core.value;
+    max.previousElementSibling.textContent=max.value;
+  }
+  for(const field of el('settings').elements){
+    if(!field.reportValidity()) return;
+    values[field.name]=field.type==='range'?field.valueAsNumber:field.value;
+  }
+  if(el('scenario').value==='executor'&&queueMode==='Unbounded'){
+    values.queue=Number.MAX_SAFE_INTEGER;
+  }
+  cursor=0;
+  showExample();
+  if(!embedded) el('answer').parentElement.open=false;
+  try{
+    steps=scenario.run(el('variant').value,values);
+    el('empty').textContent='Choose Next step to reveal the first event.';
+  }catch(error){steps=[];el('empty').textContent=error.message;}
+  renderMetrics();
+  draw();
+}
+function selectScenario(){
+  const key=el('scenario').value, scenario=scenarios[key];
+  const requested=readLocation();
+  el('question').textContent=scenario.question;
+  el('answer').textContent=scenario.answer;
+  el('variant').replaceChildren();
+  el('variantLabel').hidden=!scenario.variants;
+  el('variantLabel').style.display=scenario.variants?'grid':'none';
+  for(const name of Object.keys(scenario.variants??{})) option(el('variant'),name,name);
+  if(requested.key===key && Object.hasOwn(scenario.variants??{},requested.variant)) el('variant').value=requested.variant;
+  el('settings').replaceChildren();
+  el('activeTopic').textContent=topicLabels[key];
+  syncTopicNav();
+  el('setup').hidden=!scenario.fields;
+  for(const [name,[label,initial,min,max]] of Object.entries(scenario.fields??{})){
+    const wrapper=document.createElement('label');wrapper.textContent=label;
+    const control=document.createElement(Array.isArray(initial)?'select':'input');control.name=name;
+    if(Array.isArray(initial)){for(const item of initial) option(control,item,item);}
+    else{
+      control.type='range';control.min=min;control.max=name==='queue'?100:max;control.value=initial;
+      const value=document.createElement('output');value.textContent=initial;wrapper.append(value);
+      control.addEventListener('input',()=>{value.textContent=control.value;reset();});
+    }
+    wrapper.append(control);el('settings').append(wrapper);
+  }
+  el('diagramWrap').open=false;
+  modeButtons();
+  writeLocation();
+  reset();
+}
+function readLocation(){
+ const [key, encoded='']=location.hash.slice(1).split('/');
+ try{return {key,variant:decodeURIComponent(encoded)};}catch{return {key,variant:''};}
+}
+function writeLocation(){
+ const key=el('scenario').value, variant=el('variant').value;
+ history.replaceState(null,'','#'+key+(variant?'/'+encodeURIComponent(variant):''));
+}
+const wideScreen=matchMedia("(min-width: 768px)");
+const topicGroups=[
+ ['Java and Spring',[
+  ['lifecycle','Thread lifecycle'],['race','Shared state'],['locks','Locks and deadlocks'],
+  ['executor','Thread pools'],['callable','Callable and Future'],['future','CompletableFuture'],
+  ['scheduling','Scheduling'],['virtual','Virtual threads'],['routing','Spring async']]],
+ ['Database',[
+  ['hikari','Connection pools'],['transaction','Transactions'],['isolation','Isolation'],
+  ['propagation','Propagation'],['listener','Transaction events']]],
+ ['Request context',[['context','ThreadLocal and MDC']]]
+];
+function syncTopicNav(){
+ const key=el('scenario').value, variant=el('variant').value;
+ for(const link of el('topics').querySelectorAll('a')){
+  if(link.dataset.topic===key&&link.dataset.variant===variant){
+   link.setAttribute('aria-current','page');
+   const topic=link.closest('.topic-section');
+   if(topic) topic.open=true;
+   link.closest('.topic-group').open=true;
+  }else link.removeAttribute('aria-current');
+ }
+}
+function exerciseLink(key,variant,label){
+ const link=document.createElement('a');
+ link.href='#'+key+(variant?'/'+encodeURIComponent(variant):'');
+ link.dataset.topic=key;
+ link.dataset.variant=variant;
+ link.textContent=label;
+ link.addEventListener('click',event=>{
+  if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  if(location.hash!==link.hash)history.pushState(null,'',link.hash);
+  openRoute(true);
+  if(!wideScreen.matches)el('labMenu').open=false;
+ });
+ return link;
+}
+function openRoute(scroll){
+ const {key}=readLocation();
+ el('scenario').value=Object.hasOwn(scenarios,key)?key:'executor';
+ selectScenario();
+ el('diagramWrap').open=el('variant').value==='Cancel while running';
+ if(scroll){
+  const target=el('setup').hidden?el('variant'):el('setup');
+  target.scrollIntoView({block:'start'});
+  target.focus({preventScroll:true});
+ }
+}
+for(const [name,topics] of topicGroups){
+ const group=document.createElement('details'), heading=document.createElement('summary');
+ group.className='topic-group';
+ group.name='lab-group';
+ heading.textContent=name;
+ group.append(heading);
+ for(const [key,label] of topics){
+  const scenario=scenarios[key], variants=Object.keys(scenario.variants??{});
+  option(el('scenario'),key,scenario.title);
+  if(!variants.length){
+   group.append(exerciseLink(key,'',label));
+   continue;
+  }
+  const topic=document.createElement('details'), subheading=document.createElement('summary');
+  topic.className='topic-section';
+  topic.name='lab-topic';
+  subheading.textContent=label;
+  topic.append(subheading);
+  for(const variant of variants)topic.append(exerciseLink(key,variant,variant));
+  group.append(topic);
+ }
+ el('topics').append(group);
+}
+el('labMenu').addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&el('labMenu').open){
+  if(wideScreen.matches){
+    const group=event.target.closest('#topics details');
+    if(group){group.open=false;group.querySelector('summary').focus();}
+  }else{
+    el('labMenu').open=false;
+    el('labMenu').querySelector('summary').focus();
+  }
+ }
+});
+document.addEventListener('pointerdown',event=>{
+ if(!el('labMenu').contains(event.target)){
+  if(!wideScreen.matches)el('labMenu').open=false;
+
+ }
+});
+function applyNavLayout(){
+ el('labMenu').open=wideScreen.matches;
+
+}
+wideScreen.addEventListener('change',applyNavLayout);
+applyNavLayout();
+const requested=readLocation().key;
+el('scenario').value=Object.hasOwn(scenarios,requested)?requested:'executor';
+el('scenario').addEventListener('change',selectScenario);
+el('variant').addEventListener('change',()=>{el('diagramWrap').open=el('variant').value==='Cancel while running';writeLocation();syncTopicNav();reset();});
+el('settings').addEventListener('change',reset);
+el('settings').addEventListener('submit',e=>{e.preventDefault();reset();});
+el('reset').addEventListener('click',reset);
+el('next').addEventListener('click',()=>{cursor++;draw();});
+el('all').addEventListener('click',()=>{cursor=steps.length;draw();});
+window.addEventListener('hashchange',()=>openRoute(true));
+const full=el('fullscreen');
+if(document.fullscreenEnabled){
+ full.hidden=false;
+ full.addEventListener('click', async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch(error){full.textContent='Full screen unavailable';}});
+ document.addEventListener('fullscreenchange',()=>{full.textContent=document.fullscreenElement?'Exit full screen':'Full screen';});
+}
+const controls=el('next').parentElement;
+document.querySelector('.live-actions').append(controls,el('empty'),el('latest'));
+openRoute(!embedded && Boolean(location.hash));
+if(embedded){
+ const main=document.querySelector('main');
+ const content=document.querySelector('.lab-content');
+ const workspace=document.querySelector('.workspace');
+ const panel=document.createElement('section');
+ panel.className='lab-panel';
+ panel.setAttribute('aria-label','Interactive experiment');
+ const selector=el('variant');
+ const choices=document.createElement('div');
+ choices.className='experiment-choices';
+ choices.setAttribute('role','group');
+ choices.setAttribute('aria-label','Experiment');
+ for(const option of selector.options){
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=option.textContent;
+  button.setAttribute('aria-pressed',String(option.selected));
+  button.addEventListener('click',()=>{
+   if(selector.value===option.value)return;
+   selector.value=option.value;
+   for(const sibling of choices.children) sibling.setAttribute('aria-pressed',String(sibling===button));
+   selector.dispatchEvent(new Event('change'));
+  });
+  choices.append(button);
+ }
+ choices.hidden=choices.childElementCount<2;
+ const question=el('question');
+ const settings=el('setup');
+ const actions=workspace.querySelector('.live-actions');
+ const board=el('board');
+ const supplemental=document.createElement('div');
+ supplemental.hidden=true;
+ supplemental.append(content.querySelector('.lab-nav'),el('example'),el('diagramWrap'),
+  el('diagramLinks'));
+ const codeBox=el('code').closest('details');
+ codeBox.classList.add('embed-code');
+ codeBox.open=true;
+ codeBox.querySelector('summary').textContent='Code';
+ const answer=el('answer').closest('details');
+ answer.classList.add('embed-answer');
+ answer.open=true;
+ const outputBox=el('outputBox');
+ outputBox.classList.add('embed-output');
+ panel.append(choices,question,codeBox,outputBox,settings,actions,el('timeline'),answer,board);
+ content.replaceChildren(panel,supplemental);
+ const observer=new ResizeObserver(()=>{
+  window.parent.postMessage({type:'concurrency-lab-height',height:Math.ceil(main.getBoundingClientRect().height)},location.origin);
+ });
+ observer.observe(main);
+}
+</script></html>
