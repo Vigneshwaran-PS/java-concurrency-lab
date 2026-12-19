@@ -119,6 +119,12 @@ header h1{font-size:clamp(20px,2.5vw,30px);margin:0}
 .lab-panel #timeline:empty{display:none}
 .lab-panel .timeline li{background:#f1f7f7;border-color:#d6e3e5;padding:7px 9px}
 .lab-panel .timeline li p{margin:2px 0 0}
+
+.embedded-lab main{padding:0}
+.embedded-lab .lab-content{border:0;border-radius:0}
+.experiment-choices{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.embedded-lab .experiment-choices button{border:1px solid #acc6ca;border-radius:6px;background:#f1f7f7;color:#24434d;font-size:13px;padding:5px 9px}
+.embedded-lab .experiment-choices button[aria-pressed=true]{border-color:#589d89;background:#d4efe6;color:#154638;font-weight:650}
 </style>
 <main><header><div><h1><a href="./">Java Concurrency Lab</a></h1><p>Read the code, predict the result, then step through the console.</p></div><nav class="site-nav" aria-label="Site"><a href="guides/">Guides</a><a href="./" aria-current="page">Simulator</a><button id="fullscreen" hidden>Full screen</button></nav></header>
 <div class="lab-layout"><aside class="lab-sidebar" aria-label="Topic navigation"><details id="labMenu"><summary>Topics <span id="activeTopic"></span></summary><nav id="topics" aria-label="Lab topics"></nav></details></aside><div class="lab-content"><section class="card"><div class="lab-nav"><select id="scenario" hidden aria-label="Lab"></select><label id="variantLabel">Experiment<select id="variant"></select></label></div><section class="full-section" id="setup" tabindex="-1"><h2 class="section-title">Interactive experiment</h2><div class="mode" id="modes"></div><form id="settings" class="slider-grid"></form><div class="stats" id="stats" aria-hidden="true"></div><div class="metrics" id="metrics" aria-live="polite"></div></section></section>
@@ -634,20 +640,34 @@ if(embedded){
  const panel=document.createElement('section');
  panel.className='lab-panel';
  panel.setAttribute('aria-label','Interactive experiment');
- panel.append(
-  el('question'),
-  content.querySelector('.lab-nav'),
-  el('setup'),
-  workspace.querySelector('.live-actions'),
-  el('board'),
-  el('timeline')
- );
- el('timeline').setAttribute('aria-label','Simulation events');
- // The simulation updates these nodes in both layouts. The lesson supplies their visible counterparts.
+ const selector=el('variant');
+ const choices=document.createElement('div');
+ choices.className='experiment-choices';
+ choices.setAttribute('role','group');
+ choices.setAttribute('aria-label','Experiment');
+ for(const option of selector.options){
+  const button=document.createElement('button');
+  button.type='button';
+  button.textContent=option.textContent;
+  button.setAttribute('aria-pressed',String(option.selected));
+  button.addEventListener('click',()=>{
+   if(selector.value===option.value)return;
+   selector.value=option.value;
+   for(const sibling of choices.children) sibling.setAttribute('aria-pressed',String(sibling===button));
+   selector.dispatchEvent(new Event('change'));
+  });
+  choices.append(button);
+ }
+ choices.hidden=choices.childElementCount<2;
+ const question=el('question');
+ const settings=el('setup');
+ const actions=workspace.querySelector('.live-actions');
+ const board=el('board');
  const supplemental=document.createElement('div');
  supplemental.hidden=true;
- supplemental.append(el('example'),el('diagramWrap'),el('diagramLinks'),
-  el('code').closest('details'),el('answer').closest('details'));
+ supplemental.append(content.querySelector('.lab-nav'),el('example'),el('diagramWrap'),
+  el('diagramLinks'),el('code').closest('details'),el('answer').closest('details'),el('timeline'));
+ panel.append(choices,question,settings,actions,board);
  content.replaceChildren(panel,supplemental);
  const observer=new ResizeObserver(()=>{
   window.parent.postMessage({type:'concurrency-lab-height',height:Math.ceil(main.getBoundingClientRect().height)},location.origin);
