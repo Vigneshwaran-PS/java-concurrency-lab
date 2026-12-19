@@ -1,0 +1,319 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ThreadLocal and MDC · Java Concurrency Lab</title><link rel="stylesheet" href="guides.css"></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="./">Java Concurrency Lab</a><nav aria-label="Site"><a href="./" aria-current="page">Guides</a><a href="../">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><nav aria-label="Guides"><h2>Guides</h2><a href="java-threads.html">Java threads and Spring pools</a><a href="database.html">Database pools and transactions</a><a href="threadlocal.html" aria-current="page">ThreadLocal and MDC</a></nav><details open><summary>On this page</summary><nav aria-label="On this page"><a href="#threadlocal-stores-a-value-per-thread">ThreadLocal stores a
+value per thread</a><a href="#request-flow-and-taskdecorator">Request flow and
+TaskDecorator</a><a href="#mdc-for-correlated-logs">MDC for correlated logs</a><a href="#context-to-propagate-across-the-async-boundary">Context to
+propagate across the async boundary</a><a href="#more-experiments">More experiments</a><a href="#references">References</a></nav></details></aside><article><h1 id="threadlocal-and-mdc-propagation-across-async">ThreadLocal and
+MDC propagation across @Async</h1>
+<p>In my Spring Boot lab, a request ID was visible in the Tomcat request
+thread and in the async worker named employee-1. The two threads had
+different context. A TaskDecorator captured the ID before submission and
+installed it around the async task. This article explains how that
+handoff works, how pooled threads can leak context into later requests,
+and how to verify that the async worker receives and clears the
+context.</p>
+<p><a href="../#context">Open the context propagation simulator</a></p>
+<h2 id="threadlocal-stores-a-value-per-thread">ThreadLocal stores a
+value per thread</h2>
+<p><strong>Example.</strong> A worker is reused across two requests.</p>
+<pre class="java"><code>try {
+    locationId.set(100);
+    handleRequest();
+} finally {
+    locationId.remove();
+}</code></pre>
+<p><strong>Try it.</strong> <a
+href="../#context/Worker%20reused%20without%20cleanup">The next task
+reads the same ThreadLocal on the same worker. What changes when cleanup
+is disabled?</a> Choose <strong>Worker reused without cleanup</strong>.
+Use <strong>Next step</strong> to reveal what happens.</p>
+<p><img src="../diagrams/context.png"
+alt="Same worker reads old data unless the value is removed" /></p>
+<p>A static ThreadLocal field gives the application one shared key. Each
+calling thread reads and writes its own value for that key. Controller,
+service, and filter code on the <strong>same</strong> thread can use
+that shared key to access the same request context. The ThreadLocal can
+remain private behind small set, get and clear methods. A different
+thread receives its own initial value, commonly null, unless context is
+explicitly transferred or an inheritance mechanism applies.</p>
+<p>In my cleanup exercise, the same worker printed 100 in task 1 and
+null in task 2 after remove ran in finally. With cleanup disabled and
+task 2 only reading, task 2 can observe 100 left behind by task 1. An
+earlier run also set 100 in the second task, so that output alone did
+not isolate a stale-value leak. The simulator isolates the case by
+making the second task read-only.</p>
+<p><code>InheritableThreadLocal</code> initializes a value when a child
+thread is created. It does not take a fresh snapshot for each task
+submitted to an already existing pool worker. A pool worker can outlive
+many requests, so request scoping requires cleanup and an explicit
+handoff when needed.</p>
+<h3 id="inherit-context-when-a-child-thread-is-created">Inherit context
+when a child thread is created</h3>
+<pre class="java"><code>var user = new InheritableThreadLocal&lt;String&gt;();
+user.set(&quot;User A&quot;);
+Thread child = new Thread(() -&gt; {
+    System.out.println(&quot;Child: &quot; + user.get());
+    user.set(&quot;User B&quot;);
+    System.out.println(&quot;Child updated: &quot; + user.get());
+    user.remove();
+});
+child.start();
+child.join();
+System.out.println(&quot;Main: &quot; + user.get());
+user.remove();</code></pre>
+<p>The child starts with User A and has its own slot when it sets User
+B. Main still reads User A. This is a thread-creation example. A pool
+reuses threads across tasks, which is why the decorator captures per
+submission.</p>
+<h3 id="run-the-complete-worker-reuse-example">Run the complete
+worker-reuse example</h3>
+<p>Save as <code>ThreadLocalLab.java</code> and run on Java 21. Run once
+without arguments and once with <code>clean</code>.</p>
+<pre class="java"><code>import java.util.concurrent.Executors;
+
+public class ThreadLocalLab {
+    private static final ThreadLocal&lt;Integer&gt; LOCATION = new ThreadLocal&lt;&gt;();
+
+    public static void main(String[] args) throws Exception {
+        boolean clean = args.length &gt; 0 &amp;&amp; &quot;clean&quot;.equals(args[0]);
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            worker.submit(() -&gt; {
+                try {
+                    LOCATION.set(100);
+                    System.out.println(&quot;Task 1: &quot; + LOCATION.get());
+                } finally {
+                    if (clean) LOCATION.remove();
+                }
+            }).get();
+            worker.submit(() -&gt; {
+                System.out.println(&quot;Task 2: &quot; + LOCATION.get());
+            }).get();
+        }
+    }
+}</code></pre>
+<p><strong>Exercise.</strong> Predict what task 2 prints. With no
+cleanup it reads 100. With cleanup it reads null. Then change task 1 to
+throw after setting the value and catch ExecutionException around its
+get so task 2 still runs. The finally block should still clean up. <a
+href="../#context">Replay worker reuse</a></p>
+<h2 id="request-flow-and-taskdecorator">Request flow and
+TaskDecorator</h2>
+<p><strong>Example.</strong> Carry req-101 into employee-1 logs.</p>
+<pre class="java"><code>String requestId = MDC.get(&quot;requestId&quot;); // submitting thread
+return () -&gt; {
+    try {
+        if (requestId != null) MDC.put(&quot;requestId&quot;, requestId);
+        else MDC.remove(&quot;requestId&quot;);
+        task.run();
+    } finally {
+        MDC.remove(&quot;requestId&quot;); // isolated worker in this lab
+    }
+};</code></pre>
+<p><strong>Try it.</strong> <a
+href="../#context/Decorator%20enabled%20and%20cleaned">Toggle the
+decorator and compare the request ID on the HTTP thread and the async
+worker.</a> Choose <strong>Decorator enabled and cleaned</strong>. Use
+<strong>Next step</strong> to reveal what happens.</p>
+<p><img src="../diagrams/mdc.png"
+alt="Request ID capture and cleanup across the async boundary" /></p>
+<p>In the lab, EmployeeFilter read a header and put it into a
+ThreadLocal before calling the filter chain. The controller called a
+service, which called an async method through a separate Spring bean.
+Without a decorator, the worker has its own context. With the decorator,
+the request thread captures the value in <code>decorate()</code>. Later,
+the worker executes the wrapper.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Step</th>
+<th>Where it runs</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Capture</td>
+<td>Submitting thread</td>
+<td>Read the current context.</td>
+</tr>
+<tr class="even">
+<td>Install</td>
+<td>Worker</td>
+<td>Store the captured value for this task.</td>
+</tr>
+<tr class="odd">
+<td>Execute</td>
+<td>Worker</td>
+<td>Call the original Runnable.</td>
+</tr>
+<tr class="even">
+<td>Clean up</td>
+<td>Worker</td>
+<td>Remove the value or restore the previous context in finally.</td>
+</tr>
+<tr class="odd">
+<td>Clear request context</td>
+<td>HTTP thread</td>
+<td>Clear the filter’s values when its work finishes.</td>
+</tr>
+</tbody>
+</table>
+<p>In one revision, the wrapper set and cleared context but skipped
+<code>runnable.run()</code>. The endpoint still returned a literal
+success response because it did not wait for the async service. The
+worker had run the wrapper, while the service body never ran. Calling
+the original runnable inside try fixed the handoff.</p>
+<p>If the same wrapper may run inline on a caller, for example under
+CallerRunsPolicy, save the thread's previous context and restore it
+afterward. That lets the owning request keep its context after the
+inline task returns. For an isolated worker that starts clean, removing
+the owned keys on exit is enough. The wrapper should handle the
+absent-value case explicitly so a task begins with an empty request ID
+when none was captured.</p>
+<h2 id="mdc-for-correlated-logs">MDC for correlated logs</h2>
+<p>Mapped Diagnostic Context stores metadata that your logging
+configuration can render on each log record. Put the request ID under
+one stable key such as <code>requestId</code>. With a Logback pattern
+containing <code>%X{requestId}</code>, ordinary log statements can
+include the ID without manually concatenating it on every line.</p>
+<p>I propagated the request ID from an HTTP handler to employee-1. The
+app logs showed the same ID on both threads. My review also found a
+cleanup issue in the filter: putting the request ID back in finally left
+it attached to the request thread. The worker cleanup was verified in a
+later push, while the latest verified filter revision still needed the
+matching cleanup. The simulator’s cleanup case shows the intended
+behavior.</p>
+<p>Use the same test worker for two requests. Send the first with a
+request ID and the second without one. The first should log the ID, and
+the second should log an empty value. Test an exception path as well to
+verify finally runs. If you manage just one MDC key, scoped put and
+remove preserve unrelated keys. A decorator copying the whole context
+can instead capture its map, install it around the task and restore the
+previous map afterward.</p>
+<h3 id="wire-the-decorator-into-spring">Wire the decorator into
+Spring</h3>
+<p>In the request filter, use
+<code>MDC.put("requestId", requestId)</code> for a present header and
+remove the key when the filter finishes. This decorator captures the
+calling thread’s request ID and restores the executing thread’s previous
+value even if the task fails.</p>
+<pre class="java"><code>import org.slf4j.MDC;
+import org.springframework.core.task.TaskDecorator;
+
+public class RequestIdTaskDecorator implements TaskDecorator {
+    private static final String REQUEST_ID = &quot;requestId&quot;;
+
+    @Override
+    public Runnable decorate(Runnable task) {
+        String captured = MDC.get(REQUEST_ID);
+        return () -&gt; {
+            String previous = MDC.get(REQUEST_ID);
+            try {
+                setRequestId(captured);
+                task.run();
+            } finally {
+                setRequestId(previous);
+            }
+        };
+    }
+
+    private static void setRequestId(String value) {
+        if (value == null) {
+            MDC.remove(REQUEST_ID);
+        } else {
+            MDC.put(REQUEST_ID, value);
+        }
+    }
+}</code></pre>
+<p>Configure the named executor on a Spring configuration class with
+<code>@Configuration</code> and <code>@EnableAsync</code>. Spring
+initializes the returned bean.</p>
+<pre class="java"><code>@Bean(&quot;employeeExecutor&quot;)
+ThreadPoolTaskExecutor employeeExecutor() {
+    var executor = new ThreadPoolTaskExecutor();
+    executor.setCorePoolSize(1);
+    executor.setMaxPoolSize(1);
+    executor.setQueueCapacity(10);
+    executor.setThreadNamePrefix(&quot;employee-&quot;);
+    executor.setTaskDecorator(new RequestIdTaskDecorator());
+    return executor;
+}</code></pre>
+<p>Put the following method on a <strong>separate Spring service
+bean</strong> and call it through the injected bean. A controller can
+return the CompletableFuture from the async proxy directly.</p>
+<pre class="java"><code>@Async(&quot;employeeExecutor&quot;)
+public CompletableFuture&lt;String&gt; inspectContext() {
+    Thread worker = Thread.currentThread();
+    return CompletableFuture.completedFuture(
+            worker.getName() + &quot; requestId=&quot; + MDC.get(&quot;requestId&quot;));
+}</code></pre>
+<p><strong>Exercise.</strong> Send one request with
+<code>X-Request-ID: req-101</code> and one without the header. With the
+decorator, expect the same worker name and answers ending in
+<code>requestId=req-101</code> and <code>requestId=null</code>. Disable
+the decorator and repeat. The filter can still see req-101, while the
+first async response should show null. As a follow-up, print the
+worker's value after a task throws so you can distinguish genuine
+cleanup from simply overwriting the old value on the next
+submission.</p>
+<h2 id="context-to-propagate-across-the-async-boundary">Context to
+propagate across the async boundary</h2>
+<p>A request ID, tenant/location ID, and similar logging or routing
+metadata can be copied deliberately as a snapshot. Spring transaction
+resources belong to the transaction context and should stay within the
+transaction boundary. The database article walks through the async order
+rollback experiment.</p>
+<p>For production troubleshooting, I look for three things in the logs:
+a request ID, the thread name or executor prefix, and the operation
+being performed. This lets me follow a request across threads while
+keeping background failures and pool rejections visible.</p>
+<h2 id="more-experiments">More experiments</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Exercise</th>
+<th>Change</th>
+<th>What to verify</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="../#routing">Request versus worker</a></td>
+<td>Enable Boot virtual threads. Keep the explicitly named
+ThreadPoolTaskExecutor with its default platform thread factory.</td>
+<td>Log <code>isVirtual()</code> inside the HTTP handler and inside the
+async method. Expect a virtual request thread and a platform async
+worker.</td>
+</tr>
+<tr class="even">
+<td><a href="../#routing">Extra future hop</a></td>
+<td>Call supplyAsync from the async method, first without an executor
+and then with a specified executor.</td>
+<td>Print the supplier’s thread name and MDC value. Check which executor
+applies the decorator and where a new context handoff is needed.</td>
+</tr>
+<tr class="odd">
+<td><a href="../#routing">Proxy boundary</a></td>
+<td>Compare a call through an injected async bean with a direct
+self-invocation in default proxy mode.</td>
+<td>Compare thread names and explain why the direct call stays on the
+current thread.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="references">References</h2>
+<ul>
+<li><a
+href="https://docs.spring.io/spring-framework/reference/integration/scheduling.html">Spring
+task execution and scheduling</a></li>
+<li><a
+href="https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html">Spring
+Boot task execution and scheduling</a></li>
+<li><a href="https://www.slf4j.org/api/org/slf4j/MDC.html">SLF4J MDC
+API</a></li>
+<li><a
+href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/ThreadLocal.html">Java
+21 ThreadLocal API</a></li>
+<li><a
+href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletableFuture.html">Java
+21 CompletableFuture API</a></li>
+</ul>
+</article></main></body></html>

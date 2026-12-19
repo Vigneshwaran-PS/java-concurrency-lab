@@ -1,0 +1,1241 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Java Concurrency Lab</title><link rel="stylesheet" href="guides.css"></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="./">Java Concurrency Lab</a><nav aria-label="Site"><a href="./" aria-current="page">Guides</a><a href="../">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><nav aria-label="Guides"><h2>Guides</h2><a href="java-threads.html" aria-current="page">Java threads and Spring pools</a><a href="database.html">Database pools and transactions</a><a href="threadlocal.html">ThreadLocal and MDC</a></nav><details open><summary>On this page</summary><nav aria-label="On this page"><a href="#what-is-a-thread">What is a thread?</a><a href="#thread-runnable-and-callable">Thread, Runnable, and
+Callable</a><a href="#starting-a-thread-and-waiting-for-it">Starting a thread and
+waiting for it</a><a href="#which-thread-state-am-i-actually-seeing">Which thread state am I
+actually seeing?</a><a href="#shared-state-visibility-and-atomicity">Shared state, visibility,
+and atomicity</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, lock
+ownership, and deadlocks</a><a href="#executor-admission-capacity-and-backpressure">Executor
+admission, capacity, and backpressure</a><a href="#getting-a-callable-result-with-futureget">Getting a Callable
+result with Future.get()</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a><a href="#virtual-threads-and-scarce-resources">Virtual threads and scarce
+resources</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named
+executors, and virtual HTTP handlers</a><a href="#configure-tomcats-request-threads">Configure Tomcat’s request
+threads</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and
+saturate a custom Spring thread pool</a><a href="#more-experiments">More experiments</a><a href="#references">References</a></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
+Spring Boot threads, executors, and scheduling</h1>
+<p>I submitted seven tasks to a pool with two core workers, four maximum
+workers, and two queue slots. Task 7 was rejected. Then I switched the
+rejection policy, and an overflow task ran on my submitting thread
+instead. That experiment made a production question concrete: when the
+system gets busy, where does the work wait?</p>
+<p>This article follows the Java concurrency labs I built, from thread
+states and shared counters to scheduled tasks and virtual threads. The
+linked simulations let you predict each outcome before stepping through
+it. Timings and scheduling choices in a simulation are illustrative. My
+measured lab results are identified separately.</p>
+<p><a href="../#executor">Open the Java Concurrency Lab</a></p>
+<h2 id="what-is-a-thread">What is a thread?</h2>
+<p>A thread is an execution path inside a running program. In Java, each
+thread has its own call stack and local variables. Threads in the same
+JVM can share heap objects, which is why two threads can update the same
+account and why those updates may need coordination. The JVM runs your
+<code>main()</code> method on a thread named <code>main</code>.</p>
+<p>A <strong>task</strong> is the work you describe, for example with a
+<code>Runnable</code>. A <strong>thread</strong> executes that work. A
+<strong>thread pool</strong> reuses worker threads to execute submitted
+tasks. This distinction carries through to Spring Boot, where Tomcat
+handles HTTP requests on one executor and application code can submit
+background work to another.</p>
+<h2 id="thread-runnable-and-callable">Thread, Runnable, and
+Callable</h2>
+<p>A <strong>Thread</strong> is an execution path. A
+<strong>Runnable</strong> is a task whose <code>run()</code> method
+returns nothing. A <strong>Callable<V></strong> is a task whose
+<code>call()</code> method returns a value of type <code>V</code> and
+may throw a checked exception.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Type</th>
+<th>Signature</th>
+<th>How you use it</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>Thread</code></td>
+<td><code>void start()</code></td>
+<td>Start a new execution path. Pass a Runnable to a Thread constructor
+to provide the work.</td>
+</tr>
+<tr class="even">
+<td><code>Runnable</code></td>
+<td><code>void run()</code></td>
+<td>Describe work such as sending a notification. Its signature has no
+checked exceptions, so handle those inside the task.</td>
+</tr>
+<tr class="odd">
+<td><code>Callable&lt;V&gt;</code></td>
+<td><code>V call() throws Exception</code></td>
+<td>Describe work such as calculating a tax amount. Call it from a
+Runnable, or submit it to an executor when you reach pools.</td>
+</tr>
+</tbody>
+</table>
+<p>Calling <code>run()</code> or <code>call()</code> directly runs the
+task on the current thread. Starting a Thread runs its Runnable on the
+new thread. The Thread constructor takes the lambda below as a Runnable.
+Once the worker starts, the Runnable calls the Callable twice.</p>
+<pre class="java"><code>import java.util.concurrent.Callable;
+
+public class ThreadTaskDemo {
+    public static void main(String[] args) throws InterruptedException {
+        Callable&lt;String&gt; callable = () -&gt; &quot;Ran on &quot; + Thread.currentThread().getName();
+
+        Thread worker = new Thread(() -&gt; {
+            try {
+                String result1 = callable.call();
+                System.out.println(&quot;Result: &quot; + result1);
+
+                String result2 = callable.call();
+                System.out.println(&quot;Result: &quot; + result2);
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }, &quot;worker&quot;);
+
+        worker.start();
+        worker.join();
+    }
+}</code></pre>
+<p>Both calls run sequentially on <code>worker</code>. Each result is a
+local variable in that worker. The main thread uses <code>join()</code>
+to wait for the worker to finish. The Callable and Future section shows
+how to retrieve a result from another thread. <a
+href="../#callable/Call%20directly%20on%20a%20Thread">Try direct
+Callable execution</a>.</p>
+<h2 id="starting-a-thread-and-waiting-for-it">Starting a thread and
+waiting for it</h2>
+<p><strong>Example.</strong> Employee onboarding and thread states.</p>
+<pre class="java"><code>public class FirstThreadDemo {
+    public static void main(String[] args) throws InterruptedException {
+        Runnable onboarding = () -&gt; System.out.println(
+                &quot;Onboarding on &quot; + Thread.currentThread().getName());
+        Thread worker = new Thread(onboarding, &quot;onboarding&quot;);
+        System.out.println(worker.getState()); // NEW
+        worker.start();
+        worker.join();
+        System.out.println(worker.getState()); // TERMINATED
+    }
+}</code></pre>
+<p><strong>Try it.</strong> <a
+href="../#lifecycle/Sleep%20and%20contention">Which code runs on the
+worker, and when can main read its result?</a> Use <strong>Next
+step</strong> to reveal what happens.</p>
+<p><img src="../diagrams/lifecycle.png"
+alt="Thread states and monitor ownership during sleep, wait, and notify" /></p>
+<p>Calling <code>start()</code> on a new platform thread lets the JVM
+start it so its <code>run()</code> method can execute on that new
+thread. Calling <code>run()</code> directly is an ordinary method call
+on the current thread. I used named threads in an employee-onboarding
+lab to run independent operations and called <code>join()</code> before
+reading their results. A successful join also provides a happens-before
+relationship: actions in the completed thread become visible to the
+joining thread. A join does not carry a worker exception back to the
+caller, so the caller needs a separate outcome channel such as a Future
+or a result recorded by the worker.</p>
+<h3 id="what-is-a-daemon-thread">What is a daemon thread?</h3>
+<p>A daemon thread can keep doing work while a non-daemon thread is
+alive. Once the JVM has no live non-daemon threads, it can exit before
+daemon work finishes. This matters when a background thread is writing a
+file or completing an onboarding step that the application needs to
+finish.</p>
+<pre class="java"><code>public class DaemonThreadDemo {
+    public static void main(String[] args) throws InterruptedException {
+        Thread worker = new Thread(() -&gt; {
+            try {
+                Thread.sleep(500);
+                System.out.println(&quot;Worker finished&quot;);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }, &quot;background-worker&quot;);
+
+        worker.setDaemon(true);
+        worker.start();
+        if (args.length &gt; 0 &amp;&amp; args[0].equals(&quot;join&quot;)) {
+            worker.join();
+        }
+        System.out.println(&quot;Main finished&quot;);
+    }
+}</code></pre>
+<p>Without <code>join()</code>, the JVM can exit after main prints. With
+<code>join()</code>, main waits for the worker and prints after it. Call
+<code>setDaemon</code> before starting a platform thread. Virtual
+threads are always daemon threads.</p>
+<h2 id="which-thread-state-am-i-actually-seeing">Which thread state am I
+actually seeing?</h2>
+<p><strong>Example.</strong> A waiter and notifier using the same
+monitor.</p>
+<pre class="java"><code>public class WaitingThreadDemo {
+    private final Object monitor = new Object();
+    private boolean ready;
+
+    public static void main(String[] args) throws InterruptedException {
+        var demo = new WaitingThreadDemo();
+        var waiter = new Thread(demo::awaitReady, &quot;waiter&quot;);
+        var notifier = new Thread(demo::signalReady, &quot;notifier&quot;);
+        waiter.start();
+        try {
+            long deadline = System.nanoTime() + 2_000_000_000L;
+            while (waiter.getState() != Thread.State.WAITING) {
+                if (System.nanoTime() - deadline &gt;= 0) {
+                    throw new IllegalStateException(&quot;Waiter did not reach WAITING&quot;);
+                }
+                Thread.sleep(1);
+            }
+            System.out.println(&quot;Waiter state: &quot; + waiter.getState());
+        } finally {
+            notifier.start();
+            notifier.join();
+            waiter.join();
+        }
+    }
+
+    private void awaitReady() {
+        synchronized (monitor) {
+            try {
+                while (!ready) {
+                    monitor.wait();
+                }
+                System.out.println(&quot;Waiter: ready is true&quot;);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private void signalReady() {
+        synchronized (monitor) {
+            ready = true;
+            System.out.println(&quot;Notifier: signaling waiters&quot;);
+            monitor.notifyAll();
+        }
+    }
+}</code></pre>
+<pre class="text"><code>Waiter state: WAITING
+Notifier: signaling waiters
+Waiter: ready is true</code></pre>
+<p>The waiter releases the monitor when it calls <code>wait()</code>.
+The notifier acquires that monitor, changes <code>ready</code>, and
+signals. The waiter must reacquire the monitor and recheck
+<code>ready</code> before continuing. The <code>while</code> loop
+handles wakeups where the condition is still false.</p>
+<p><strong>Try it.</strong> <a
+href="../#lifecycle/Wait%20and%20notify">Predict what the second thread
+sees while the first sleeps, then compare with wait().</a> Use
+<strong>Next step</strong> to reveal what happens.</p>
+<p><img src="../diagrams/lifecycle.png"
+alt="Thread states and monitor ownership during sleep, wait, and notify" /></p>
+<table>
+<thead>
+<tr class="header">
+<th>State</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>NEW</td>
+<td>A Thread has been constructed but start has not been called.</td>
+</tr>
+<tr class="even">
+<td>RUNNABLE</td>
+<td>It can run or is running. The snapshot does not prove it holds a CPU
+core right now.</td>
+</tr>
+<tr class="odd">
+<td>BLOCKED</td>
+<td>It is waiting to enter or reenter an intrinsic monitor.</td>
+</tr>
+<tr class="even">
+<td>WAITING</td>
+<td>It called an untimed wait, join, or another operation that parks
+indefinitely.</td>
+</tr>
+<tr class="odd">
+<td>TIMED_WAITING</td>
+<td>It is sleeping or waiting with a time limit.</td>
+</tr>
+<tr class="even">
+<td>TERMINATED</td>
+<td>Its run method has ended.</td>
+</tr>
+</tbody>
+</table>
+<p>In my monitor demo, one thread slept <strong>inside</strong> a
+synchronized region and another tried to enter it. The sleeper showed
+TIMED_WAITING while retaining the monitor. The contender showed BLOCKED.
+Starting two threads in order gives no guarantee about which one wins
+the monitor. Thread states are snapshots, so a demo can use bounded
+polling to observe a state and join to verify termination.</p>
+<p><code>Object.wait()</code> releases the monitor of the object it is
+called on. After a signal, the waiter must acquire that monitor again
+before returning from wait. Both wait and notify must be called while
+holding that <strong>same</strong> monitor. <code>notify()</code>
+selects one waiter. <code>notifyAll()</code> signals all waiters on that
+object, and they then compete to reacquire it. Use a <code>while</code>
+loop around the condition because a wakeup does not guarantee the
+condition is true. <code>Thread.sleep()</code> and
+<code>CountDownLatch.await()</code> keep locks the thread already
+holds.</p>
+<h2 id="shared-state-visibility-and-atomicity">Shared state, visibility,
+and atomicity</h2>
+<p><strong>Example.</strong> Two threads increment one shared counter.
+This version uses a volatile field. Adding <code>synchronized</code> to
+<code>increment()</code> makes the entire increment run under the shared
+counter’s lock.</p>
+<pre class="java"><code>public class CounterDemo {
+    public static void main(String[] args) throws Exception {
+        var counter = new Object() {
+            volatile int value;
+            void increment() { value++; }
+        };
+        Runnable work = () -&gt; {
+            for (int i = 0; i &lt; 200_000; i++) counter.increment();
+        };
+        Thread first = new Thread(work);
+        Thread second = new Thread(work);
+        first.start();
+        second.start();
+        first.join();
+        second.join();
+        System.out.println(&quot;Expected 400000, observed &quot; + counter.value);
+    }
+}</code></pre>
+<p><strong>Try it.</strong> <a
+href="../#race/Plain%20or%20volatile%20%2B%2B">Both workers read 10.
+What does each write, and how many updates survive?</a> Use <strong>Next
+step</strong> to reveal what happens.</p>
+<p><img src="../diagrams/race.png"
+alt="Two conflicting increments and the atomic result" /></p>
+<p>Two threads each incremented the same counter 200,000 times. One
+unsynchronized run returned <strong>235,340</strong>. A volatile run
+returned <strong>325,923</strong>. The synchronized and AtomicInteger
+versions reached <strong>400,000</strong> in the lab.</p>
+<p>Increment is read, add, and write. Two threads can both read 10,
+compute 11, and store 11. Marking the field static makes it shared per
+class. Volatile gives visibility and ordering guarantees for accesses to
+the field, while the three-step increment can still interleave. A shared
+synchronized critical section or
+<code>AtomicInteger.incrementAndGet()</code> protects the whole
+operation. Calling atomic get and atomic set separately still leaves a
+race between the two calls.</p>
+<p>Instance synchronized methods lock the receiver. Static synchronized
+methods lock the Class object. Separate service instances with separate
+locks can still race on one shared balance. For independent accounts in
+one JVM, an account-specific lock can allow different accounts to
+proceed concurrently, provided all operations for the same account use
+that same lock. An in-process lock has process-local scope. Across
+application instances, correctness needs a shared coordination
+mechanism, such as a database constraint or a correctly scoped
+distributed lock.</p>
+<h2 id="reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, lock
+ownership, and deadlocks</h2>
+<p><strong>Example.</strong> Two withdrawals compete for ₹1,000.</p>
+<pre class="java"><code>import java.util.concurrent.locks.ReentrantLock;
+
+public class WithdrawalDemo {
+    public static void main(String[] args) throws Exception {
+        var account = new Object() {
+            int balance = 1_000;
+            final ReentrantLock lock = new ReentrantLock();
+
+            boolean withdraw(int amount) {
+                lock.lock();
+                try {
+                    if (balance &lt; amount) return false;
+                    balance -= amount;
+                    return true;
+                } finally {
+                    lock.unlock();
+                }
+            }
+        };
+        Runnable work = () -&gt; System.out.println(
+                Thread.currentThread().getName() + &quot;: &quot; + account.withdraw(800));
+        Thread first = new Thread(work, &quot;Thread 1&quot;);
+        Thread second = new Thread(work, &quot;Thread 2&quot;);
+        first.start();
+        second.start();
+        first.join();
+        second.join();
+        System.out.println(&quot;Balance: &quot; + account.balance);
+    }
+}</code></pre>
+<p><strong>Try it.</strong> <a href="../#locks/Withdrawal">Compare two
+withdrawals</a>, then try <a href="../#locks/Opposite%20order">opposite
+lock order</a> and <a href="../#locks/Consistent%20order">consistent
+lock order</a>.</p>
+<p><img src="../diagrams/locks.png"
+alt="Shared balance, circular wait, and consistent lock order" /></p>
+<p>In the withdrawal lab, two threads attempted ₹800 against ₹1,000. One
+succeeded and one was rejected. The final balance was ₹200. With
+blocking acquisition, place <code>lock.lock()</code> immediately before
+<code>try</code> and call <code>unlock()</code> in <code>finally</code>.
+With <code>tryLock()</code>, only release after the acquisition attempt
+returns true. <code>isHeldByCurrentThread()</code> checks whether the
+current thread owns the lock, which is useful for checking a helper’s
+precondition. Reentrant ownership alone does not tell you whether a
+particular attempt acquired an additional hold.</p>
+<p>A deadlock can happen when thread 1 holds A and wants B while thread
+2 holds B and wants A. In the lab, a latch let each worker acquire its
+first monitor before attempting the second.
+<code>ThreadMXBean.findDeadlockedThreads()</code> checks for a
+detectable lock cycle. Two BLOCKED snapshots alone can also be ordinary
+contention. The prevention demo acquired A then B in both workers. If a
+start gate waits for both workers, put that gate before acquiring shared
+locks, or a worker may wait for a signal from a thread it is preventing
+from reaching the gate.</p>
+<h2 id="executor-admission-capacity-and-backpressure">Executor
+admission, capacity, and backpressure</h2>
+<p>An executor accepts tasks and arranges for them to run. A fixed
+thread pool reuses a fixed number of workers. In this example, six tasks
+share two workers. The pool closes after the submitted work
+finishes.</p>
+<pre class="java"><code>import java.util.concurrent.Executors;
+
+public class FixedPoolDemo {
+    public static void main(String[] args) {
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            for (int i = 1; i &lt;= 6; i++) {
+                int task = i;
+                pool.execute(() -&gt; System.out.println(
+                        &quot;Task &quot; + task + &quot; on &quot; + Thread.currentThread().getName()));
+            }
+        }
+    }
+}</code></pre>
+<p>A bounded pool adds a limit on how many tasks can wait. The following
+experiment uses two core workers, four maximum workers, and two queue
+slots.</p>
+<p><strong>Try it.</strong> <a href="../#executor">Open the bounded-pool
+simulator</a> and set core size to 2, maximum size to 4, queue capacity
+to 2, and submitted tasks to 7. Which thread handles task 7?</p>
+<p><img src="../diagrams/fixed-pool.png"
+alt="Two active workers and eight queued tasks" /></p>
+<p><img src="../diagrams/executor.png"
+alt="Four executing tasks, two queued tasks, and one overflow task" /></p>
+<p><img src="../diagrams/executor-decision.png"
+alt="Executor decision flowchart for core workers, queue admission, maximum size, and rejection" /></p>
+<p>For a conventional ThreadPoolExecutor, submission first adds workers
+up to core size. Once that size is reached, it tries the queue. If the
+queue is full, it tries to add workers up to max size. If neither is
+possible, the rejection handler runs. In the fixed two-worker demo, six
+one-second tasks took <strong>3,043 ms</strong>. The same two worker
+names appeared across all six tasks. An effectively unbounded queue
+generally keeps a conventional pool at its core size and can let queue
+latency and memory usage grow under sustained overload.</p>
+<p>With <strong>core 2, max 4, queue 2</strong>, while accepted tasks
+are held open, tasks 1–2 get core workers, 3–4 queue, 5–6 get extra
+workers, and 7 hits the rejection policy. Worker creation and queue
+admission also explain why tasks 5 and 6 can start before tasks 3 and
+4.</p>
+<ul>
+<li><strong>AbortPolicy</strong> reports overload with a rejection
+exception. That lets callers make an explicit decision.</li>
+<li><strong>CallerRunsPolicy</strong> runs overflow work on the
+submitting thread while the executor is running. In my lab, task 7 slept
+on main and delayed the next submission. Pool workers could finish
+concurrently and drain the queue, so later submissions could be accepted
+normally. If many HTTP threads submit at the same time, multiple callers
+can execute overflow work concurrently outside the pool. That matters
+when the pool was intended to protect a downstream service. A task that
+waits for the submitter to release a latch can hang if it runs inline on
+that submitter.</li>
+</ul>
+<p>If 1,150 tasks arrive at a 100-worker pool with 1,000 queue slots,
+the first saturated submission may run on the caller. A single caller
+waits for that task while the pool continues draining. The remaining
+submissions each see capacity at their own submission time. Fifty
+caller-run tasks in a row is a possible timing-dependent outcome, not a
+fixed 500-second penalty. With several submitters, the delays and
+concurrency are distributed across those callers.</p>
+<p><code>shutdown()</code> stops new submissions and lets accepted work
+finish. <code>awaitTermination()</code> waits up to a limit and returns
+false on timeout. The executor can still finish afterward.
+<code>shutdownNow()</code> requests interruption of running tasks and
+returns tasks that never started. It relies on cooperative interruption.
+For a long-lived Spring bean, Spring can own executor lifecycle. An idle
+worker timeout can shrink a pool without requiring a custom scheduler to
+destroy and recreate it, and core timeout requires explicit
+configuration.</p>
+<h3 id="run-the-complete-bounded-pool-example">Run the complete
+bounded-pool example</h3>
+<p>The latch holds all admitted tasks until the submission loop
+finishes. This isolates admission from how fast the workers happen to
+run.</p>
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class BoundedPoolLab {
+    public static void main(String[] args) {
+        var release = new CountDownLatch(1);
+        try (var pool = new ThreadPoolExecutor(
+                2, 4, 10, TimeUnit.SECONDS,
+                new ArrayBlockingQueue&lt;&gt;(2),
+                new ThreadPoolExecutor.AbortPolicy())) {
+            try {
+                for (int id = 1; id &lt;= 7; id++) {
+                    int task = id;
+                    try {
+                        pool.execute(() -&gt; {
+                            try {
+                                release.await();
+                                System.out.println(&quot;Ran &quot; + task + &quot; on &quot;
+                                        + Thread.currentThread().getName());
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                        });
+                        System.out.printf(&quot;Accepted %d | workers=%d queue=%d%n&quot;,
+                                task, pool.getPoolSize(), pool.getQueue().size());
+                    } catch (RejectedExecutionException e) {
+                        System.out.println(&quot;Rejected &quot; + task);
+                    }
+                }
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+}</code></pre>
+<p><strong>Exercise.</strong> Predict the pool and queue sizes after
+tasks 2, 4, 5, and 6. Run the code before changing the settings, then
+replace the queue with <code>new LinkedBlockingQueue&lt;&gt;()</code>
+and repeat. With the bounded queue the snapshots are <strong>2/0, 2/2,
+3/2, 4/2</strong>, and task 7 is rejected. With the effectively
+unbounded queue the pool stays at two workers and all seven submissions
+are accepted. For CallerRunsPolicy, use the <a
+href="../#executor">executor simulator</a>. If you adapt the code, give
+the overflow task work that can finish without waiting for the
+submitting thread to open the latch.</p>
+<h3
+id="reproduce-caller-backpressure-from-the-production-example">Reproduce
+caller backpressure from the production example</h3>
+<p>Use a pool with 100 workers and a queue of 1,000. Before any worker
+finishes, a single fast submitter can fill both with 1,100 tasks. The
+next task can run inside the submitter’s call to <code>execute</code>.
+While the submitter is busy for ten seconds, workers keep running and
+can free queue slots. The remaining 49 submissions are evaluated against
+the pool state when they arrive. They do not all have to run on the
+caller.</p>
+<pre class="java"><code>try (var pool = new java.util.concurrent.ThreadPoolExecutor(
+        100, 100, 0, java.util.concurrent.TimeUnit.SECONDS,
+        new java.util.concurrent.ArrayBlockingQueue&lt;&gt;(1_000),
+        new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy())) {
+    for (int i = 1; i &lt;= 1_150; i++) {
+        int id = i;
+        pool.execute(() -&gt; {
+            if (Thread.currentThread().getName().equals(&quot;main&quot;)) {
+                System.out.println(&quot;Inline task &quot; + id);
+            }
+            try {
+                Thread.sleep(10_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+    }
+}</code></pre>
+<p>For a quick local run, scale the workers, queue and load down. With
+multiple request threads, more than one submitter can run an overflow
+task at the same time. In the seven-task exercise, the main thread was
+in <code>TIMED_WAITING</code> during its inline sleep. A latch that only
+main releases after <code>execute</code> returns would keep that
+submission stuck.</p>
+<h2 id="getting-a-callable-result-with-futureget">Getting a Callable
+result with Future.get()</h2>
+<p>A <code>Future&lt;V&gt;</code> is a handle to a task’s eventual
+result. For a manually started thread, <code>FutureTask&lt;V&gt;</code>
+can wrap a Callable. It implements Runnable so the thread can execute
+it, and another thread can call its <code>get()</code> method to
+retrieve the result. With a pool, <code>submit(callable)</code> gives
+you a Future directly.</p>
+<p><strong>Example.</strong> Calculate tax and service charge.</p>
+<pre class="java"><code>Future&lt;Integer&gt; tax = pool.submit(() -&gt; calculateTax());
+Future&lt;Integer&gt; fee = pool.submit(() -&gt; calculateFee());
+int total = 1_000 + tax.get() + fee.get();</code></pre>
+<p><strong>Try it.</strong> Compare <a
+href="../#callable/Submit%20both%20first">submitting both tasks
+first</a> with <a
+href="../#callable/Get%20before%20second%20submission">waiting before
+submitting the second task</a>.</p>
+<p><img src="../diagrams/callable.png"
+alt="Parallel and sequential Future.get timelines for a bill" /></p>
+<p>Runnable represents work without a result. Callable returns a typed
+result and can throw a checked exception. <code>submit(callable)</code>
+returns a Future. <code>get()</code> waits, can be interrupted, and
+reports computation failure through ExecutionException. A timed get
+limits the caller’s wait. It does not cancel the task by itself.</p>
+<p>My bill lab returned <strong>₹1,150</strong> from a ₹1,000 base, ₹50
+tax, and ₹100 service charge. The simulator adds artificial delays.
+Submitting both independent calculations first takes about three
+seconds. Waiting for the two-second tax calculation before even
+submitting the three-second fee takes about five seconds. Those are
+modeled timings, not measurements from my original bill run.</p>
+<h3 id="run-the-complete-bill-example">Run the complete bill
+example</h3>
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class BillFutureLab {
+    public static void main(String[] args) throws InterruptedException {
+        String mode = args.length == 0 ? &quot;parallel&quot; : args[0];
+        Callable&lt;Integer&gt; tax = () -&gt; {
+            Thread.sleep(2_000);
+            if (&quot;fail&quot;.equals(mode)) throw new IllegalStateException(&quot;Tax unavailable&quot;);
+            return 50;
+        };
+        Callable&lt;Integer&gt; service = () -&gt; {
+            Thread.sleep(3_000);
+            return 100;
+        };
+
+        long start = System.nanoTime();
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            Future&lt;Integer&gt; taxFuture = pool.submit(tax);
+            Future&lt;Integer&gt; serviceFuture = &quot;serial&quot;.equals(mode) ? null : pool.submit(service);
+            int taxAmount = taxFuture.get();
+            if (serviceFuture == null) serviceFuture = pool.submit(service);
+            System.out.println(&quot;Bill = &quot; + (1_000 + taxAmount + serviceFuture.get()));
+        } catch (ExecutionException e) {
+            System.out.println(&quot;Worker failed: &quot; + e.getCause());
+        }
+        System.out.printf(&quot;Elapsed = %d ms%n&quot;,
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+    }
+}</code></pre>
+<p><strong>Exercise.</strong> Before running, predict which line waits
+in each mode. Both successful runs give 1150. The parallel run takes
+roughly three seconds and the serial run takes roughly five. In fail
+mode, get exposes ExecutionException with the tax error as its cause.
+Executor close still waits for any accepted task that is running. In an
+interview, explain how submitting both tasks before the first get makes
+overlap possible. <a href="../#callable/Submit%20both%20first">Replay
+the Callable timeline</a></p>
+<h2
+id="completablefuture-for-independent-and-dependent-work">CompletableFuture
+for independent and dependent work</h2>
+<p>A <code>CompletableFuture&lt;T&gt;</code> represents a result that
+can complete later. It also lets you attach stages that use the result
+or handle a failure. This example uses <code>supplyAsync</code> to start
+the work on a supplied executor.</p>
+<p><strong>Example.</strong> Fetch the order, then its payment.</p>
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class PaymentFutureDemo {
+    public static void main(String[] args) throws Exception {
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var result = CompletableFuture.supplyAsync(() -&gt; 123, pool)
+                    .thenCompose(id -&gt; CompletableFuture.supplyAsync(() -&gt; {
+                        return &quot;paid for order &quot; + id;
+                    }, pool))
+                    .thenApply(status -&gt; &quot;Payment: &quot; + status)
+                    .exceptionally(error -&gt; &quot;Payment status unavailable&quot;);
+            System.out.println(result.join());
+        }
+    }
+}</code></pre>
+<p><strong>Try it.</strong> <a
+href="../#future/Compose%20then%20apply">Follow the ID into the
+dependent lookup. Which stage runs if the lookup throws?</a> Use
+<strong>Next step</strong> to reveal what happens.</p>
+<p><img src="../diagrams/future.png"
+alt="Independent and dependent CompletableFuture stages" /></p>
+<p><strong>Example.</strong> Combine the bill components.</p>
+<pre class="java"><code>CompletableFuture&lt;Integer&gt; total = taxFuture.thenCombine(
+        feeFuture, (tax, fee) -&gt; 1_000 + tax + fee);
+System.out.println(total.join());</code></pre>
+<p><strong>Try it.</strong> <a
+href="../#future/Combine%20tax%20and%20fees">Tax finishes first. At what
+point can thenCombine calculate the bill?</a> Use <strong>Next
+step</strong> to reveal what happens.</p>
+<table>
+<thead>
+<tr class="header">
+<th>CompletableFuture operation</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>thenApply</td>
+<td>Transform a completed value, such as formatting the bill.</td>
+</tr>
+<tr class="even">
+<td>thenCompose</td>
+<td>Start a dependent operation that returns a future, such as fetching
+payment after finding the order. The resulting stage represents the
+eventual payment value.</td>
+</tr>
+<tr class="odd">
+<td>thenCombine</td>
+<td>Combine two independent successful results, such as tax and service
+charge.</td>
+</tr>
+<tr class="even">
+<td>allOf</td>
+<td>Wait for a group of futures. The aggregate result is Void, so read
+the individual results afterward.</td>
+</tr>
+<tr class="odd">
+<td>exceptionally</td>
+<td>Recover from an exceptional completion with a fallback when the
+domain permits one.</td>
+</tr>
+<tr class="even">
+<td>join</td>
+<td>Wait for completion and return the value. Exceptional completion is
+generally reported as an unchecked CompletionException.</td>
+</tr>
+</tbody>
+</table>
+<p>The choice between thenApply and thenCompose depends on the
+callback’s return type. If a payment lookup returns a String directly,
+thenApply fits and the callback performs the work on whichever thread
+invokes it. If the lookup returns CompletableFuture<String>, thenCompose
+follows that future to completion. Using thenApply with that same async
+lookup yields a nested future. Both callbacks depend on the preceding
+stage completing successfully. Neither method selects a new executor by
+itself.</p>
+<h2 id="scheduling-and-cancellation">Scheduling and cancellation</h2>
+<p>A <code>ScheduledExecutorService</code> can schedule one-time or
+repeating work. The first example schedules a single reminder and
+cancels it when a payment arrives.</p>
+<p><strong>Example.</strong> Remind a customer about an unpaid
+order.</p>
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class ReminderDemo {
+    public static void main(String[] args) throws Exception {
+        try (var scheduler = Executors.newSingleThreadScheduledExecutor()) {
+            var reminder = scheduler.schedule(() -&gt; System.out.println(&quot;Reminder&quot;),
+                    2, TimeUnit.SECONDS);
+            scheduler.schedule(() -&gt; System.out.println(&quot;Canceled: &quot; + reminder.cancel(false)),
+                    500, TimeUnit.MILLISECONDS).get();
+        }
+    }
+}</code></pre>
+<p><strong>Try it.</strong> <a
+href="../#scheduling/Cancel%20reminder">Cancel the payment reminder</a>,
+then compare <a href="../#scheduling/Fixed%20rate">fixed rate</a> with
+<a href="../#scheduling/Fixed%20delay">fixed delay</a>.</p>
+<p><img src="../diagrams/scheduling.png"
+alt="Fixed rate and fixed delay start times with a cancellation example" /></p>
+<p><img src="../diagrams/cancel-running.png"
+alt="Separate timelines for Future cancellation and a task that continues to set the token" /></p>
+<p><code>schedule()</code> makes a task eligible after the given delay.
+<code>scheduleAtFixedRate()</code> targets a cadence based on the
+original schedule. <code>scheduleWithFixedDelay()</code> counts its
+delay from the previous finish. With 500 ms of work and a one-second
+setting, fixed-rate starts target 0, 1,000 and 2,000 ms. Fixed-delay
+starts target 0, 1,500 and 3,000 ms. If a fixed-rate execution overruns,
+the next execution can start late, and successive executions of the same
+periodic task do not overlap.</p>
+<p>I scheduled an unpaid-order reminder and canceled it when a simulated
+payment arrived first. The cancellation returned true and the reminder
+did not print. A second run without payment printed the reminder. A
+latch initialized to 3 can let main wait for three completed periodic
+runs, with each run decrementing it once. The latch reaches zero, then
+main cancels the future. An uncaught exception in a periodic task
+suppresses later executions, so production jobs need a deliberate
+failure-handling policy.</p>
+<h3 id="compare-fixed-rate-fixed-delay-and-a-canceled-future">Compare
+fixed rate, fixed delay, and a canceled Future</h3>
+<pre class="java"><code>scheduler.scheduleAtFixedRate(this::check, 0, 1, TimeUnit.SECONDS);
+scheduler.scheduleWithFixedDelay(this::check, 0, 1, TimeUnit.SECONDS);</code></pre>
+<p>Run those as separate experiments with the same 500 ms check. Predict
+the start times before opening <strong>Fixed rate</strong> or
+<strong>Fixed delay</strong>.</p>
+<p>Now try the <a href="../#scheduling/Cancel%20while%20running">Cancel
+while running lab</a>. The task starts at 2 seconds and cancellation
+succeeds at 4 seconds. The Future is canceled and done, so get throws
+CancellationException. Because the call was cancel(false), the worker is
+allowed to continue. At 12 seconds it can still perform its side effect,
+such as setting token to 1001. This is a different experiment from
+canceling the pending payment reminder before it starts.</p>
+<h3 id="run-periodic-scheduling-and-cancel-after-three-completions">Run
+periodic scheduling and cancel after three completions</h3>
+<pre class="java"><code>import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+public class PeriodicLab {
+    public static void main(String[] args) throws InterruptedException {
+        boolean fixedRate = args.length == 0;
+        var done = new CountDownLatch(3);
+        long start = System.nanoTime();
+        try (var scheduler = Executors.newSingleThreadScheduledExecutor()) {
+            Runnable task = () -&gt; {
+                System.out.println(&quot;Start at &quot; +
+                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + &quot; ms&quot;);
+                try {
+                    Thread.sleep(500);
+                    done.countDown();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            };
+            var future = fixedRate
+                    ? scheduler.scheduleAtFixedRate(task, 0, 1, TimeUnit.SECONDS)
+                    : scheduler.scheduleWithFixedDelay(task, 0, 1, TimeUnit.SECONDS);
+            try {
+                System.out.println(&quot;Completed three runs: &quot; + done.await(8, TimeUnit.SECONDS));
+            } finally {
+                future.cancel(false);
+            }
+        }
+    }
+}</code></pre>
+<p>The default mode uses fixed rate. The <code>delay</code> mode uses
+fixed delay. A 1,200 ms task overruns a one-second period. Count the
+latch down after a successful execution so the main thread counts
+completed work.</p>
+<h3 id="cancel-a-task-that-has-already-started">Cancel a task that has
+already started</h3>
+<pre class="java"><code>var started = new java.util.concurrent.CountDownLatch(1);
+var token = new java.util.concurrent.atomic.AtomicInteger();
+try (var scheduler = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()) {
+    var refresh = scheduler.schedule(() -&gt; {
+        started.countDown();
+        Thread.sleep(1_000);
+        token.set(1001);
+        return token.get();
+    }, 200, java.util.concurrent.TimeUnit.MILLISECONDS);
+    started.await();
+    System.out.println(&quot;Cancelled: &quot; + refresh.cancel(false));
+    try {
+        refresh.get();
+    } catch (java.util.concurrent.CancellationException e) {
+        System.out.println(&quot;Future reports cancellation&quot;);
+    }
+}
+System.out.println(&quot;Token after executor closes: &quot; + token.get());</code></pre>
+<p>This shorter run has the same sequence as the simulator. Change to
+<code>cancel(true)</code> to request interruption. A sleeping worker can
+respond immediately with <code>InterruptedException</code>. Task code
+that ignores interruption can continue.</p>
+<h2 id="virtual-threads-and-scarce-resources">Virtual threads and scarce
+resources</h2>
+<p>A virtual thread is a Java thread scheduled by the JVM onto a
+platform thread called a carrier. The JVM can unmount a virtual thread
+during many blocking operations and reuse its carrier. Start by
+comparing six sleeping tasks on six virtual threads with the earlier
+two-worker pool.</p>
+<p><strong>Example.</strong> Six sleeping tasks on virtual threads. The
+semaphore experiment below adds a downstream limit.</p>
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class VirtualThreadDemo {
+    public static void main(String[] args) throws Exception {
+        long start = System.nanoTime();
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var jobs = new java.util.ArrayList&lt;Future&lt;Void&gt;&gt;();
+            for (int i = 1; i &lt;= 6; i++) {
+                int id = i;
+                jobs.add(pool.submit(() -&gt; {
+                        Thread.sleep(1000);
+                        System.out.println(id + &quot; finished on &quot; + Thread.currentThread());
+                        return null;
+                }));
+            }
+            for (var job : jobs) job.get();
+        }
+        System.out.println(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + &quot; ms&quot;);
+    }
+}</code></pre>
+<p><strong>Try it.</strong> Compare <a
+href="../#virtual/Fixed%20pool%2C%20six%20sleeps">six tasks in a fixed
+pool</a> with <a
+href="../#virtual/Virtual%20executor%2C%20six%20sleeps">six virtual
+threads</a>. Then try <a
+href="../#virtual/Six%20calls%2C%20two%20semaphore%20permits">limiting
+concurrency to two permits</a>.</p>
+<p><img src="../diagrams/virtual.png"
+alt="Carrier behavior and two-permit semaphore groups" /></p>
+<p>Virtual threads help workloads with many concurrent waiting
+operations. A virtual thread often unmounts when it waits, allowing its
+platform-thread carrier to run other work. CPU-bound work still depends
+on available CPU. My six one-second tasks took about <strong>1,041
+ms</strong> with virtual threads and <strong>3,023 ms</strong> with a
+fixed two-worker pool in the reported runs. That comparison measures
+overlap in a sleep-based lab.</p>
+<p>On Java 21 I restricted the scheduler to one carrier and saw
+<code>reason:MONITOR</code> while sleeping in a synchronized region. A
+pinned virtual thread kept that carrier occupied while it slept. Java 24
+removed the monitor-related source of pinning. Monitor mutual exclusion
+still applies. A shared monitor can serialize work even when pinning is
+absent. For a controlled test, use distinct monitor objects so
+shared-lock contention cannot explain the timing difference.</p>
+<p>I also used six virtual threads with a <strong>two-permit
+semaphore</strong>. They finished in three groups. The executor chose
+the thread-per-task model while the semaphore controlled provider
+concurrency. Acquire before entering the try/finally that releases the
+permit. An interrupted acquisition has no permit to return. In a Spring
+MVC lab, all four HTTP handlers logged <code>isVirtual() == true</code>.
+Two logged successful provider calls. The HTTP statuses of the other two
+were not captured in my log excerpt.</p>
+<h3 id="check-cpu-concurrency-and-the-carrier-experiment">Check CPU
+concurrency and the carrier experiment</h3>
+<pre class="java"><code>System.out.println(&quot;Processors available to JVM: &quot; +
+        Runtime.getRuntime().availableProcessors());
+System.out.println(&quot;Virtual: &quot; + Thread.currentThread().isVirtual());</code></pre>
+<p>A JVM can have thousands of concurrent threads and far fewer
+processors. The OS schedules runnable platform threads on the available
+CPUs. For virtual threads, the JVM schedules them onto platform
+carriers. When supported blocking I/O unmounts a virtual thread, its
+execution state survives and can resume on a different carrier. In the
+10,000-request example, the number waiting can be much higher than the
+number running CPU instructions. The remote API and connection limits
+still determine how much I/O can overlap.</p>
+<p>For the Java 21 pinning lab, pass these flags to the JVM before the
+class name.</p>
+<pre class="bash"><code>java -Djdk.virtualThreadScheduler.parallelism=1 \
+  -Djdk.virtualThreadScheduler.maxPoolSize=1 \
+  -Djdk.tracePinnedThreads=full -cp out project1.VirtualThreadPinningDemo</code></pre>
+<h3 id="inspect-a-deadlock-in-a-running-jvm">Inspect a deadlock in a
+running JVM</h3>
+<pre class="bash"><code>jps -l
+jstack &lt;pid&gt;</code></pre>
+<p>In Java,
+<code>ManagementFactory.getThreadMXBean().findDeadlockedThreads()</code>
+reports the platform threads in a detected monitor or
+ownable-synchronizer cycle. In the prevention exercise, put the
+coordination latch before either worker acquires the first lock. If one
+worker awaits the latch while holding the lock needed by the other
+worker, the second worker cannot count down. That hang can exist without
+a monitor ownership cycle in the detector's output. For diagnostics,
+keep a deliberately deadlocked demo process available long enough to
+collect the dump.</p>
+<h2 id="async-named-executors-and-virtual-http-handlers">@Async, named
+executors, and virtual HTTP handlers</h2>
+<p><strong>Example.</strong> Follow the request across three
+executors.</p>
+<pre class="java"><code>@Async(&quot;employeeExecutor&quot;)
+public CompletableFuture&lt;String&gt; inspect() {
+    return CompletableFuture.completedFuture(
+            Thread.currentThread().getName());
+}</code></pre>
+<p><strong>Try it.</strong> <a
+href="../#routing/Virtual%20HTTP%2C%20named%20platform%20pool">Which
+thread runs the HTTP handler, the annotated method, and a further
+supplyAsync supplier?</a> Use <strong>Next step</strong> to reveal what
+happens.</p>
+<p><img src="../diagrams/routing.png"
+alt="Tomcat, the named async pool, and CompletableFuture executor choices" /></p>
+<p>With Spring’s default proxy-based async support, calling an annotated
+method through another Spring bean reaches the async proxy. A direct
+call from one method to another on the same object normally bypasses
+that proxy. Choose a named executor with
+<code>@Async("employeeExecutor")</code> when that workload has its own
+thread count, queue, rejection behavior, or context decorator.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Code path</th>
+<th>Where the work runs</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Embedded Tomcat HTTP handler with Boot virtual threads enabled</td>
+<td>Tomcat’s virtual request handler.</td>
+</tr>
+<tr class="even">
+<td>@Async using the Boot auto-configured executor with virtual threads
+enabled</td>
+<td>Virtual thread, when Boot’s virtual-thread executor is the selected
+executor.</td>
+</tr>
+<tr class="odd">
+<td>@Async("employeeExecutor") with the explicitly configured platform
+pool from the lab</td>
+<td>A worker in that named executor.</td>
+</tr>
+<tr class="even">
+<td>CompletableFuture.supplyAsync without an explicit executor</td>
+<td>Normally the Java common ForkJoinPool on Java 21.</td>
+</tr>
+<tr class="odd">
+<td>CompletableFuture.supplyAsync with an executor</td>
+<td>The executor supplied by the application.</td>
+</tr>
+</tbody>
+</table>
+<p>I verified virtual HTTP handlers by logging
+<code>Thread.currentThread().isVirtual()</code> inside the payment
+service. The HTTP flag does not change an existing custom executor bean
+configured with platform threads. The future’s type also does not choose
+an executor. If an async service already performs work on the selected
+executor, it can return
+<code>CompletableFuture.completedFuture(result)</code> after completing
+that work. Starting another supplyAsync inside it adds another
+submission with its own executor and context behavior.</p>
+<p>On the custom Spring executor, I configured a bounded queue and
+AbortPolicy. The version I pushed submitted through an injected executor
+directly. I skipped the graduation exercise that would have saturated
+the named pool through seven proxy calls. Under saturation, a calling
+layer can catch Spring’s task rejection and choose its response. A
+pool’s queue, Tomcat connections and a payment provider semaphore
+describe different limits.</p>
+<h2 id="configure-tomcats-request-threads">Configure Tomcat’s request
+threads</h2>
+<p>The earlier example showed virtual request threads in the logs. These
+are the settings for the platform-thread Tomcat experiment in a Spring
+Boot MVC app.</p>
+<pre class="properties"><code>spring.threads.virtual.enabled=false
+server.tomcat.threads.max=20
+server.tomcat.threads.min-spare=4
+server.tomcat.max-connections=100
+server.tomcat.accept-count=25</code></pre>
+<table>
+<thead>
+<tr class="header">
+<th>Setting</th>
+<th>What it controls</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>threads.max</code></td>
+<td>Maximum platform worker threads for request processing.</td>
+</tr>
+<tr class="even">
+<td><code>threads.min-spare</code></td>
+<td>Minimum number of threads kept in the pool. It does not reserve four
+idle workers while the pool is busy.</td>
+</tr>
+<tr class="odd">
+<td><code>max-connections</code></td>
+<td>Maximum simultaneous connections Tomcat accepts and processes. A
+keep-alive connection can be open between requests.</td>
+</tr>
+<tr class="even">
+<td><code>accept-count</code></td>
+<td>Requested OS backlog for connections arriving after the connection
+limit is reached. The OS can apply its own limit.</td>
+</tr>
+</tbody>
+</table>
+<p>Run a slow controller on a local server and make concurrent requests.
+First lower <code>threads.max</code> and observe request processing.
+Then change the connection settings and observe connection behavior
+separately. These limits control different resources. With
+<code>spring.threads.virtual.enabled=true</code>, the platform worker
+thread sizing settings do not govern the virtual request executor.
+Hikari connections and the custom executor below retain their own
+limits.</p>
+<p>Spring Boot versions that expose
+<code>server.tomcat.threads.max-queue-capacity</code> also let you
+configure the platform worker queue directly. Check the property list
+for your Boot version before adding it. The worker queue holds work for
+the executor. The accept backlog holds incoming connections.</p>
+<pre class="properties"><code>server.tomcat.threads.max-queue-capacity=50</code></pre>
+<p><a
+href="https://docs.spring.io/spring-boot/appendix/application-properties/index.html">Spring
+Boot common application properties</a></p>
+<h2 id="build-and-saturate-a-custom-spring-thread-pool">Build and
+saturate a custom Spring thread pool</h2>
+<p>This Spring MVC example uses a named executor dedicated to payment
+work. Two core workers start first, two tasks can queue, and two extra
+workers can start when the queue is full. The controller returns 503 for
+work rejected at submission.</p>
+<pre class="java"><code>import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadPoolExecutor;
+
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.TaskRejectedException;
+import org.springframework.http.ResponseEntity;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RestController;
+
+@Configuration
+@EnableAsync
+public class PaymentPoolConfiguration {
+    @Bean(&quot;paymentExecutor&quot;)
+    public ThreadPoolTaskExecutor paymentExecutor() {
+        var executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(2);
+        executor.setKeepAliveSeconds(30);
+        executor.setThreadNamePrefix(&quot;payment-&quot;);
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(15);
+        // Install RequestIdTaskDecorator from the MDC example when needed.
+        return executor;
+    }
+}
+
+@Service
+class PaymentWork {
+    @Async(&quot;paymentExecutor&quot;)
+    public CompletableFuture&lt;Map&lt;String, String&gt;&gt; process(String id) {
+        try {
+            Thread.sleep(5_000);
+            return CompletableFuture.completedFuture(
+                    Map.of(&quot;id&quot;, id, &quot;worker&quot;, Thread.currentThread().getName()));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return CompletableFuture.failedFuture(e);
+        }
+    }
+}
+
+@RestController
+class PaymentPoolController {
+    private final PaymentWork work;
+    private final ThreadPoolTaskExecutor executor;
+
+    PaymentPoolController(PaymentWork work,
+            @Qualifier(&quot;paymentExecutor&quot;) ThreadPoolTaskExecutor executor) {
+        this.work = work;
+        this.executor = executor;
+    }
+
+    @GetMapping(&quot;/lab/payments/{id}&quot;)
+    CompletableFuture&lt;ResponseEntity&lt;Map&lt;String, String&gt;&gt;&gt; process(
+            @PathVariable(&quot;id&quot;) String id) {
+        try {
+            return work.process(id).thenApply(ResponseEntity::ok);
+        } catch (TaskRejectedException e) {
+            return CompletableFuture.completedFuture(
+                    ResponseEntity.status(503).body(Map.of(&quot;error&quot;, &quot;Payment pool full&quot;)));
+        }
+    }
+
+    @GetMapping(&quot;/lab/payment-pool&quot;)
+    Map&lt;String, Number&gt; pool() {
+        var pool = executor.getThreadPoolExecutor();
+        return Map.of(&quot;workers&quot;, pool.getPoolSize(),
+                &quot;active&quot;, pool.getActiveCount(),
+                &quot;queued&quot;, pool.getQueue().size(),
+                &quot;completed&quot;, pool.getCompletedTaskCount());
+    }
+}</code></pre>
+<pre class="bash"><code>for id in 1 2 3 4 5 6 7; do
+  curl -sS -w &#39; HTTP %{http_code}\n&#39; &quot;http://localhost:8080/lab/payments/$id&quot; &amp;
+done
+sleep 1
+curl -sS http://localhost:8080/lab/payment-pool
+wait</code></pre>
+<p><strong>Expected result.</strong> If all seven submissions arrive
+before any task finishes, four run, two queue, and one receives 503. The
+rejected ID and the completion order can vary. The metrics endpoint
+shows a snapshot. The Spring bean owns executor startup and shutdown, so
+the application does not need a static executor or lazy initialization
+for this design. Keep-alive retires surplus idle workers. It does not
+shut down the executor.</p>
+<h3 id="revisit-the-keycloak-executor-manager">Revisit the Keycloak
+executor manager</h3>
+<p>The earlier Keycloak exercise used 16 workers, a 300-entry queue,
+custom thread names, and a scheduled 30-second idle check. The Java
+configuration below captures that part of the exercise.</p>
+<pre class="java"><code>var sequence = new java.util.concurrent.atomic.AtomicInteger();
+var keycloakPool = new java.util.concurrent.ThreadPoolExecutor(
+        16, 16, 0, java.util.concurrent.TimeUnit.SECONDS,
+        new java.util.concurrent.ArrayBlockingQueue&lt;&gt;(300),
+        task -&gt; new Thread(task, &quot;keycloak-thread-&quot; + sequence.incrementAndGet()),
+        new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());</code></pre>
+<p>Idle shutdown and worker keep-alive solve different problems. A
+shutdown executor cannot accept new work. If a manager recreates its
+executor on demand, submission and idle retirement must coordinate so a
+caller cannot pick an executor as the monitor closes it. Checking queue
+size and active count separately is insufficient for that handoff. Also
+account for inline work under CallerRunsPolicy. This Spring
+implementation uses the simpler application-lifetime bean and leaves the
+30-second retirement policy as a separate exercise.</p>
+<h2 id="more-experiments">More experiments</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Exercise</th>
+<th>Change or implement</th>
+<th>How to check your answer</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="../#lifecycle/Sleep%20and%20contention">Thread
+lifecycle</a></td>
+<td>Call run directly, then repeat with start and join. In a separate
+run, put sleep inside a shared synchronized block.</td>
+<td>Print the thread names. During contention look for TIMED_WAITING on
+the sleeper and BLOCKED on the contender.</td>
+</tr>
+<tr class="even">
+<td><a href="../#race/Plain%20or%20volatile%20%2B%2B">Counter
+race</a></td>
+<td>Two workers each increment 200,000 times. Run plain, volatile,
+synchronized, and atomic versions.</td>
+<td>Expect 400,000 with the correctly synchronized and atomic variants.
+An occasional correct result in the race version is insufficient
+evidence of correctness.</td>
+</tr>
+<tr class="odd">
+<td><a href="../#locks/Withdrawal">Lock order</a></td>
+<td>Acquire two shared locks in opposite order with a latch between
+acquisitions, then use the same order in both workers with the start
+gate outside the locks.</td>
+<td>Detect the cycle in the first run and join both workers in the fixed
+run.</td>
+</tr>
+<tr class="even">
+<td><a href="../#future/Combine%20tax%20and%20fees">Future
+composition</a></td>
+<td>Combine independent prices with thenCombine. Fetch a transaction ID
+and use thenCompose to fetch its payment status. Add a provider-failure
+fallback.</td>
+<td>Identify which stages can overlap and which must wait for a previous
+value. Verify what one final join returns.</td>
+</tr>
+<tr class="odd">
+<td><a href="../#scheduling/Fixed%20rate">Scheduling</a></td>
+<td>Run 500 ms of work every one second using fixed rate and fixed
+delay. Cancel a two-second reminder when a simulated payment arrives
+after 500 ms.</td>
+<td>Compare start times and confirm the canceled reminder never
+prints.</td>
+</tr>
+<tr class="even">
+<td><a href="../#virtual/Virtual%20executor%2C%20six%20sleeps">Virtual
+threads</a></td>
+<td>Compare six sleeping tasks on two fixed workers and six virtual
+threads. Repeat with a two-permit semaphore. On Java 21, repeat the
+distinct-monitor pinning lab with one carrier.</td>
+<td>Expect roughly three seconds, one second, then three seconds for the
+first three runs. For pinning, look for a monitor trace with the JDK 21
+diagnostic flag.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="references">References</h2>
+<ul>
+<li><p><a
+href="https://docs.oracle.com/en/java/javase/21/core/virtual-threads.html">Oracle
+Java 21 virtual threads</a></p></li>
+<li><p><a href="https://openjdk.org/jeps/491">OpenJDK JEP
+491</a></p></li>
+<li><p><a
+href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ThreadPoolExecutor.html">Java
+21 ThreadPoolExecutor</a></p></li>
+<li><p><a
+href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/CompletableFuture.html">Java
+21 CompletableFuture</a></p></li>
+<li><p><a
+href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ScheduledExecutorService.html">Java
+21 ScheduledExecutorService</a></p></li>
+<li><p><a
+href="https://docs.spring.io/spring-framework/reference/integration/scheduling.html">Spring
+task execution and scheduling</a></p></li>
+<li><p><a
+href="https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html">Spring
+Boot task execution and scheduling</a></p></li>
+</ul>
+</article></main></body></html>
