@@ -7,7 +7,6 @@ installed it around the async task. This article explains how that
 handoff works, how pooled threads can leak context into later requests,
 and how to verify that the async worker receives and clears the
 context.</p>
-<p><a href="../#context">Open the context propagation simulator</a></p>
 <h2 id="threadlocal-stores-a-value-per-thread">ThreadLocal stores a
 value per thread</h2>
 <p><strong>Example.</strong> A worker is reused across two requests.</p>
