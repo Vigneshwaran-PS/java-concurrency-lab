@@ -67,3 +67,5 @@ th{background:#edf3f4}
 .try-exercise{background:#e9f6f2;border:1px solid #b9dfd3;border-radius:8px;padding:10px 13px}
 .try-exercise a{font-weight:650}
 .guide-card{background:#fff}
+
+@media(min-width:761px){.guide-nav .course-nav{margin-top:0;padding-top:0;border-top:0}.course-nav>summary{display:none}.course-nav .chapter:first-child{margin-top:0;border-top:0}}
