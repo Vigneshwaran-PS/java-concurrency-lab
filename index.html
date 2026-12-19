@@ -74,9 +74,19 @@ header h1{font-size:clamp(20px,2.5vw,30px);margin:0}
  #topics{border:0;border-radius:0;padding:18px 10px;min-height:100dvh}
  .slider-grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}
 }
+
+#topics .topic-group{border-bottom:1px solid #303030;padding:4px 0}
+#topics .topic-group:last-child{border-bottom:0}
+#topics .topic-group>summary{font-size:15px}
+#topics .topic-section{margin:0 6px 2px 8px}
+#topics .topic-section>summary{padding:7px 8px;font-size:14px;font-weight:550;color:#eee}
+#topics a{font-size:14px;padding:7px 8px;margin-left:8px}
+#topics .topic-section>a{margin-left:18px;color:#ddd;font-size:13px}
+#topics a[aria-current=page]{color:#10241d}
+#variant,#setup{scroll-margin-top:18px}
 </style>
 <main><header><div><h1><a href="./">Java Concurrency Lab</a></h1><p>Read the code, predict the result, then step through the console.</p></div><button id="fullscreen" hidden>Full screen</button></header>
-<div class="lab-layout"><aside class="lab-sidebar" aria-label="Topic navigation"><details id="labMenu"><summary>Topics <span id="activeTopic"></span></summary><nav id="topics" aria-label="Lab topics"></nav></details></aside><div class="lab-content"><section class="card"><div class="lab-nav"><select id="scenario" hidden aria-label="Lab"></select><label id="variantLabel">Experiment<select id="variant"></select></label></div><section class="full-section" id="setup"><h2 class="section-title">Interactive experiment</h2><div class="mode" id="modes"></div><form id="settings" class="slider-grid"></form><div class="stats" id="stats" aria-hidden="true"></div><div class="metrics" id="metrics" aria-live="polite"></div></section></section>
+<div class="lab-layout"><aside class="lab-sidebar" aria-label="Topic navigation"><details id="labMenu"><summary>Topics <span id="activeTopic"></span></summary><nav id="topics" aria-label="Lab topics"></nav></details></aside><div class="lab-content"><section class="card"><div class="lab-nav"><select id="scenario" hidden aria-label="Lab"></select><label id="variantLabel">Experiment<select id="variant"></select></label></div><section class="full-section" id="setup" tabindex="-1"><h2 class="section-title">Interactive experiment</h2><div class="mode" id="modes"></div><form id="settings" class="slider-grid"></form><div class="stats" id="stats" aria-hidden="true"></div><div class="metrics" id="metrics" aria-live="polite"></div></section></section>
 <div class="workspace"><div class="live-actions"></div>
 <section class="card"><h2 class="section-title" id="example"></h2><p id="question" class="question"></p><div id="board" class="board"></div><details id="diagramWrap"><summary>View full diagram</summary><img class="visual" id="diagram" width="1400" alt=""></details><div class="diagram-links" id="diagramLinks"></div><details open><summary>View the Java or Spring example</summary><pre class="code"><code id="code"></code></pre></details></section>
 <section class="card console"><h2 class="section-title">Console output</h2><div class="actions"><button id="next" class="primary">Next step</button><button id="all">Run to end</button><button id="reset">Reset</button><span id="progress" aria-live="polite"></span></div><p id="empty">Choose Next step to reveal the first event.</p><div id="latest" class="outcome" aria-live="polite"></div><details><summary>Show console history</summary><ol id="timeline" class="timeline"></ol></details><details class="answer"><summary>Why it happens</summary><p id="answer"></p></details></section>
@@ -441,12 +451,7 @@ function selectScenario(){
   if(requested.key===key && Object.hasOwn(scenario.variants??{},requested.variant)) el('variant').value=requested.variant;
   el('settings').replaceChildren();
   el('activeTopic').textContent=topicLabels[key];
-  for(const link of el('topics').querySelectorAll('a')){
-    if(link.dataset.topic===key){
-      link.setAttribute('aria-current','page');
-      link.closest('details').open=true;
-    }else link.removeAttribute('aria-current');
-  }
+  syncTopicNav();
   el('setup').hidden=!scenario.fields;
   for(const [name,[label,initial,min,max]] of Object.entries(scenario.fields??{})){
     const wrapper=document.createElement('label');wrapper.textContent=label;
@@ -474,33 +479,72 @@ function writeLocation(){
 }
 const wideScreen=matchMedia("(min-width: 768px)");
 const topicGroups=[
- ['Java threads and Spring pools',['lifecycle','race','locks','executor','callable','future','scheduling','virtual','routing']],
- ['Database pools and transactions',['hikari','transaction','isolation','propagation','listener']],
- ['ThreadLocal and MDC',['context']]
+ ['Java and Spring',[
+  ['lifecycle','Thread lifecycle'],['race','Shared state'],['locks','Locks and deadlocks'],
+  ['executor','Thread pools'],['callable','Callable and Future'],['future','CompletableFuture'],
+  ['scheduling','Scheduling'],['virtual','Virtual threads'],['routing','Spring async']]],
+ ['Database',[
+  ['hikari','Connection pools'],['transaction','Transactions'],['isolation','Isolation'],
+  ['propagation','Propagation'],['listener','Transaction events']]],
+ ['Request context',[['context','ThreadLocal and MDC']]]
 ];
-for(const [name,keys] of topicGroups){
- const group=document.createElement('details'), summary=document.createElement('summary');
- summary.textContent=name;
- const links=document.createElement('div');
- group.append(summary,links);
- for(const key of keys){
-  option(el('scenario'),key,scenarios[key].title);
-  const link=document.createElement('a');
-  link.href='#'+key;
-  link.dataset.topic=key;
-  link.textContent=topicLabels[key];
-  link.addEventListener('click',event=>{
-   if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-   event.preventDefault();
-   history.pushState(null,'','#'+key);
-   el('scenario').value=key;
-   selectScenario();
-   el('labMenu').open=wideScreen.matches;
-   if(wideScreen.matches){
-     link.focus();
-   }else el('labMenu').querySelector('summary').focus();
-  });
-  links.append(link);
+function syncTopicNav(){
+ const key=el('scenario').value, variant=el('variant').value;
+ for(const link of el('topics').querySelectorAll('a')){
+  if(link.dataset.topic===key&&link.dataset.variant===variant){
+   link.setAttribute('aria-current','page');
+   const topic=link.closest('.topic-section');
+   if(topic) topic.open=true;
+   link.closest('.topic-group').open=true;
+  }else link.removeAttribute('aria-current');
+ }
+}
+function exerciseLink(key,variant,label){
+ const link=document.createElement('a');
+ link.href='#'+key+(variant?'/'+encodeURIComponent(variant):'');
+ link.dataset.topic=key;
+ link.dataset.variant=variant;
+ link.textContent=label;
+ link.addEventListener('click',event=>{
+  if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  if(location.hash!==link.hash)history.pushState(null,'',link.hash);
+  openRoute(true);
+  if(!wideScreen.matches)el('labMenu').open=false;
+ });
+ return link;
+}
+function openRoute(scroll){
+ const {key}=readLocation();
+ el('scenario').value=Object.hasOwn(scenarios,key)?key:'executor';
+ selectScenario();
+ el('diagramWrap').open=el('variant').value==='Cancel while running';
+ if(scroll){
+  const target=el('setup').hidden?el('variant'):el('setup');
+  target.scrollIntoView({block:'start'});
+  target.focus({preventScroll:true});
+ }
+}
+for(const [name,topics] of topicGroups){
+ const group=document.createElement('details'), heading=document.createElement('summary');
+ group.className='topic-group';
+ group.name='lab-group';
+ heading.textContent=name;
+ group.append(heading);
+ for(const [key,label] of topics){
+  const scenario=scenarios[key], variants=Object.keys(scenario.variants??{});
+  option(el('scenario'),key,scenario.title);
+  if(!variants.length){
+   group.append(exerciseLink(key,'',label));
+   continue;
+  }
+  const topic=document.createElement('details'), subheading=document.createElement('summary');
+  topic.className='topic-section';
+  topic.name='lab-topic';
+  subheading.textContent=label;
+  topic.append(subheading);
+  for(const variant of variants)topic.append(exerciseLink(key,variant,variant));
+  group.append(topic);
  }
  el('topics').append(group);
 }
@@ -523,20 +567,20 @@ document.addEventListener('pointerdown',event=>{
 });
 function applyNavLayout(){
  el('labMenu').open=wideScreen.matches;
- for(const group of el('topics').children)group.open=false;
+
 }
 wideScreen.addEventListener('change',applyNavLayout);
 applyNavLayout();
 const requested=readLocation().key;
 el('scenario').value=Object.hasOwn(scenarios,requested)?requested:'executor';
 el('scenario').addEventListener('change',selectScenario);
-el('variant').addEventListener('change',()=>{el('diagramWrap').open=el('variant').value==='Cancel while running';writeLocation();reset();});
+el('variant').addEventListener('change',()=>{el('diagramWrap').open=el('variant').value==='Cancel while running';writeLocation();syncTopicNav();reset();});
 el('settings').addEventListener('change',reset);
 el('settings').addEventListener('submit',e=>{e.preventDefault();reset();});
 el('reset').addEventListener('click',reset);
 el('next').addEventListener('click',()=>{cursor++;draw();});
 el('all').addEventListener('click',()=>{cursor=steps.length;draw();});
-window.addEventListener('hashchange',()=>{const {key}=readLocation();if(Object.hasOwn(scenarios,key)){el('scenario').value=key;selectScenario();}});
+window.addEventListener('hashchange',()=>openRoute(true));
 const full=el('fullscreen');
 if(document.fullscreenEnabled){
  full.hidden=false;
@@ -545,6 +589,5 @@ if(document.fullscreenEnabled){
 }
 const controls=el('next').parentElement;
 document.querySelector('.live-actions').append(controls,el('empty'),el('latest'));
-selectScenario();
-el('diagramWrap').open=el('variant').value==='Cancel while running';
+openRoute(Boolean(location.hash));
 </script></html>
