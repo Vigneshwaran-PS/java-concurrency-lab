@@ -116,7 +116,14 @@ header h1{font-size:clamp(20px,2.5vw,30px);margin:0}
 .lab-panel #latest{background:#edf7f3;color:#24483d;padding:8px}
 .lab-panel .live-actions{padding:0}
 .lab-panel .board:not([hidden]){margin-top:12px}
-.lab-panel #timeline{max-height:190px;overflow:auto;margin:9px 0 0}
+.lab-panel #timeline{margin:10px 0 0;max-height:340px;overflow:auto}
+.lab-panel #latest{display:none}
+.lab-panel .timeline li{grid-template-columns:60px 1fr}
+.lab-panel .timeline li:last-child{border-color:#589d89;background:#e3f4ee}
+.lab-panel .timeline li strong{color:#154638}
+.lab-panel .embed-answer{margin:12px 0 0;background:#f4f8f8;border-left:3px solid #589d89;padding:8px 12px}
+.lab-panel .embed-answer summary{color:#154638;font-weight:650}
+.lab-panel .embed-answer p{color:#20353c;margin:6px 0 0}
 .lab-panel #timeline:empty{display:none}
 .lab-panel .timeline li{background:#f1f7f7;border-color:#d6e3e5;padding:7px 9px}
 .lab-panel .timeline li p{margin:2px 0 0}
@@ -460,6 +467,7 @@ function draw(){
   el('progress').textContent=cursor+' / '+steps.length+' events';
   el('empty').hidden=cursor>0;
   el('next').disabled=el('all').disabled=cursor>=steps.length;
+  if(embedded){el('answer').closest('details').hidden=!steps.length||cursor<steps.length;el('timeline').scrollTop=el('timeline').scrollHeight;}
   renderBoard();
 }
 function reset(){
@@ -672,8 +680,11 @@ if(embedded){
  const supplemental=document.createElement('div');
  supplemental.hidden=true;
  supplemental.append(content.querySelector('.lab-nav'),el('example'),el('diagramWrap'),
-  el('diagramLinks'),el('code').closest('details'),el('answer').closest('details'),el('timeline'));
- panel.append(choices,question,settings,actions,board);
+  el('diagramLinks'),el('code').closest('details'));
+ const answer=el('answer').closest('details');
+ answer.classList.add('embed-answer');
+ answer.open=true;
+ panel.append(choices,question,settings,actions,el('timeline'),answer,board);
  content.replaceChildren(panel,supplemental);
  const observer=new ResizeObserver(()=>{
   window.parent.postMessage({type:'concurrency-lab-height',height:Math.ceil(main.getBoundingClientRect().height)},location.origin);
