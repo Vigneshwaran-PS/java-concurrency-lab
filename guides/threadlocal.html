@@ -190,7 +190,11 @@ Spring</h3>
 <code>MDC.put("requestId", requestId)</code> for a present header and
 remove the key when the filter finishes. This decorator captures the
 calling thread’s request ID and restores the executing thread’s previous
-value even if the task fails.</p>
+value even if the task fails. Avoid <code>MDC.setContextMap()</code> with
+a one-entry map, because it replaces every other key on that thread. And
+make sure the returned Runnable still calls <code>runnable.run()</code>:
+without it the async method silently never runs while the endpoint still
+returns success.</p>
 <pre class="java"><code>import org.slf4j.MDC;
 import org.springframework.core.task.TaskDecorator;
 

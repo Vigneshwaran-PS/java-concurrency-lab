@@ -1202,6 +1202,11 @@ operations that cannot unmount.</p>
 <li>Assuming virtual threads are on by default in Spring Boot. They
 need Java 21+, Boot 3.2+ and
 <code>spring.threads.virtual.enabled=true</code>.</li>
+<li>Letting <code>main</code> exit early. Virtual threads are daemon
+threads, so wait for them, for example by closing the executor in
+try-with-resources. They have no name by default. Log
+<code>isVirtual()</code> or name them with
+<code>Thread.ofVirtual().name("payment-", 1).factory()</code>.</li>
 <li>Pooling virtual threads. Create one per task with
 <code>Executors.newVirtualThreadPerTaskExecutor()</code> and limit the
 scarce resource, for example with a semaphore, instead.</li>
