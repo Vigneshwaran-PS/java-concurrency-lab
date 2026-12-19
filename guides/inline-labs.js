@@ -22,16 +22,16 @@ for (const [block, links] of groups) {
         }
     }
 
-    const panel = document.createElement('details');
+    const panel = document.createElement('section');
     panel.className = 'inline-lab';
-    const summary = document.createElement('summary');
-    summary.textContent = 'Interactive simulator';
+    panel.setAttribute('aria-label', 'Interactive simulator');
+    panel.tabIndex = -1;
     const body = document.createElement('div');
     body.className = 'inline-lab-body';
     const tools = document.createElement('div');
     tools.className = 'inline-lab-tools';
     const standalone = document.createElement('a');
-    standalone.textContent = 'Open standalone simulator';
+    standalone.textContent = 'Full simulator';
     const picker = document.createElement('select');
     for (const [hash, label] of exercises) picker.add(new Option(label, hash));
     if (exercises.size > 1) {
@@ -41,7 +41,8 @@ for (const [block, links] of groups) {
     }
     tools.append(standalone);
     body.append(tools);
-    panel.append(summary, body);
+    panel.append(body);
+    body.style.paddingTop = '10px';
     block.after(panel);
 
     let frame;
@@ -54,28 +55,27 @@ for (const [block, links] of groups) {
         if (loadedHash === hash) return;
         if (!frame) {
             frame = document.createElement('iframe');
+            frame.loading = 'lazy';
             body.append(frame);
             frames.set(frame.contentWindow, frame);
         }
         frame.title = 'Simulator — ' + exercises.get(hash);
-        frame.style.removeProperty('height');
+        frame.style.height = '250px';
         url.searchParams.set('embed', '1');
+        url.searchParams.set('view', 'compact');
         frame.src = url.href;
         loadedHash = hash;
     }
 
-    panel.addEventListener('toggle', () => {
-        if (panel.open) loadSelectedExercise();
-    });
+    loadSelectedExercise();
     picker.addEventListener('change', loadSelectedExercise);
     for (const link of links) {
         link.addEventListener('click', event => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             picker.value = new URL(link.href).hash;
-            panel.open = true;
             loadSelectedExercise();
-            summary.focus({preventScroll:true});
+            panel.focus({preventScroll:true});
             panel.scrollIntoView({block:'nearest'});
         });
     }
