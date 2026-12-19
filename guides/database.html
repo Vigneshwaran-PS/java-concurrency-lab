@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Database pools and transactions · Java Concurrency Lab</title><link rel="stylesheet" href="guides.css?v=portal3"><link rel="stylesheet" href="../code-tools.css"><script defer src="../code-tools.js"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="./"><span class="brand-icon" aria-hidden="true">J</span>Java Concurrency Lab</a><nav aria-label="Site"><a href="./" aria-current="page">Guides</a><a href="../">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads"><summary>1. Java threads and Spring pools</summary><details class="unit"><summary>Thread basics</summary><a href="java-threads.html#what-is-a-thread">What is a thread?</a><a href="java-threads.html#thread-runnable-and-callable">Runnable and Callable</a><a href="java-threads.html#starting-a-thread-and-waiting-for-it">Start and join</a><a href="java-threads.html#which-thread-state-am-i-actually-seeing">Thread states and monitors</a></details><details class="unit"><summary>Shared state</summary><a href="java-threads.html#shared-state-visibility-and-atomicity">Visibility and atomicity</a><a href="java-threads.html#reentrantlock-lock-ownership-and-deadlocks">Locks and deadlocks</a></details><details class="unit"><summary>Executors and results</summary><a href="java-threads.html#executor-admission-capacity-and-backpressure">Thread pools and backpressure</a><a href="java-threads.html#getting-a-callable-result-with-futureget">Callable and Future</a><a href="java-threads.html#completablefuture-for-independent-and-dependent-work">CompletableFuture</a><a href="java-threads.html#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit"><summary>Virtual threads and Spring</summary><a href="java-threads.html#virtual-threads-and-scarce-resources">Virtual threads</a><a href="java-threads.html#async-named-executors-and-virtual-http-handlers">Spring async executors</a><a href="java-threads.html#configure-tomcats-request-threads">Tomcat request threads</a><a href="java-threads.html#build-and-saturate-a-custom-spring-thread-pool">Custom Spring thread pool</a></details><details class="unit"><summary>Practice</summary><a href="java-threads.html#more-experiments">More experiments</a><a href="java-threads.html#references">References</a></details></details><details class="chapter" data-page="database" open><summary>2. Database pools and transactions</summary><details class="unit" open><summary>Connections</summary><a href="#what-does-a-transaction-hold">What a transaction holds</a><a href="#reading-hikaricp-under-load">HikariCP under load</a></details><details class="unit"><summary>Transactions</summary><a href="#acid-and-the-difference-between-flush-and-commit">ACID, flush, and commit</a><a href="#isolation-with-concrete-reads">Isolation levels</a><a href="#transaction-propagation">Propagation</a><a href="#when-async-writes-survive-a-caller-rollback">Async writes and rollback</a><a href="#send-an-event-after-the-order-commits">Transaction events</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details><details class="chapter" data-page="threadlocal"><summary>3. ThreadLocal and MDC</summary><details class="unit"><summary>Context propagation</summary><a href="threadlocal.html#threadlocal-stores-a-value-per-thread">ThreadLocal basics</a><a href="threadlocal.html#request-flow-and-taskdecorator">Request flow and TaskDecorator</a><a href="threadlocal.html#mdc-for-correlated-logs">MDC and logging</a><a href="threadlocal.html#context-to-propagate-across-the-async-boundary">Context across async boundaries</a></details><details class="unit"><summary>Practice</summary><a href="threadlocal.html#more-experiments">More experiments</a><a href="threadlocal.html#references">References</a></details></details></nav></details></aside><article><h1 id="spring-boot-database-transactions-and-connection-pools">Spring
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Database pools and transactions · Java Concurrency Lab</title><link rel="stylesheet" href="guides.css?v=portal3"><link rel="stylesheet" href="../code-tools.css"><script defer src="../code-tools.js"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="./"><span class="brand-icon" aria-hidden="true">J</span>Java Concurrency Lab</a><nav aria-label="Site"><a href="./" aria-current="page">Guides</a><a href="../">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads"><summary>1. Java threads and Spring pools</summary><details class="unit"><summary>Thread basics</summary><a href="java-threads.html#what-is-a-thread">What is a thread?</a><a href="java-threads.html#cores-os-threads-and-scheduling">Cores and scheduling</a><a href="java-threads.html#thread-runnable-and-callable">Runnable and Callable</a><a href="java-threads.html#starting-a-thread-and-waiting-for-it">Start and join</a><a href="java-threads.html#which-thread-state-am-i-actually-seeing">Thread states and monitors</a><a href="java-threads.html#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a></details><details class="unit"><summary>Shared state</summary><a href="java-threads.html#shared-state-visibility-and-atomicity">Visibility and atomicity</a><a href="java-threads.html#compare-and-set-for-a-conditional-update">Compare-and-set</a><a href="java-threads.html#volatile-flags-and-state-in-spring-beans">State in Spring beans</a><a href="java-threads.html#choose-the-lock-scope">Choosing a lock scope</a><a href="java-threads.html#reentrantlock-lock-ownership-and-deadlocks">Locks and deadlocks</a></details><details class="unit"><summary>Executors and results</summary><a href="java-threads.html#executor-admission-capacity-and-backpressure">Thread pools and backpressure</a><a href="java-threads.html#rejection-policies-and-pool-isolation">Rejection and pool isolation</a><a href="java-threads.html#getting-a-callable-result-with-futureget">Callable and Future</a><a href="java-threads.html#completablefuture-for-independent-and-dependent-work">CompletableFuture</a><a href="java-threads.html#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit"><summary>Virtual threads and Spring</summary><a href="java-threads.html#virtual-threads-and-scarce-resources">Virtual threads</a><a href="java-threads.html#carriers-and-the-virtual-thread-scheduler">Carriers and the scheduler</a><a href="java-threads.html#limit-resources-not-threads">Limit resources, not threads</a><a href="java-threads.html#async-named-executors-and-virtual-http-handlers">Spring async executors</a><a href="java-threads.html#configure-tomcats-request-threads">Tomcat request threads</a><a href="java-threads.html#size-request-threads-with-littles-law">Little’s law</a><a href="java-threads.html#build-and-saturate-a-custom-spring-thread-pool">Custom Spring thread pool</a></details><details class="unit"><summary>Practice</summary><a href="java-threads.html#more-experiments">More experiments</a><a href="java-threads.html#references">References</a></details></details><details class="chapter" data-page="database" open><summary>2. Database pools and transactions</summary><details class="unit" open><summary>Connections</summary><a href="#what-does-a-transaction-hold">What a transaction holds</a><a href="#reading-hikaricp-under-load">HikariCP under load</a><a href="#a-connection-pool-is-not-a-thread-pool">Connection pool vs thread pool</a><a href="#size-the-pool-against-the-database">Sizing the pool</a><a href="#match-app-pool-metrics-to-mysql-activity">MySQL diagnostics</a></details><details class="unit"><summary>Transactions</summary><a href="#acid-and-the-difference-between-flush-and-commit">ACID, flush, and commit</a><a href="#isolation-with-concrete-reads">Isolation levels</a><a href="#transaction-propagation">Propagation</a><a href="#when-async-writes-survive-a-caller-rollback">Async writes and rollback</a><a href="#send-an-event-after-the-order-commits">Transaction events</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details><details class="chapter" data-page="threadlocal"><summary>3. ThreadLocal and MDC</summary><details class="unit"><summary>Context propagation</summary><a href="threadlocal.html#threadlocal-stores-a-value-per-thread">ThreadLocal basics</a><a href="threadlocal.html#request-flow-and-taskdecorator">Request flow and TaskDecorator</a><a href="threadlocal.html#mdc-for-correlated-logs">MDC and logging</a><a href="threadlocal.html#context-to-propagate-across-the-async-boundary">Context across async boundaries</a></details><details class="unit"><summary>Practice</summary><a href="threadlocal.html#more-experiments">More experiments</a><a href="threadlocal.html#references">References</a></details></details></nav></details></aside><article><h1 id="spring-boot-database-transactions-and-connection-pools">Spring
 Boot database transactions and connection pools</h1>
 <p>My HikariCP lab showed
 <code>total=2/2, idle=0/2, active=2, waiting=1</code>. Both database
@@ -92,14 +92,121 @@ longer than the configured threshold. It can flag an intentional long
 transaction as well as a genuine leak. Max lifetime controls retirement
 of physical connections. Hikari lets an in-use connection finish before
 retiring it. Idle timeout concerns available connections and depends on
-the pool configuration. These are separate from the acquisition timeout.
-Without a custom maximum, Hikari's documented default maximum is 10, and
-minimum idle defaults to the maximum.</p>
+the pool configuration. These are separate from the acquisition timeout.</p>
 <p>Tomcat request threads, Hikari connections, and an outbound HTTP
 client’s connection pool serve different resources. Virtual threads can
 let more request handlers wait without tying up the same number of
 platform threads. They do not increase the number of Hikari connections
 or the rate at which MySQL can finish work.</p>
+<h3 id="a-connection-pool-is-not-a-thread-pool">A connection pool is not a
+thread pool</h3>
+<table>
+<thead>
+<tr class="header">
+<th>ThreadPoolExecutor</th>
+<th>HikariCP</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd"><td>corePoolSize</td><td>No equivalent. <code>minimumIdle</code> is the closest.</td></tr>
+<tr class="even"><td>maximumPoolSize</td><td><code>maximumPoolSize</code> (active plus idle)</td></tr>
+<tr class="odd"><td>keepAliveTime</td><td>Roughly <code>idleTimeout</code></td></tr>
+<tr class="even"><td>Task queue and rejection policy</td><td>None. Borrowers wait up to <code>connectionTimeout</code>, then get an exception.</td></tr>
+</tbody>
+</table>
+<p>Thread exhaustion and connection exhaustion are different problems.
+Tomcat can have 200 idle request threads while all 5 connections are
+busy, and a staging reading of active 20, pending 15 means 15 threads
+waiting for a connection, not a lack of Java threads. When a borrower
+times out, the chain is
+<code>SQLTransientConnectionException</code> →
+<code>CannotCreateTransactionException: Could not open JPA EntityManager
+for transaction</code> → HTTP 500.</p>
+<h3 id="size-the-pool-against-the-database">Size the pool against the
+database</h3>
+<p><code>spring.datasource.hikari.maximum-pool-size=20</code> means at
+most 20 connections <em>per pool, per application instance</em>. It is
+not 20 requests per second or 20 threads. All request threads in that
+instance share the pool, borrow a connection for a transaction and
+return it. If 100 requests need the database at once, 20 borrow and 80
+wait. With 10,000 virtual threads, 9,980 wait.</p>
+<p>The database sees the sum of every pool. Three instances with 20
+each can open 60 connections. Add other services, Workbench, Metabase,
+batch jobs and admin sessions. Each pool can look reasonable on its own
+while the total passes MySQL's <code>max_connections</code> (151 by
+default). Treat pool size as a database-wide budget and keep a
+reserve.</p>
+<table>
+<thead>
+<tr class="header">
+<th>Hikari snapshot</th>
+<th>Reading</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>active 5, idle 15, pending 0</td>
+<td>Healthy. Spare connections exist.</td>
+</tr>
+<tr class="even">
+<td>active 20, idle 0, pending 0</td>
+<td>Fully used but nobody waits at this sample. No headroom. Pending can
+rise and fall between one-second samples.</td>
+</tr>
+<tr class="odd">
+<td>active 20, idle 0, pending 50</td>
+<td>Pool exhausted. Waiters fail if nothing returns before
+<code>connection-timeout</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Two different errors look alike in the logs:</p>
+<ul>
+<li><code>HikariPool-1 - Connection is not available, request timed out
+after 3012ms</code> comes from the application. A caller could not
+borrow a connection within <code>connection-timeout</code>.</li>
+<li><code>Too many connections</code> comes from MySQL. The server
+refused a new connection, so the pool could not grow. In a lab with
+<code>max_connections=5</code> and Workbench holding one slot, Hikari
+got only 4 connections even with <code>minimumIdle=10</code>.</li>
+</ul>
+<h3 id="match-app-pool-metrics-to-mysql-activity">Match app pool metrics
+to MySQL activity</h3>
+<pre class="sql"><code>SHOW VARIABLES LIKE 'max_connections';
+SHOW STATUS LIKE 'Threads_connected';  -- all clients, not only this app
+SHOW STATUS LIKE 'Threads_running';    -- executing right now
+SHOW FULL PROCESSLIST;                 -- Sleep = idle pooled connection</code></pre>
+<pre class="bash"><code>curl -s localhost:8080/actuator/metrics/hikaricp.connections.active
+curl -s localhost:8080/actuator/metrics/hikaricp.connections.pending</code></pre>
+<p>Compare the app’s active and pending counts with MySQL’s running
+queries. A <code>Sleep</code> row is a pooled connection kept for reuse,
+not waste. <code>SET GLOBAL max_connections = 200</code> lasts until a
+restart, and <code>SET PERSIST</code> survives it. A Hibernate log
+identifier such as HHH000247 needs its adjacent message and cause to
+identify the underlying failure.</p>
+<p>Before raising the maximum, find out why connections are held: slow
+queries, long transactions (especially an external API call or sleep
+inside <code>@Transactional</code>), leaks, or an overloaded database.
+A larger pool against a struggling database adds concurrent queries and
+can make it slower. The five-versus-ten connection experiment changed how
+many lab requests could enter at once. It did not establish that ten is
+a production optimum.</p>
+<p>Other clients manage connections differently. Redis through Lettuce
+usually shares a few connections, with optional pooling. RabbitMQ keeps
+long-lived connections and Spring caches channels. NATS uses one
+long-lived multiplexed connection. HTTP clients for Keycloak, FCM or
+other REST APIs keep their own HTTP connection pools.</p>
+<p>Example production-style settings from the lab:</p>
+<pre class="properties"><code>spring.datasource.hikari.maximum-pool-size=20
+spring.datasource.hikari.connection-timeout=10000
+spring.datasource.hikari.idle-timeout=300000
+spring.datasource.hikari.max-lifetime=1500000
+spring.datasource.hikari.leak-detection-threshold=30000</code></pre>
+<p>These were example lab values. The 30-second threshold tracks time
+borrowed by a caller. The 25-minute lifetime tracks the connection's
+age. Hikari retires an in-use connection after it is returned, and idle
+timeout affects eligible idle connections above the minimum idle
+target.</p>
 <h3 id="run-the-connection-hold-example">Run the connection hold
 example</h3>
 <p>Use a Spring Boot application with JDBC, HikariCP, MySQL, and
@@ -139,6 +246,22 @@ acquisition timeouts. Increase only the acquisition timeout to 4,000 ms.
 The waiting pair can now borrow connections when the first pair returns
 them. <a href="../#hikari">Change the pool settings in the
 simulator</a></p>
+<p>Then remove <code>@Transactional</code> and repeat. The repository
+call now runs in its own short transaction and returns the connection as
+soon as the query ends, so the sleep blocks only the request thread. All
+four requests succeed and each still takes about three seconds. The
+duration of an HTTP request and the time it holds a connection are
+different numbers. Keep slow work, external calls and sleeps outside the
+transaction.</p>
+<p><code>minimumIdle</code> is the number of idle connections Hikari
+tries to keep, not a guarantee. With max 10 and min 10 the pool is
+effectively fixed. With max 10 and min 2 it grows under load and shrinks
+back after <code>idleTimeout</code>. With min 0 the next request after a
+quiet period pays the cost of opening a connection. Hikari defaults:
+<code>maximumPoolSize</code> 10, <code>minimumIdle</code> equal to the
+maximum, <code>connectionTimeout</code> 30 s, <code>idleTimeout</code>
+10 min, <code>maxLifetime</code> 30 min, <code>keepaliveTime</code>
+2 min.</p>
 <h2 id="acid-and-the-difference-between-flush-and-commit">ACID and the
 difference between flush and commit</h2>
 <p><strong>Example.</strong> Flush an order insert and force
@@ -450,29 +573,6 @@ phase set before each run. A plain synchronous EventListener can print
 during publication in both runs. The AFTER_COMMIT kitchen log is
 expected only on commit. <a href="../#listener">Replay the event
 timelines</a></p>
-<h3 id="match-app-pool-metrics-to-mysql-activity">Match app pool metrics
-to MySQL activity</h3>
-<pre class="sql"><code>SHOW VARIABLES LIKE &#39;max_connections&#39;;
-SHOW FULL PROCESSLIST;</code></pre>
-<p>Compare the app’s active and pending counts with MySQL’s running
-queries and waiting sessions. The Hikari acquisition exception
-identifies a pool borrow timeout. A Hibernate log identifier such as
-HHH000247 needs its adjacent message and cause to identify the
-underlying failure. When several replicas share the same database,
-budget the maximum size across replicas and leave connections for
-reporting and operations. The earlier five-versus-ten connection
-experiment changed how many lab requests could enter at once. It did not
-establish that ten is a production optimum.</p>
-<pre class="properties"><code>spring.datasource.hikari.maximum-pool-size=20
-spring.datasource.hikari.connection-timeout=10000
-spring.datasource.hikari.idle-timeout=300000
-spring.datasource.hikari.max-lifetime=1500000
-spring.datasource.hikari.leak-detection-threshold=30000</code></pre>
-<p>These were example lab values. The 30-second threshold tracks time
-borrowed by a caller. The 25-minute lifetime tracks the connection's
-age. Hikari retires an in-use connection after it is returned, and idle
-timeout affects eligible idle connections above the minimum idle
-target.</p>
 <h2 id="more-experiments">More experiments</h2>
 <table>
 <thead>

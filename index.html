@@ -109,7 +109,8 @@ header h1{font-size:clamp(20px,2.5vw,30px);margin:0}
 .lab-panel .actions{margin:0;gap:6px;flex-wrap:wrap}
 .lab-panel .actions button,.lab-panel select,.lab-panel .mode button{background:#f1f7f7;color:#20353c;border-color:#acc6ca;font-size:13px}
 .lab-panel .actions .primary,.lab-panel .mode button[aria-pressed=true]{background:#b9e9d9;color:#113b32}
-.lab-panel .slider-grid label{color:var(--ink)}
+.lab-panel .slider-grid label,.lab-panel .slider-grid output{color:var(--ink)}
+@media(max-width:600px){.board .tiles{grid-template-columns:repeat(auto-fill,minmax(92px,1fr))}.board .tile,.board .tile.mint{min-height:44px;padding:8px;font-size:14px}}
 .lab-panel .slider-grid input[type=range]{background:#d6e7e8;border-color:#a6c3c7}
 .lab-panel #empty,.lab-panel #latest{margin:8px 0 0;font-size:14px}
 .lab-panel #latest{background:#edf7f3;color:#24483d;padding:8px}
@@ -318,6 +319,11 @@ const variantExamples = {
 "NESTED savepoint": ["Create a savepoint on the outer transaction","@Transactional(propagation = Propagation.NESTED)\npublic void saveAudit(String id) {\n    auditRepository.save(new Audit(id));\n}","If the transaction manager supports savepoints, what remains after the inner scope rolls back and the outer transaction commits?"],
 "READ COMMITTED": ["Read twice under READ COMMITTED","SET TRANSACTION ISOLATION LEVEL READ COMMITTED;\nSTART TRANSACTION;\nSELECT price FROM lab_order WHERE id = 123;\n-- B updates the price and commits before A repeats SELECT","Can the second query see session B's committed update?"],
 "REPEATABLE READ": ["Read twice from one snapshot","SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;\nSTART TRANSACTION;\nSELECT price FROM lab_order WHERE id = 123;\n-- B updates the price and commits before A repeats SELECT","Will the repeated snapshot read return the old price?"],
+ 'Sleep and contention': ['Sleep while holding a monitor', 'synchronized (monitor) {\n    Thread.sleep(1000); // t1 keeps the monitor\n}\n// t2, meanwhile\nsynchronized (monitor) { ... }', 't1 sleeps inside synchronized. Which state does t2 show while it waits?'],
+ 'Daemon and join': ['Let main wait for a daemon worker', 'worker.setDaemon(true);\nworker.start();\nworker.join(); // remove this line and compare', 'Does "Worker finished" print if main does not call join()?'],
+ 'Overrun': ['A periodic task that runs longer than its period', 'scheduler.scheduleAtFixedRate(this::check, 0, 1, SECONDS);\n// check() takes 2 seconds', 'The period is 1 second and each run takes 2. Do two runs ever overlap?'],
+ 'SUPPORTS and MANDATORY': ['Run with or without a caller transaction', '@Transactional(propagation = Propagation.SUPPORTS)\npublic Report load() { ... }\n\n@Transactional(propagation = Propagation.MANDATORY)\npublic void audit() { ... }', 'Which method fails when the caller has no transaction?'],
+ 'NOT_SUPPORTED and NEVER': ['Run outside the caller transaction', '@Transactional(propagation = Propagation.NOT_SUPPORTED)\npublic void export() { ... }\n\n@Transactional(propagation = Propagation.NEVER)\npublic void ping() { ... }', 'The caller has an active transaction. Which method suspends it and which fails?'],
  'Wait and notify': labExamples.monitor,
  'Combine tax and fees': labExamples.combine,
  'Async items': labExamples.asyncWrites,
