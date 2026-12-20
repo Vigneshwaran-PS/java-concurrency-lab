@@ -1,10 +1,10 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=simple1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=simple1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
 <ul>
 <li>A practical guide to Java concurrency, from the first thread to production Spring Boot.</li>
 <li>Topics build on each other, from basic to advanced:
 <ul>
-<li>threads: what a thread is, starting one, its lifecycle</li>
+<li>threads: what a thread is, starting one, <code>Runnable</code> and <code>Callable</code>, its lifecycle</li>
 <li>shared data: race conditions, locks, <code>volatile</code>, atomics, <code>wait</code>/<code>notify</code></li>
 <li>thread pools and async results: executors, <code>Future</code>, <code>CompletableFuture</code>, scheduling</li>
 <li>virtual threads and Spring: Tomcat, <code>@Async</code>, custom pools</li>
@@ -469,6 +469,106 @@ Onboarding failed: email done = false</code></pre>
 <li>A worker's exception ends only that worker; <code>join()</code> does not pass it back. Record the result in the worker and read it after <code>join()</code>.</li>
 <li><code>interrupt()</code> is a request; a sleeping thread gets <code>InterruptedException</code> at once.</li>
 <li>The JVM exits when only daemon threads are left. Call <code>setDaemon(true)</code> before <code>start()</code>.</li>
+</ul></div>
+<h2 id="thread-runnable-and-callable">Runnable and Callable</h2>
+<ul>
+<li>A <strong>Runnable</strong> is a task whose <code>run()</code> returns nothing and cannot throw a checked exception, so it must handle those itself.</li>
+<li>A <strong>Callable&lt;V&gt;</strong> is a task whose <code>call()</code> <strong>returns a value</strong> of type <code>V</code>.</li>
+<li>It may also throw a checked exception.</li>
+<li>Use it when you need an answer back, such as a tax amount.</li>
+<li>A <code>Thread</code> takes only a Runnable.</li>
+<li>To run a Callable on a plain thread, call it from inside a Runnable.</li>
+<li>A thread pool (covered later in <a href="#executor-admission-capacity-and-backpressure">Thread pools</a>) accepts a Callable directly. <a href="#getting-a-callable-result-with-futureget">Callable and Future</a> shows how you get its value back.</li>
+</ul>
+<figure class="diagram"><svg viewBox="0 0 800 330" role="img" aria-labelledby="t04-rc-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t04-rc-t">Runnable returns nothing; Callable returns a value and may throw. A Thread takes only a Runnable, so wrap the Callable call inside one.</title><defs><marker id="t04-rc-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="390" height="150" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="28" font-size="15" font-weight="700" fill="#23816d" text-anchor="start" >Runnable</text><rect x="16" y="40" width="358" height="30" rx="6" fill="#ffffff" stroke="#b9cfd3" stroke-width="1"/><text x="28" y="60" font-size="13" font-weight="600" fill="#17323b" text-anchor="start" font-family="ui-monospace,Menlo,monospace">void run()</text><text x="16" y="96" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >Returns nothing.</text><text x="16" y="116" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >Cannot throw a checked exception,</text><text x="16" y="136" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >so it must catch them itself.</text><rect x="410" y="0" width="390" height="150" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="426" y="28" font-size="15" font-weight="700" fill="#4586ed" text-anchor="start" >Callable&lt;V&gt;</text><rect x="426" y="40" width="358" height="30" rx="6" fill="#ffffff" stroke="#b9cfd3" stroke-width="1"/><text x="438" y="60" font-size="13" font-weight="600" fill="#17323b" text-anchor="start" font-family="ui-monospace,Menlo,monospace">V call() throws Exception</text><text x="426" y="96" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >Returns a value of type V.</text><text x="426" y="116" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >May throw a checked exception.</text><text x="426" y="136" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >Example: Callable&lt;String&gt; returns a String.</text><rect x="0" y="170" width="800" height="150" rx="12" fill="#ffffff" stroke="#b9cfd3" stroke-width="1"/><text x="16" y="196" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >A Thread accepts only a Runnable</text><rect x="16" y="212" width="230" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="131.0" y="229" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >new Thread(runnable)  works</text><rect x="260" y="212" width="250" height="26" rx="4" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="385.0" y="229" font-size="11.5" font-weight="600" fill="#17323b" text-anchor="middle" >new Thread(callable)  does not compile</text><text x="16" y="270" font-size="12.5" font-weight="600" fill="#17323b" text-anchor="start" >To run a Callable on a thread, call it inside a Runnable:</text><rect x="16" y="282" width="140" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="86.0" y="299" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >Callable</text><line x1="158" y1="295" x2="196" y2="295" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t04-rc-ah)"/><rect x="198" y="282" width="300" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="348.0" y="299" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >Runnable: try { callable.call(); } catch ...</text><line x1="500" y1="295" x2="538" y2="295" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t04-rc-ah)"/><rect x="540" y="282" width="244" height="26" rx="4" fill="#17323b" stroke="none" stroke-width="1"/><text x="662.0" y="299" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >new Thread(...).start() runs it</text></svg><figcaption>Runnable returns nothing; Callable returns a value and may throw. A Thread takes only a Runnable, so wrap the Callable call inside one.</figcaption></figure>
+<table>
+<thead><tr class="header"><th>Type</th><th>Signature</th><th>How you use it</th></tr></thead>
+<tbody>
+<tr class="odd"><td><code>Thread</code></td><td><code>void start()</code></td><td>Starts a new thread. Give it a Runnable for the work.</td></tr>
+<tr class="even"><td><code>Runnable</code></td><td><code>void run()</code></td><td>Work with no result, such as sending a notification. Handle checked exceptions inside.</td></tr>
+<tr class="odd"><td><code>Callable&lt;V&gt;</code></td><td><code>V call() throws Exception</code></td><td>Work with a result, such as calculating a tax amount.</td></tr>
+</tbody>
+</table>
+<ul>
+<li>Both are functional interfaces (one method), so you can write either as a lambda.</li>
+<li>Calling <code>Thread.sleep()</code> in a Runnable lambda without <code>try/catch</code> does not compile: <code>unreported exception InterruptedException</code>. In a Callable lambda it compiles, because <code>call()</code> may throw.</li>
+<li><code>new Thread(callable)</code> does not compile: <code>no suitable constructor found for Thread(Callable&lt;String&gt;)</code>.</li>
+<li>Calling <code>call()</code> directly, like calling <code>run()</code> directly, runs the task on the <strong>current</strong> thread.</li>
+</ul>
+<div class="example">
+<h4 id="example-call-directly-on-a-thread">Example: Runnable and Callable on main and on a worker</h4>
+<p><strong>Question:</strong> Which thread prints each line?</p>
+<div class="sim" data-sim="#runnable/Main%20or%20worker" data-title="Runnable and Callable on main and on a worker"></div>
+<p class="label">Code explanation</p>
+<ul>
+<li><code>runnable</code> prints the name of the thread running it. <code>callable</code> returns that name as a String.</li>
+<li>Part 1: main calls <code>runnable.run()</code> and <code>callable.call()</code> directly.</li>
+<li>Part 2: the Runnable is given to a Thread named <code>worker-1</code>, which is started and joined.</li>
+<li>Part 3: <code>worker-2</code> gets a small Runnable whose body calls <code>callable.call()</code>. The <code>try/catch</code> is needed because <code>call()</code> may throw a checked exception and <code>run()</code> cannot.</li>
+<li>Part 4: the common mistake, <code>worker3.run()</code> instead of <code>worker3.start()</code>, then main prints worker-3's state.</li>
+</ul>
+<p class="label">Why this output</p>
+<ul>
+<li>Lines 1 and 2 say <code>main</code>: a direct <code>run()</code> or <code>call()</code> never changes thread.</li>
+<li>Lines 3 and 4 say <code>worker-1</code> and <code>worker-2</code>: only <code>start()</code> moved the work to a new thread.</li>
+<li>Line 5 says <code>main</code> although the Thread is named <code>worker-3</code>, and its state is still <code>NEW</code>: creating a Thread object is not enough; it must be started.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-two-callables-on-one-thread">Example: Two Callables inside one plain thread</h4>
+<p><strong>Question:</strong> One worker calls a 2-second Callable and then a 1-second Callable. How long does it take?</p>
+<pre class="java"><code>import java.util.concurrent.Callable;
+
+public class TwoCallablesOnOneThread {
+    public static void main(String[] args) throws InterruptedException {
+        Callable&lt;String&gt; createEmail = () -&gt; {
+            Thread.sleep(2_000);
+            return "Email created on " + Thread.currentThread().getName();
+        };
+        Callable&lt;String&gt; assignRole = () -&gt; {
+            Thread.sleep(1_000);
+            return "Role assigned on " + Thread.currentThread().getName();
+        };
+
+        long start = System.currentTimeMillis();
+        Thread worker = new Thread(() -&gt; {
+            try {
+                System.out.println(createEmail.call());
+                System.out.println(assignRole.call());
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }, "worker");
+
+        worker.start();
+        worker.join();
+        System.out.println("Took " + (System.currentTimeMillis() - start) + " ms");
+    }
+}</code></pre>
+<p class="label">Output</p>
+<pre><code>Email created on worker
+Role assigned on worker
+Took 3009 ms</code></pre>
+<p class="label">Code explanation</p>
+<ul>
+<li><code>createEmail</code> and <code>assignRole</code> are Callable lambdas. They call <code>Thread.sleep()</code> without a <code>try/catch</code>, which is allowed in <code>call()</code>.</li>
+<li>Each one returns a String that includes the name of the thread running it.</li>
+<li>The worker's Runnable calls both, one after the other, and prints each result. The <code>try/catch</code> turns a checked exception into a <code>RuntimeException</code>, because <code>run()</code> cannot throw it.</li>
+<li>main starts the worker, joins it, and prints the total time.</li>
+</ul>
+<p class="label">Why this output</p>
+<ul>
+<li>Both results say <code>worker</code>: a Callable runs on whichever thread calls it.</li>
+<li><code>3009 ms</code> = 2 s + 1 s. One thread runs the two calls one after another, so nothing overlaps.</li>
+<li>The values stay inside the worker. A plain Thread has no way to hand them back to main; that is what <a href="#getting-a-callable-result-with-futureget">Callable and Future</a> solves, later.</li>
+</ul>
+</div>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li><code>Runnable.run()</code> returns nothing and cannot throw checked exceptions.</li>
+<li><code>Callable&lt;V&gt;.call()</code> returns a <code>V</code> and may throw a checked exception.</li>
+<li>A <code>Thread</code> takes only a Runnable; wrap a Callable call inside a Runnable, or give the Callable to a thread pool.</li>
+<li>Calling <code>run()</code> or <code>call()</code> directly runs on the current thread; only <code>start()</code> (or a pool) runs it on another thread.</li>
+<li>Calls made one after another on one thread add up (2 s + 1 s = 3 s).</li>
 </ul></div>
 <h2 id="thread-lifecycle">Thread lifecycle</h2>
 <ul>
@@ -1222,7 +1322,7 @@ plain worker alive after 2 s?    true</code></pre>
 </table>
 <ul>
 <li>A volatile <code>count++</code> loses updates because read-add-write is not atomic. It has nothing to do with parallelism.</li>
-<li>Fix it with a lock around the whole update (topic 05), or with an atomic class (next topic).</li>
+<li>Fix it with a lock around the whole update (<a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a>), or with an atomic class (next topic).</li>
 </ul>
 
 <div class="example">
@@ -1254,7 +1354,7 @@ main: emailOk = true</code></pre>
 <ul>
 <li>A finished <code>join()</code> creates a <strong>happens-before</strong> link: everything the worker did is visible to the thread that joined it.</li>
 <li>So a plain flag is enough when main reads it only after <code>join()</code>.</li>
-<li>This is how the onboarding workers (topic 02) can report success.</li>
+<li>This is how the onboarding workers (<a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a>) can report success.</li>
 <li>Each sets its own flag, and main decides after joining.</li>
 </ul>
 </div>
@@ -1535,7 +1635,7 @@ get()+set() counter: expected 400000, got 221837</code></pre>
 <tr class="even"><td>Multi-step change to shared memory</td><td><code>synchronized</code> or a <code>ReentrantLock</code> on one shared lock</td></tr>
 <tr class="odd"><td>Simple on/off flag</td><td><code>volatile</code> field</td></tr>
 <tr class="even"><td>Shared map or list</td><td><code>ConcurrentHashMap</code> or another concurrent collection (built to be used by many threads at once)</td></tr>
-<tr class="odd"><td>Order or payment across servers</td><td>Database constraints and transactions, a Redis lock, idempotency (topic 09)</td></tr>
+<tr class="odd"><td>Order or payment across servers</td><td>Database constraints and transactions, a Redis lock, idempotency (<a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a>)</td></tr>
 </tbody>
 </table>
 
@@ -1580,7 +1680,7 @@ get()+set() counter: expected 400000, got 221837</code></pre>
 <p class="label">Code explanation</p>
 <ul>
 <li><code>Object monitor</code> is the shared lock. Both threads use <code>synchronized (monitor)</code>.</li>
-<li><code>entered</code> and <code>release</code> are <code>CountDownLatch(1)</code> gates (topic 09): <code>await()</code> waits until another thread calls <code>countDown()</code> once.</li>
+<li><code>entered</code> and <code>release</code> are <code>CountDownLatch(1)</code> gates (<a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a>): <code>await()</code> waits until another thread calls <code>countDown()</code> once.</li>
 <li><code>owner</code> enters <code>synchronized (monitor)</code>, calls <code>entered.countDown()</code>, then waits with <code>release.await(5, TimeUnit.SECONDS)</code>. That timed wait happens inside the block, so the owner keeps the monitor.</li>
 <li><code>contender</code> tries to enter <code>synchronized (monitor)</code> and print a message.</li>
 <li>main prints <code>owner.getState()</code> before starting it. <code>entered.await()</code> makes sure the owner holds the monitor before the contender starts.</li>
@@ -1780,7 +1880,7 @@ notifyAll() inside synchronized (lock): ok</code></pre>
 <ul>
 <li>In application code you rarely write wait/notify by hand.</li>
 <li>Java has ready-made tools for the same jobs, such as:<ul>
-<li>the <code>CountDownLatch</code> from topic 09</li>
+<li>the <code>CountDownLatch</code> from <a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a></li>
 <li>the work queues inside thread pools (later topics)</li>
 </ul></li>
 </ul>
@@ -1862,7 +1962,7 @@ Elapsed = 3014 ms</code></pre>
 <li><strong>Core size</strong> = workers the pool keeps. <strong>Max size</strong> = the most workers it may ever have.</li>
 <li>Because the queue never fills, the pool never adds a third worker. With 10 tasks, tasks 3 to 10 simply wait.</li>
 <li>A sleeping task still occupies its worker. The worker is not given back while the task sleeps.</li>
-<li>An <strong>executor</strong> is anything that accepts tasks and runs them. <code>Executor</code> has only <code>execute(Runnable)</code>. <code>ExecutorService</code> adds shutdown and <code>submit()</code> (which returns a result handle, covered in topic 11).</li>
+<li>An <strong>executor</strong> is anything that accepts tasks and runs them. <code>Executor</code> has only <code>execute(Runnable)</code>. <code>ExecutorService</code> adds shutdown and <code>submit()</code> (which returns a result handle, covered in <a href="#getting-a-callable-result-with-futureget">Callable and Future</a>).</li>
 </ul>
 <h3 id="how-a-pool-admits-a-task">How a pool decides: core, queue, max, reject</h3>
 <p>You can build the pool yourself and set every limit:</p>
@@ -1896,7 +1996,7 @@ Elapsed = 3014 ms</code></pre>
 <li>the queue holds 10 tasks</li>
 <li>AbortPolicy throws when everything is full</li>
 </ul></li>
-<li>Every task waits on <code>release.await()</code> (a <code>CountDownLatch</code>, topic 08), so no task finishes while main is submitting. This makes the sizes easy to see.</li>
+<li>Every task waits on <code>release.await()</code> (a <code>CountDownLatch</code>, <a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a>), so no task finishes while main is submitting. This makes the sizes easy to see.</li>
 <li>The loop submits 20 tasks with <code>pool.execute()</code> and prints <code>Accepted</code> with <code>getPoolSize()</code> and <code>getQueue().size()</code>.</li>
 <li>A full pool throws <code>RejectedExecutionException</code>, which prints <code>Rejected</code> and the task number.</li>
 <li>In <code>finally</code>, <code>release.countDown()</code> lets all accepted tasks run. Closing the pool waits for them.</li>
@@ -2192,109 +2292,9 @@ ThreadPoolExecutor notifications = new ThreadPoolExecutor(20, 25, 60, TimeUnit.S
 <li><code>shutdown()</code> lets accepted work finish; <code>shutdownNow()</code> interrupts and returns unstarted tasks. Forgetting shutdown keeps the JVM alive.</li>
 <li>Separate pools isolate workloads; they still share CPU and memory.</li>
 </ul></div>
-<h2 id="thread-runnable-and-callable">Runnable and Callable</h2>
-<ul>
-<li>A <strong>Runnable</strong> is a task whose <code>run()</code> returns nothing and cannot throw a checked exception, so it must handle those itself.</li>
-<li>A <strong>Callable&lt;V&gt;</strong> is a task whose <code>call()</code> <strong>returns a value</strong> of type <code>V</code>.</li>
-<li>It may also throw a checked exception.</li>
-<li>Use it when you need an answer back, such as a tax amount.</li>
-<li>A <code>Thread</code> takes only a Runnable.</li>
-<li>To run a Callable on a plain thread, call it from inside a Runnable.</li>
-<li>A thread pool accepts a Callable directly. The next topic shows how you get its value back.</li>
-</ul>
-<figure class="diagram"><svg viewBox="0 0 800 330" role="img" aria-labelledby="t04-rc-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t04-rc-t">Runnable returns nothing; Callable returns a value and may throw. A Thread takes only a Runnable, so wrap the Callable call inside one.</title><defs><marker id="t04-rc-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="390" height="150" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="28" font-size="15" font-weight="700" fill="#23816d" text-anchor="start" >Runnable</text><rect x="16" y="40" width="358" height="30" rx="6" fill="#ffffff" stroke="#b9cfd3" stroke-width="1"/><text x="28" y="60" font-size="13" font-weight="600" fill="#17323b" text-anchor="start" font-family="ui-monospace,Menlo,monospace">void run()</text><text x="16" y="96" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >Returns nothing.</text><text x="16" y="116" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >Cannot throw a checked exception,</text><text x="16" y="136" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >so it must catch them itself.</text><rect x="410" y="0" width="390" height="150" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="426" y="28" font-size="15" font-weight="700" fill="#4586ed" text-anchor="start" >Callable&lt;V&gt;</text><rect x="426" y="40" width="358" height="30" rx="6" fill="#ffffff" stroke="#b9cfd3" stroke-width="1"/><text x="438" y="60" font-size="13" font-weight="600" fill="#17323b" text-anchor="start" font-family="ui-monospace,Menlo,monospace">V call() throws Exception</text><text x="426" y="96" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >Returns a value of type V.</text><text x="426" y="116" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >May throw a checked exception.</text><text x="426" y="136" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >Example: Callable&lt;String&gt; returns a String.</text><rect x="0" y="170" width="800" height="150" rx="12" fill="#ffffff" stroke="#b9cfd3" stroke-width="1"/><text x="16" y="196" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >A Thread accepts only a Runnable</text><rect x="16" y="212" width="230" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="131.0" y="229" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >new Thread(runnable)  works</text><rect x="260" y="212" width="250" height="26" rx="4" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="385.0" y="229" font-size="11.5" font-weight="600" fill="#17323b" text-anchor="middle" >new Thread(callable)  does not compile</text><text x="16" y="270" font-size="12.5" font-weight="600" fill="#17323b" text-anchor="start" >To run a Callable on a thread, call it inside a Runnable:</text><rect x="16" y="282" width="140" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="86.0" y="299" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >Callable</text><line x1="158" y1="295" x2="196" y2="295" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t04-rc-ah)"/><rect x="198" y="282" width="300" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="348.0" y="299" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >Runnable: try { callable.call(); } catch ...</text><line x1="500" y1="295" x2="538" y2="295" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t04-rc-ah)"/><rect x="540" y="282" width="244" height="26" rx="4" fill="#17323b" stroke="none" stroke-width="1"/><text x="662.0" y="299" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >new Thread(...).start() runs it</text></svg><figcaption>Runnable returns nothing; Callable returns a value and may throw. A Thread takes only a Runnable, so wrap the Callable call inside one.</figcaption></figure>
-<table>
-<thead><tr class="header"><th>Type</th><th>Signature</th><th>How you use it</th></tr></thead>
-<tbody>
-<tr class="odd"><td><code>Thread</code></td><td><code>void start()</code></td><td>Starts a new thread. Give it a Runnable for the work.</td></tr>
-<tr class="even"><td><code>Runnable</code></td><td><code>void run()</code></td><td>Work with no result, such as sending a notification. Handle checked exceptions inside.</td></tr>
-<tr class="odd"><td><code>Callable&lt;V&gt;</code></td><td><code>V call() throws Exception</code></td><td>Work with a result, such as calculating a tax amount.</td></tr>
-</tbody>
-</table>
-<ul>
-<li>Both are functional interfaces (one method), so you can write either as a lambda.</li>
-<li>Calling <code>Thread.sleep()</code> in a Runnable lambda without <code>try/catch</code> does not compile: <code>unreported exception InterruptedException</code>. In a Callable lambda it compiles, because <code>call()</code> may throw.</li>
-<li><code>new Thread(callable)</code> does not compile: <code>no suitable constructor found for Thread(Callable&lt;String&gt;)</code>.</li>
-<li>Calling <code>call()</code> directly, like calling <code>run()</code> directly, runs the task on the <strong>current</strong> thread.</li>
-</ul>
-<div class="example">
-<h4 id="example-call-directly-on-a-thread">Example: Runnable and Callable on main and on a worker</h4>
-<p><strong>Question:</strong> Which thread prints each line?</p>
-<div class="sim" data-sim="#callable/Main%20or%20worker" data-title="Runnable and Callable on main and on a worker"></div>
-<p class="label">Code explanation</p>
-<ul>
-<li><code>runnable</code> prints the name of the thread running it. <code>callable</code> returns that name as a String.</li>
-<li>Part 1: main calls <code>runnable.run()</code> and <code>callable.call()</code> directly.</li>
-<li>Part 2: the Runnable is given to a Thread named <code>worker-1</code>, which is started and joined.</li>
-<li>Part 3: <code>worker-2</code> gets a small Runnable whose body calls <code>callable.call()</code>. The <code>try/catch</code> is needed because <code>call()</code> may throw a checked exception and <code>run()</code> cannot.</li>
-<li>Part 4: the common mistake, <code>worker3.run()</code> instead of <code>worker3.start()</code>, then main prints worker-3's state.</li>
-</ul>
-<p class="label">Why this output</p>
-<ul>
-<li>Lines 1 and 2 say <code>main</code>: a direct <code>run()</code> or <code>call()</code> never changes thread.</li>
-<li>Lines 3 and 4 say <code>worker-1</code> and <code>worker-2</code>: only <code>start()</code> moved the work to a new thread.</li>
-<li>Line 5 says <code>main</code> although the Thread is named <code>worker-3</code>, and its state is still <code>NEW</code>: creating a Thread object is not enough; it must be started.</li>
-</ul>
-</div>
-<div class="example">
-<h4 id="example-two-callables-on-one-thread">Example: Two Callables inside one plain thread</h4>
-<p><strong>Question:</strong> One worker calls a 2-second Callable and then a 1-second Callable. How long does it take?</p>
-<pre class="java"><code>import java.util.concurrent.Callable;
-
-public class TwoCallablesOnOneThread {
-    public static void main(String[] args) throws InterruptedException {
-        Callable&lt;String&gt; createEmail = () -&gt; {
-            Thread.sleep(2_000);
-            return "Email created on " + Thread.currentThread().getName();
-        };
-        Callable&lt;String&gt; assignRole = () -&gt; {
-            Thread.sleep(1_000);
-            return "Role assigned on " + Thread.currentThread().getName();
-        };
-
-        long start = System.currentTimeMillis();
-        Thread worker = new Thread(() -&gt; {
-            try {
-                System.out.println(createEmail.call());
-                System.out.println(assignRole.call());
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        }, "worker");
-
-        worker.start();
-        worker.join();
-        System.out.println("Took " + (System.currentTimeMillis() - start) + " ms");
-    }
-}</code></pre>
-<p class="label">Output</p>
-<pre><code>Email created on worker
-Role assigned on worker
-Took 3009 ms</code></pre>
-<p class="label">Code explanation</p>
-<ul>
-<li><code>createEmail</code> and <code>assignRole</code> are Callable lambdas. They call <code>Thread.sleep()</code> without a <code>try/catch</code>, which is allowed in <code>call()</code>.</li>
-<li>Each one returns a String that includes the name of the thread running it.</li>
-<li>The worker's Runnable calls both, one after the other, and prints each result. The <code>try/catch</code> turns a checked exception into a <code>RuntimeException</code>, because <code>run()</code> cannot throw it.</li>
-<li>main starts the worker, joins it, and prints the total time.</li>
-</ul>
-<p class="label">Why this output</p>
-<ul>
-<li>Both results say <code>worker</code>: a Callable runs on whichever thread calls it.</li>
-<li><code>3009 ms</code> = 2 s + 1 s. One thread runs the two calls one after another, so nothing overlaps.</li>
-<li>The values stay inside the worker. A plain Thread has no way to hand them back to main; that is what the next topic solves.</li>
-</ul>
-</div>
-<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
-<li><code>Runnable.run()</code> returns nothing and cannot throw checked exceptions.</li>
-<li><code>Callable&lt;V&gt;.call()</code> returns a <code>V</code> and may throw a checked exception.</li>
-<li>A <code>Thread</code> takes only a Runnable; wrap a Callable call inside a Runnable, or give the Callable to a thread pool.</li>
-<li>Calling <code>run()</code> or <code>call()</code> directly runs on the current thread; only <code>start()</code> (or a pool) runs it on another thread.</li>
-<li>Calls made one after another on one thread add up (2 s + 1 s = 3 s).</li>
-</ul></div>
 <h2 id="getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</h2>
 <ul>
-<li>Recap from topic 04: a <code>Callable</code>'s <code>call()</code> returns a value and may throw a checked exception. This topic runs Callables on a pool.</li>
+<li>Recap from <a href="#thread-runnable-and-callable">Runnable and Callable</a>: a <code>Callable</code>'s <code>call()</code> returns a value and may throw a checked exception. This topic runs Callables on a pool.</li>
 <li><code>pool.submit(callable)</code> returns a <strong>Future</strong> at once. A Future is a receipt for a result that is not ready yet.</li>
 <li><code>future.get()</code> makes the caller wait (state <code>WAITING</code>) until the worker has the result, then returns it.</li>
 </ul>
@@ -2388,7 +2388,7 @@ Elapsed = 3005 ms</code></pre>
 </ul>
 <h3 id="future-get-failures-and-timeouts">Failures and timeouts</h3>
 <ul>
-<li>Unlike <code>Thread.join()</code> (topic 02), <code>get()</code> brings the worker's exception back to the caller, wrapped in <code>ExecutionException</code>.</li>
+<li>Unlike <code>Thread.join()</code> (<a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a>), <code>get()</code> brings the worker's exception back to the caller, wrapped in <code>ExecutionException</code>.</li>
 <li><code>get()</code> can also throw <code>InterruptedException</code> if the waiting thread is interrupted.</li>
 <li><code>get()</code> with no limit can block forever if the task is stuck. In real code use <code>get(timeout, unit)</code>.</li>
 <li>A timed <code>get()</code> only limits the caller's wait. It does <strong>not</strong> cancel the task:</li>
@@ -2648,7 +2648,7 @@ System.out.println(&quot;Total = &quot; + total + &quot; after &quot; + (System.
 discount runs on ForkJoinPool.commonPool-worker-3
 tip runs on ForkJoinPool.commonPool-worker-2
 Total = 1060 after 3009 ms</code></pre>
-<p>invokeAll (topic 11) and allOf do the same job in different styles:</p>
+<p>invokeAll (<a href="#getting-a-callable-result-with-futureget">Callable and Future</a>) and allOf do the same job in different styles:</p>
 <table>
 <thead>
 <tr class="header"><th></th><th><code>invokeAll</code></th><th><code>allOf</code></th></tr>
@@ -3502,7 +3502,7 @@ public class RequestLimitFilter implements Filter {
 <ol>
 <li><code>@EnableAsync</code> tells Spring to wrap every bean that has an <code>@Async</code> method in a <strong>proxy</strong>: a generated class that sits in front of your object.</li>
 <li>Another bean calls the method. The call reaches the proxy, not your object.</li>
-<li>The proxy turns the call into a task, gives it to an <strong>executor</strong> (a thread pool, topic 9) and returns at once. The caller does not wait.</li>
+<li>The proxy turns the call into a task, gives it to an <strong>executor</strong> (a thread pool, <a href="#executor-admission-capacity-and-backpressure">Thread pools</a>) and returns at once. The caller does not wait.</li>
 <li>A worker thread of that executor runs the real method body.</li>
 </ol>
 <figure class="diagram"><svg viewBox="0 0 800 272" role="img" aria-labelledby="t16-mech-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t16-mech-t">The caller calls the proxy; the proxy puts the task in the executor and returns at once; a worker thread task-1 runs the real method</title><defs><marker id="t16-mech-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="120" rx="12" fill="#f3f8f8"/><text x="16" y="34" font-size="12.5" font-weight="700" fill="#17323b">Caller thread</text><text x="16" y="52" font-size="11" fill="#5a6f76">main, or a Tomcat</text><text x="16" y="66" font-size="11" fill="#5a6f76">request thread</text><rect x="150" y="32" width="170" height="56" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1.5"/><text x="235.0" y="54" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">1. sendEmail()</text><text x="235.0" y="72" font-size="11" fill="#5a6f76" text-anchor="middle">caller calls the bean</text><rect x="380" y="32" width="170" height="56" rx="10" fill="#eaf2fd" stroke="#4586ed" stroke-width="1.5"/><text x="465.0" y="54" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">2. Spring proxy</text><text x="465.0" y="72" font-size="11" fill="#5a6f76" text-anchor="middle">wrapper around the bean</text><rect x="610" y="32" width="174" height="56" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1.5"/><text x="697.0" y="54" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">3. returns at once</text><text x="697.0" y="72" font-size="11" fill="#5a6f76" text-anchor="middle">caller does not wait</text><rect x="0" y="150" width="800" height="120" rx="12" fill="#f3f8f8"/><text x="16" y="184" font-size="12.5" font-weight="700" fill="#17323b">Executor</text><text x="16" y="202" font-size="11" fill="#5a6f76">a pool of worker</text><text x="16" y="216" font-size="11" fill="#5a6f76">threads</text><rect x="370" y="182" width="190" height="56" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1.5"/><text x="465.0" y="204" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">applicationTaskExecutor</text><text x="465.0" y="222" font-size="11" fill="#5a6f76" text-anchor="middle">task waits in its queue</text><rect x="610" y="182" width="174" height="56" rx="10" fill="#e6f6ee" stroke="#2ab67a" stroke-width="1.5"/><text x="697.0" y="204" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">4. task-1 runs it</text><text x="697.0" y="222" font-size="11" fill="#5a6f76" text-anchor="middle">the real sendEmail() body</text><line x1="320" y1="60" x2="378" y2="60" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-mech-ah)"/><line x1="550" y1="60" x2="608" y2="60" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-mech-ah)"/><line x1="465" y1="88" x2="465" y2="180" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-mech-ah)"/><text x="471.0" y="138.0" font-size="11" fill="#5a6f76">submit task</text><line x1="550" y1="210" x2="608" y2="210" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-mech-ah)"/></svg><figcaption>The caller only talks to the proxy. The proxy hands the work to an executor, and a worker thread (task-1) runs your method. A <code>void</code> method gives the caller nothing back; a <code>CompletableFuture</code> method gives it a future that task-1 completes later.</figcaption></figure>
@@ -3604,7 +3604,7 @@ sendEmail ran on:  task-1 (virtual=true)</code></pre>
 <ul>
 <li><code>@SpringBootApplication @EnableAsync</code>: a Boot app with <code>@Async</code> support on. Boot creates the <code>applicationTaskExecutor</code> bean.</li>
 <li><code>sendEmail()</code> is <code>@Async</code> and returns <code>void</code>: the caller gets nothing back and cannot wait for it.</li>
-<li><code>buildReport()</code> is <code>@Async</code> and returns <code>CompletableFuture&lt;String&gt;</code>: the caller gets a future and can <code>join()</code> it (topic 12).</li>
+<li><code>buildReport()</code> is <code>@Async</code> and returns <code>CompletableFuture&lt;String&gt;</code>: the caller gets a future and can <code>join()</code> it (<a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a>).</li>
 <li>The <code>CommandLineRunner</code> runs on <code>main</code> after startup. It prints the executor's class and sizes, then calls both methods through the proxy.</li>
 <li><code>describe()</code> prints the current thread's name and whether it is virtual.</li>
 </ul>
@@ -3623,18 +3623,18 @@ sendEmail ran on:  task-1 (virtual=true)</code></pre>
 <h3 id="default-async-pool-risk">The risk in the default pool, and how to change it</h3>
 <ul>
 <li>The queue is unlimited, so the pool never grows past 8 threads and never rejects a task.</li>
-<li>Why: extra workers only start when the queue is full (topic 9).</li>
+<li>Why: extra workers only start when the queue is full (<a href="#executor-admission-capacity-and-backpressure">Thread pools</a>).</li>
 <li>Under a flood, tasks pile up in memory and wait.</li>
 <li>With the virtual flag on there is no pool at all: every call starts a new virtual thread.</li>
 <li>So nothing limits how many run at once.</li>
-<li>Limit the scarce resource instead (topic 14).</li>
+<li>Limit the scarce resource instead (<a href="#virtual-threads-and-scarce-resources">Virtual threads</a>).</li>
 <li>Change the default pool with properties. Run with <code>--spring.task.execution.pool.core-size=2 --spring.task.execution.pool.max-size=4 --spring.task.execution.pool.queue-capacity=10 --spring.task.execution.thread-name-prefix=mail-</code>, the same program printed:</li>
 </ul>
 <pre><code>pool settings:     core=2 max=4 queue=10
 buildReport ran on: mail-2 (virtual=false)
 sendEmail ran on:  mail-1 (virtual=false)</code></pre>
 <ul>
-<li>For a workload that needs its own limits and rejection policy, use a named executor instead (next sections and topic 17).</li>
+<li>For a workload that needs its own limits and rejection policy, use a named executor instead (next sections and <a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a>).</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 398" role="img" aria-labelledby="t16-async-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t16-async-t">An HTTP request runs on a Tomcat virtual thread; the controller calls the @Async method through the Spring proxy, which submits it to paymentExecutor; supplyAsync without an executor runs on the common ForkJoinPool</title><defs><marker id="t16-async-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker><marker id="t16-async-as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="86" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="38" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start">Tomcat request thread</text><text x="16" y="56" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">virtual (flag enabled)</text><rect x="0" y="96" width="800" height="86" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="134" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start">paymentExecutor</text><text x="16" y="152" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">platform: payment-1…4</text><rect x="0" y="192" width="800" height="86" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="230" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start">common ForkJoinPool</text><text x="16" y="248" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">supplyAsync, no executor</text><rect x="206" y="22" width="150" height="42" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="281.0" y="47.5" font-size="12" font-weight="600" fill="#17323b" text-anchor="middle">HTTP GET request</text><rect x="384" y="22" width="200" height="42" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="484.0" y="47.5" font-size="12" font-weight="600" fill="#17323b" text-anchor="middle">controller: process(id)</text><rect x="612" y="22" width="172" height="42" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="698.0" y="47.5" font-size="12" font-weight="700" fill="#6b4a00" text-anchor="middle">Spring @Async proxy</text><line x1="356" y1="43" x2="382" y2="43" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-async-ah)"/><line x1="584" y1="43" x2="610" y2="43" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-async-ah)"/><rect x="384" y="118" width="250" height="42" rx="10" fill="#23816d" stroke="#23816d" stroke-width="1"/><text x="509.0" y="143.50000000000003" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">process() on payment-1, sleeps 5 s</text><polyline points="698,64 698,139 636,139" fill="none" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-async-ah)"/><text x="706" y="108" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="start">submits</text><rect x="384" y="214" width="250" height="42" rx="10" fill="#4586ed" stroke="#4586ed" stroke-width="1"/><text x="509.0" y="239.50000000000003" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">supplier on commonPool-worker-1</text><line x1="509" y1="160" x2="509" y2="212" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-async-ah)"/><text x="517" y="190" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="start">supplyAsync(...)</text><rect x="0" y="292" width="800" height="48" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="16" y="312" font-size="12" font-weight="600" fill="#6b4a00" text-anchor="start">Pool full (2 core + 2 extra running, 2 queued): Spring throws TaskRejectedException,</text><text x="16" y="330" font-size="12" font-weight="400" fill="#6b4a00" text-anchor="start">and the controller returns 503 "Payment pool full".</text><rect x="0" y="348" width="800" height="48" rx="10" fill="#fff" stroke="#c4cfd2" stroke-width="1" stroke-dasharray="5 4"/><text x="16" y="368" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">A call from another method of the same bean skips the proxy, so it is not async:</text><text x="16" y="386" font-size="12" font-weight="400" fill="#5a6f76" text-anchor="start">it runs on the caller's thread.</text></svg><figcaption>One request, three executors: Tomcat's virtual thread runs the controller, the @Async proxy hands process() to the payment pool, and supplyAsync without an executor goes to the common pool.</figcaption></figure>
 
