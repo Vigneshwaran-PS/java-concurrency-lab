@@ -37,6 +37,7 @@ scheduling</h2>
 <li>But only about eight of them execute instructions at the same instant.</li>
 <li>One application runs many threads, not one. IntelliJ has threads for the UI, indexing, code analysis, compilation, completion and git.</li>
 <li>A JVM also runs its own threads, such as garbage-collector threads (they free memory of objects no longer used) and JIT-compiler threads (they turn often-run code into fast machine code).</li>
+<li>Core counts vary: a MacBook Air M2 has 8, a large server CPU can have 256. In every case cores limit how many threads <strong>execute at once</strong>, not how many threads can <strong>exist</strong>.</li>
 <li>That is why a tool can show 1,000+ threads on an 8-core laptop. Most are sleeping, blocked or waiting.</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 326" role="img" aria-labelledby="proc-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="proc-t">Four processes on one OS: your Spring Boot app and IntelliJ are JVM processes, plus Chrome and MySQL. Each has its own memory shared by its threads; JVMs also run GC and JIT threads</title><rect x="0" y="0" width="800" height="300" rx="14" fill="#ffffff" stroke="#b9cfd3" stroke-width="1.5"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >Your laptop (one operating system) runs many processes at once</text><rect x="12" y="40" width="184" height="248" rx="12" fill="#f3f8f8" stroke="#b9cfd3" stroke-width="1"/><text x="104.0" y="62" font-size="13.5" font-weight="700" fill="#17323b" text-anchor="middle" >Your Spring Boot app</text><text x="104.0" y="78" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >a JVM process</text><rect x="22" y="88" width="164" height="38" rx="8" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="104.0" y="104" font-size="11.5" font-weight="700" fill="#1d4580" text-anchor="middle" >Own memory</text><text x="104.0" y="119" font-size="10.5" font-weight="400" fill="#1d4580" text-anchor="middle" >heap: shared by its threads</text><text x="24" y="146" font-size="11.5" font-weight="700" fill="#17323b" text-anchor="start" >Threads</text><rect x="22" y="154" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="104.0" y="169" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >main</text><rect x="22" y="180" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="104.0" y="195" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >http-nio-exec-1</text><rect x="22" y="206" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="104.0" y="221" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >pool-1-thread-1</text><rect x="22" y="232" width="164" height="22" rx="11" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="104.0" y="247" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >GC thread</text><rect x="22" y="258" width="164" height="22" rx="11" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="104.0" y="273" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >JIT compiler</text><rect x="208" y="40" width="184" height="248" rx="12" fill="#f3f8f8" stroke="#b9cfd3" stroke-width="1"/><text x="300.0" y="62" font-size="13.5" font-weight="700" fill="#17323b" text-anchor="middle" >IntelliJ</text><text x="300.0" y="78" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >also a JVM process</text><rect x="218" y="88" width="164" height="38" rx="8" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="300.0" y="104" font-size="11.5" font-weight="700" fill="#1d4580" text-anchor="middle" >Own memory</text><text x="300.0" y="119" font-size="10.5" font-weight="400" fill="#1d4580" text-anchor="middle" >heap: shared by its threads</text><text x="220" y="146" font-size="11.5" font-weight="700" fill="#17323b" text-anchor="start" >Threads</text><rect x="218" y="154" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="300.0" y="169" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >UI (EDT)</text><rect x="218" y="180" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="300.0" y="195" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >indexing</text><rect x="218" y="206" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="300.0" y="221" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >code analysis</text><rect x="218" y="232" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="300.0" y="247" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >git</text><rect x="218" y="258" width="164" height="22" rx="11" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="300.0" y="273" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >GC thread</text><rect x="404" y="40" width="184" height="248" rx="12" fill="#f3f8f8" stroke="#b9cfd3" stroke-width="1"/><text x="496.0" y="62" font-size="13.5" font-weight="700" fill="#17323b" text-anchor="middle" >Chrome</text><text x="496.0" y="78" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >one process per tab</text><rect x="414" y="88" width="164" height="38" rx="8" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="496.0" y="104" font-size="11.5" font-weight="700" fill="#1d4580" text-anchor="middle" >Own memory</text><text x="496.0" y="119" font-size="10.5" font-weight="400" fill="#1d4580" text-anchor="middle" >heap: shared by its threads</text><text x="416" y="146" font-size="11.5" font-weight="700" fill="#17323b" text-anchor="start" >Threads</text><rect x="414" y="154" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="496.0" y="169" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >tab: main</text><rect x="414" y="180" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="496.0" y="195" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >renderer</text><rect x="414" y="206" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="496.0" y="221" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >network</text><rect x="414" y="232" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="496.0" y="247" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >GPU</text><rect x="600" y="40" width="184" height="248" rx="12" fill="#f3f8f8" stroke="#b9cfd3" stroke-width="1"/><text x="692.0" y="62" font-size="13.5" font-weight="700" fill="#17323b" text-anchor="middle" >MySQL</text><text x="692.0" y="78" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >database server process</text><rect x="610" y="88" width="164" height="38" rx="8" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="692.0" y="104" font-size="11.5" font-weight="700" fill="#1d4580" text-anchor="middle" >Own memory</text><text x="692.0" y="119" font-size="10.5" font-weight="400" fill="#1d4580" text-anchor="middle" >heap: shared by its threads</text><text x="612" y="146" font-size="11.5" font-weight="700" fill="#17323b" text-anchor="start" >Threads</text><rect x="610" y="154" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="692.0" y="169" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >connection 1</text><rect x="610" y="180" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="692.0" y="195" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >connection 2</text><rect x="610" y="206" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="692.0" y="221" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >I/O thread</text><rect x="610" y="232" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="692.0" y="247" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >purge</text><rect x="16" y="306" width="14" height="12" rx="3" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="36" y="316" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start" >= the JVM's own threads (it runs them for you)</text><text x="786" y="316" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="end" >Processes do not share memory. Threads inside one process do.</text></svg><figcaption>Each app is a process with its own memory. Inside it, many threads share that memory. A JVM also runs its own threads (GC, JIT).</figcaption></figure>
@@ -498,8 +499,6 @@ and atomicity</h2>
 <li>Fix it with <code>AtomicInteger.incrementAndGet()</code> or a shared lock around the whole read-add-write.</li>
 </ul>
 </div>
-<p><img src="../diagrams/race.png"
-alt="Two conflicting increments and the atomic result" /></p>
 <p>Lab results: two threads each incremented the same counter 200,000 times (expected 400,000).</p>
 <table>
 <thead>
@@ -767,8 +766,6 @@ actually seeing?</h2>
 <li>Every object's built-in lock, the one <code>synchronized</code> takes, is called its <strong>monitor</strong> (see <a href="#monitor-locks-and-the-forms-of-synchronized">Monitor locks</a>).</li>
 <li><code>getState()</code> tells you what a thread is doing right now. These are the six states:</li>
 </ul>
-<p><img src="../diagrams/lifecycle.png"
-alt="Thread states and monitor ownership during sleep, wait, and notify" /></p>
 <table>
 <thead>
 <tr class="header">
@@ -1159,8 +1156,6 @@ ownership, and deadlocks</h2>
 <li>A thread that waits for the first lock holds nothing, so it cannot block anyone.</li>
 </ul>
 </div>
-<p><img src="../diagrams/locks.png"
-alt="Shared balance, circular wait, and consistent lock order" /></p>
 <p>Withdrawal lab result:</p>
 <ul>
 <li>Two threads each tried to withdraw ₹800 from ₹1,000.</li>
@@ -1644,8 +1639,6 @@ int total = 1_000 + tax.get() + fee.get();</code></pre>
 <li><code>submit(...).get()</code> on one line is the same as running the task on the calling thread, plus overhead.</li>
 </ul>
 </div>
-<p><img src="../diagrams/callable.png"
-alt="Parallel and sequential Future.get timelines for a bill" /></p>
 <ul>
 <li>Runnable represents work without a result.</li>
 <li>Callable returns a typed result and can throw a checked exception.</li>
@@ -1812,8 +1805,6 @@ Payment status unavailable</code></pre>
 <li>Read the real error with <code>error.getCause()</code>.</li>
 </ul>
 </div>
-<p><img src="../diagrams/future.png"
-alt="Independent and dependent CompletableFuture stages" /></p>
 <p><strong>Example.</strong> Combine the bill components.</p>
 <pre class="java"><code>CompletableFuture&lt;Integer&gt; total = taxFuture.thenCombine(
         feeFuture, (tax, fee) -&gt; 1_000 + tax + fee);
@@ -2045,8 +2036,6 @@ expecting them to overlap. Dependent stages run one after another.</li>
 <li>Fixed rate: 0, 1000, 2000. Fixed delay: 0, 1500, 3000 for the same 500 ms task.</li>
 </ul>
 </div>
-<p><img src="../diagrams/scheduling.png"
-alt="Fixed rate and fixed delay start times with a cancellation example" /></p>
 <p><img src="../diagrams/cancel-running.png"
 alt="Separate timelines for Future cancellation and a task that continues to set the token" /></p>
 <table>
@@ -2290,8 +2279,6 @@ resources</h2>
 <li>Virtual threads remove the thread limit, but a database or API still has limits. Use a <code>Semaphore</code> to cap concurrent calls.</li>
 </ul>
 </div>
-<p><img src="../diagrams/virtual.png"
-alt="Carrier behavior and two-permit semaphore groups" /></p>
 <p>When virtual threads help:</p>
 <ul>
 <li>They help workloads with many concurrent <strong>waiting</strong> operations.</li>
@@ -2728,8 +2715,6 @@ public CompletableFuture&lt;String&gt; inspect() {
 <li><code>supplyAsync</code> without an executor uses the common pool. Pass an executor explicitly when it matters.</li>
 </ul>
 </div>
-<p><img src="../diagrams/routing.png"
-alt="Tomcat, the named async pool, and CompletableFuture executor choices" /></p>
 <ul>
 <li>Spring's default async support uses a <strong>proxy</strong> (a wrapper object around your bean).</li>
 <li>Calling an <code>@Async</code> method from another Spring bean goes through that proxy.</li>
