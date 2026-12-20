@@ -160,6 +160,70 @@ time.</li>
 <li>The last line prints <code>TERMINATED</code>: <code>join()</code> waited until the worker's <code>run()</code> had returned.</li>
 <li>A thread passes through more stages between NEW and TERMINATED, such as waiting for a lock. They get their own topic after locks are covered.</li>
 </ul>
+<div class="example">
+<h4 id="example-onboarding-in-parallel">Example: Three onboarding steps on three threads</h4>
+<p><strong>Question:</strong> The steps take 3 s, 5 s and 2 s. Does onboarding take about 10 seconds or about 5?</p>
+<pre class="java"><code>public class OnboardingParallelDemo {
+    public static void main(String[] args) throws InterruptedException {
+        long start = System.currentTimeMillis();
+
+        Thread employee = new Thread(() -&gt; step(&quot;Employee record&quot;, 3_000), &quot;employee&quot;);
+        Thread email = new Thread(() -&gt; step(&quot;Email account&quot;, 5_000), &quot;email&quot;);
+        Thread access = new Thread(() -&gt; step(&quot;App access&quot;, 2_000), &quot;access&quot;);
+
+        employee.start();
+        email.start();
+        access.start();
+
+        employee.join();
+        email.join();
+        access.join();
+
+        long elapsed = System.currentTimeMillis() - start;
+        System.out.println(&quot;Onboarding finished in &quot; + elapsed + &quot; ms&quot;);
+    }
+
+    private static void step(String name, long millis) {
+        try {
+            Thread.sleep(millis);
+            System.out.println(name + &quot; done on &quot; + Thread.currentThread().getName());
+        } catch (InterruptedException e) {
+            System.out.println(name + &quot; interrupted&quot;);
+        }
+    }
+}</code></pre>
+<p class="label">Output</p>
+<pre><code>App access done on access
+Employee record done on employee
+Email account done on email
+Onboarding finished in 5006 ms</code></pre>
+<p class="label">What the code does</p>
+<ul>
+<li>Each onboarding step is a lambda Runnable that calls <code>step(name, millis)</code>.</li>
+<li><code>Thread.sleep(millis)</code> pauses the thread running it, standing in for slow work such as a database or email call. Java makes you catch <code>InterruptedException</code> around it; the next example shows when that happens.</li>
+<li>Three named threads are created: <code>employee</code>, <code>email</code> and <code>access</code>.</li>
+<li>main starts all three first, and only then calls <code>join()</code> on each one.</li>
+<li>main prints how many ms passed from the start to the last <code>join()</code>.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: main starts the three threads. <code>start()</code> returns at once, so all three begin sleeping at about the same time.</li>
+<li>main reaches <code>employee.join()</code> and waits.</li>
+<li>2,000 ms: <code>access</code> wakes up and prints.</li>
+<li>3,000 ms: <code>employee</code> prints. <code>employee.join()</code> returns, and main waits in <code>email.join()</code>.</li>
+<li>5,000 ms: <code>email</code> prints. Its join returns. <code>access</code> already finished, so <code>access.join()</code> returns at once.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li>The lines print in the order the steps finish (2 s, 3 s, 5 s), not the order the threads were started.</li>
+<li><code>5006 ms</code>: the three waits overlapped, so the total is about the longest step (5 s), not the sum (10 s). The exact number changes a little between runs.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Independent steps on separate threads take about as long as the slowest step.</li>
+<li>Start every thread first, then join them. Calling <code>join()</code> right after each <code>start()</code> would make the steps run one after another (about 10 s).</li>
+</ul>
+</div>
 <h3 id="when-a-worker-throws-an-exception">When a worker throws an exception</h3>
 <ul>
 <li>An exception thrown inside a worker never reaches a <code>try/catch</code> in main. It ends only that worker.</li>
@@ -168,6 +232,98 @@ time.</li>
 <li>In my employee-onboarding lab, named threads ran independent steps, and I called <code>join()</code> before reading their results.</li>
 <li>Pattern: each worker records its own success, then main decides after joining all of them.</li>
 </ul>
+<p>One more tool for the next example: <code>worker.interrupt()</code>.</p>
+<ul>
+<li>It asks another thread to stop what it is doing. It does not kill the thread.</li>
+<li>If that thread is inside <code>Thread.sleep()</code>, the sleep ends at once with an <code>InterruptedException</code>, and the thread decides what to do in its <code>catch</code> block.</li>
+</ul>
+<div class="example">
+<h4 id="example-onboarding-interrupt">Example: One interrupted step makes onboarding fail</h4>
+<p><strong>Question:</strong> main interrupts the email thread after 1 second. What does main print after joining all three?</p>
+<pre class="java"><code>public class OnboardingInterruptDemo {
+    static class Step implements Runnable {
+        private final String name;
+        private final long millis;
+        boolean done;
+
+        Step(String name, long millis) {
+            this.name = name;
+            this.millis = millis;
+        }
+
+        @Override
+        public void run() {
+            try {
+                Thread.sleep(millis);
+                done = true;
+                System.out.println(name + &quot; done&quot;);
+            } catch (InterruptedException e) {
+                System.out.println(name + &quot; interrupted&quot;);
+            }
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        Step employee = new Step(&quot;Employee record&quot;, 3_000);
+        Step email = new Step(&quot;Email account&quot;, 5_000);
+        Step access = new Step(&quot;App access&quot;, 2_000);
+
+        Thread employeeThread = new Thread(employee, &quot;employee&quot;);
+        Thread emailThread = new Thread(email, &quot;email&quot;);
+        Thread accessThread = new Thread(access, &quot;access&quot;);
+
+        employeeThread.start();
+        emailThread.start();
+        accessThread.start();
+
+        Thread.sleep(1_000);
+        emailThread.interrupt();
+
+        employeeThread.join();
+        emailThread.join();
+        accessThread.join();
+
+        if (employee.done &amp;&amp; email.done &amp;&amp; access.done) {
+            System.out.println(&quot;Onboarding complete&quot;);
+        } else {
+            System.out.println(&quot;Onboarding failed: email done = &quot; + email.done);
+        }
+    }
+}</code></pre>
+<p class="label">Output</p>
+<pre><code>Email account interrupted
+App access done
+Employee record done
+Onboarding failed: email done = false</code></pre>
+<p class="label">What the code does</p>
+<ul>
+<li><code>Step</code> is a small class that implements <code>Runnable</code>, so it can be handed to a Thread like a lambda. Unlike a lambda, it can keep a field: <code>boolean done</code>.</li>
+<li><code>run()</code> sleeps, then sets <code>done = true</code>. If the sleep is interrupted, the catch block prints a message and <code>done</code> stays <code>false</code>.</li>
+<li>main keeps a reference to each <code>Step</code> object, gives each one to its own named thread, and starts all three.</li>
+<li>After 1 second main calls <code>emailThread.interrupt()</code>, then joins all three threads.</li>
+<li>After the joins, main reads the three <code>done</code> fields and decides whether onboarding succeeded.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: all three steps start sleeping.</li>
+<li>1,000 ms: main interrupts the email thread. Its <code>sleep()</code> throws <code>InterruptedException</code> at once, the catch block prints <code>Email account interrupted</code>, and that thread ends with <code>done = false</code>.</li>
+<li>2,000 ms: app access finishes and sets its <code>done</code>.</li>
+<li>3,000 ms: the employee record finishes. Every thread has now ended, so all three <code>join()</code> calls have returned.</li>
+<li>main checks the fields. <code>email.done</code> is false, so it prints the failure.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Email account interrupted</code> comes first: the interrupt arrives at 1 s, before any step could finish.</li>
+<li>No exception reached main. The email thread caught it, so main learns about the failure only from the <code>done</code> field.</li>
+<li>The other two steps still finish: interrupting one thread does not stop the others.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li><code>interrupt()</code> is a request to stop. A thread that is sleeping gets an <code>InterruptedException</code> right away.</li>
+<li>Each worker records its own result. main reads the results only after <code>join()</code>, when every worker is done.</li>
+<li>A failed worker does not stop main or the other workers; main has to check.</li>
+</ul>
+</div>
 <h3 id="what-is-a-daemon-thread">What is a daemon thread?</h3>
 <ul>
 <li>Every thread is either a normal (non-daemon) thread or a <strong>daemon</strong> (background) thread. New threads are non-daemon by default, and main is non-daemon.</li>
@@ -182,6 +338,34 @@ time.</li>
 <h4 id="example-daemon-and-join">Example: Daemon worker with and without join()</h4>
 <p><strong>Question:</strong> Does "Worker finished" print if main does not call <code>join()</code>?</p>
 <div class="sim" data-sim="#lifecycle/Daemon%20and%20join" data-title="Daemon worker with and without join()"></div>
+<p class="label">What the code does</p>
+<ul>
+<li>The worker runs <code>Thread.sleep(500)</code> and then prints <code>Worker finished</code>. So it needs some time before it prints.</li>
+<li>An interrupt is a request from another thread to stop waiting. <code>sleep()</code> answers it by throwing <code>InterruptedException</code> and clearing the thread's interrupt flag. The <code>catch</code> block calls <code>Thread.currentThread().interrupt()</code> to set the flag again. This is the standard pattern.</li>
+<li><code>worker.setDaemon(true)</code> makes it a daemon (background) thread. The JVM does not wait for daemon threads before it exits. It must be called before <code>start()</code>.</li>
+<li><code>worker.join()</code> runs only when you pass the argument <code>join</code>. This lets you run the same program both ways.</li>
+<li><code>System.out.println("Main finished")</code> is the last line of main.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>main starts the daemon worker. The worker goes to sleep.</li>
+<li><strong>With</strong> <code>join</code>: main reaches <code>join()</code> and stays alive while it waits for the worker.</li>
+<li>The worker wakes up and prints <code>Worker finished</code>. <code>join()</code> returns and main prints <code>Main finished</code>.</li>
+<li><strong>Without</strong> <code>join</code>: main prints <code>Main finished</code> straight away and ends. Only a daemon thread is left, so the JVM can exit while the worker is still sleeping.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>java DaemonThreadDemo</code> prints only <code>Main finished</code>. The JVM exited before the daemon worker woke up.</li>
+<li><code>java DaemonThreadDemo join</code> prints <code>Worker finished</code> and then <code>Main finished</code>, because main waited for the worker.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>The JVM exits when only daemon threads are left. It does not wait for them to finish.</li>
+<li><code>join()</code> blocks the calling thread until the other thread terminates.</li>
+<li>Do not use daemon threads for work that must complete, such as saving data.</li>
+</ul>
+
+</div>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li><code>new Thread(task)</code> only creates an object (NEW). <code>start()</code> creates the real thread and runs <code>run()</code> on it.</li>
 <li><code>start()</code> returns at once; main and the worker then run at the same time.</li>
@@ -433,6 +617,71 @@ public boolean withdraw(int amount) {
 <li><code>compareAndSet(expected, v)</code> returns a <code>boolean</code>: did the swap happen?</li>
 <li><code>compareAndExchange(expected, v)</code> returns the witness value, the value that was actually there.</li>
 </ul>
+<div class="example">
+<h4 id="example-counter-fixes">Example: Plain, synchronized and AtomicInteger counters</h4>
+<p><strong>Question:</strong> Each counter gets 2 × 200,000 increments from two threads. Which counters reach 400,000?</p>
+<pre class="java"><code>import java.util.concurrent.atomic.AtomicInteger;
+
+public class CounterFixesDemo {
+    private static int plain = 0;
+    private static int locked = 0;
+    private static final AtomicInteger atomic = new AtomicInteger();
+
+    private static synchronized void incrementLocked() {
+        locked++;
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        runOnTwoThreads(() -&gt; plain++);
+        runOnTwoThreads(() -&gt; incrementLocked());
+        runOnTwoThreads(() -&gt; atomic.incrementAndGet());
+
+        System.out.println(&quot;plain int:     &quot; + plain);
+        System.out.println(&quot;synchronized:  &quot; + locked);
+        System.out.println(&quot;AtomicInteger: &quot; + atomic.get());
+    }
+
+    private static void runOnTwoThreads(Runnable increment) throws InterruptedException {
+        Runnable work = () -&gt; {
+            for (int i = 0; i &lt; 200_000; i++) {
+                increment.run();
+            }
+        };
+        Thread t1 = new Thread(work, &quot;t1&quot;);
+        Thread t2 = new Thread(work, &quot;t2&quot;);
+        t1.start();
+        t2.start();
+        t1.join();
+        t2.join();
+    }
+}</code></pre>
+<p class="label">Output</p>
+<pre><code>plain int:     209771
+synchronized:  400000
+AtomicInteger: 400000</code></pre>
+<p class="label">What the code does</p>
+<ul>
+<li>Three counters: a plain <code>int</code>, an <code>int</code> changed only inside a <code>static synchronized</code> method, and an <code>AtomicInteger</code>.</li>
+<li><code>runOnTwoThreads(increment)</code> starts two threads that each run the given increment 200,000 times, then joins both.</li>
+<li>main calls it once per counter, one counter at a time, then prints all three.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Plain: <code>plain++</code> is read, add 1, write. Both threads often read the same value, so some writes overwrite each other.</li>
+<li>synchronized: <code>incrementLocked()</code> locks the class object. Only one thread at a time can do the read-add-write, so nothing is lost.</li>
+<li>AtomicInteger: <code>incrementAndGet()</code> uses compare-and-set, so the whole increment is one step that cannot be split.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>209771</code>: almost half the plain updates were lost. The number is different on every run.</li>
+<li>Both fixed counters print exactly <code>400000</code> on every run.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li><code>count++</code> on shared data needs a lock or an atomic class.</li>
+<li>For one counter, <code>AtomicInteger</code> is the simplest fix. Use <code>synchronized</code> when several fields must change together.</li>
+</ul>
+</div>
 <p><strong>Common mistakes.</strong></p>
 <ul>
 <li>Trusting a correct-looking run. A <code>volatile</code> balance with
@@ -588,6 +837,57 @@ indefinitely.</td>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 320" role="img" aria-labelledby="jt-states-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="jt-states-t">Thread states: NEW to RUNNABLE on start, RUNNABLE to TERMINATED when run ends, and RUNNABLE to and from BLOCKED, WAITING and TIMED_WAITING</title><defs><marker id="jt-states-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker><marker id="jt-states-as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5a6f76"/></marker></defs><text x="16" y="22" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">The six thread states and what moves a thread between them</text><rect x="20" y="50" width="150" height="56" rx="10" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="95.0" y="75.44999999999999" font-size="13" font-weight="700" fill="#17323b" text-anchor="middle">NEW</text><text x="95.0" y="90.89999999999999" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">created, not started</text><rect x="300" y="44" width="200" height="68" rx="10" fill="#23816d" stroke="#23816d" stroke-width="1"/><text x="400.0" y="75.825" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">RUNNABLE</text><text x="400.0" y="91.575" font-size="11" font-weight="400" fill="#e8f5f1" text-anchor="middle">ready, or running on a core</text><rect x="630" y="50" width="150" height="56" rx="10" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="705.0" y="75.44999999999999" font-size="13" font-weight="700" fill="#17323b" text-anchor="middle">TERMINATED</text><text x="705.0" y="90.89999999999999" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">run() has ended</text><line x1="170" y1="78" x2="298" y2="78" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#jt-states-ah)"/><text x="234" y="70" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">start()</text><line x1="500" y1="78" x2="628" y2="78" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#jt-states-ah)"/><text x="564" y="70" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">run() ends</text><rect x="20" y="186" width="230" height="100" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="135" y="208" font-size="13" font-weight="700" fill="#6b4a00" text-anchor="middle">BLOCKED</text><text x="135" y="230" font-size="11" font-weight="400" fill="#6b4a00" text-anchor="middle">enters synchronized while another</text><text x="135" y="248" font-size="11" font-weight="400" fill="#6b4a00" text-anchor="middle">thread holds the monitor</text><text x="135" y="266" font-size="11" font-weight="400" fill="#6b4a00" text-anchor="middle">back: the monitor is free</text><line x1="350" y1="114" x2="135" y2="184" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#jt-states-ah)" marker-start="url(#jt-states-as)"/><rect x="285" y="186" width="230" height="100" rx="10" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1"/><text x="400" y="208" font-size="13" font-weight="700" fill="#17323b" text-anchor="middle">WAITING</text><text x="400" y="230" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">join(), wait(), park(): no time limit</text><text x="400" y="248" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">back: notify/notifyAll, unpark,</text><text x="400" y="266" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">or the joined thread ends</text><line x1="400" y1="114" x2="400" y2="184" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#jt-states-ah)" marker-start="url(#jt-states-as)"/><rect x="550" y="186" width="230" height="100" rx="10" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1"/><text x="665" y="208" font-size="13" font-weight="700" fill="#17323b" text-anchor="middle">TIMED_WAITING</text><text x="665" y="230" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">sleep(2000), wait(2000),</text><text x="665" y="248" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">join(2000)</text><text x="665" y="266" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">back: time is up, or the signal</text><line x1="450" y1="114" x2="665" y2="184" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#jt-states-ah)" marker-start="url(#jt-states-as)"/><text x="400" y="312" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle">BLOCKED, WAITING and TIMED_WAITING use no core and return to RUNNABLE when the lock, signal or time arrives.</text></svg><figcaption>A thread leaves RUNNABLE only to wait (for a monitor, a signal or time) and always comes back to RUNNABLE.</figcaption></figure>
 
+<div class="example">
+<h4 id="example-states-by-polling">Example: Watch one thread move through its states</h4>
+<p><strong>Question:</strong> The worker sleeps for 1 second. What does main see when it checks the worker's state in the middle of that sleep?</p>
+<pre class="java"><code>public class ThreadStatesDemo {
+    public static void main(String[] args) throws InterruptedException {
+        Thread worker = new Thread(() -&gt; {
+            System.out.println(&quot;Worker sees itself as &quot; + Thread.currentThread().getState());
+            try {
+                Thread.sleep(1_000);
+            } catch (InterruptedException e) {
+                System.out.println(&quot;Worker interrupted&quot;);
+            }
+        }, &quot;worker&quot;);
+
+        System.out.println(&quot;Before start(): &quot; + worker.getState());
+        worker.start();
+        Thread.sleep(300);
+        System.out.println(&quot;While it sleeps: &quot; + worker.getState());
+        worker.join();
+        System.out.println(&quot;After join(): &quot; + worker.getState());
+    }
+}</code></pre>
+<p class="label">Output</p>
+<pre><code>Before start(): NEW
+Worker sees itself as RUNNABLE
+While it sleeps: TIMED_WAITING
+After join(): TERMINATED</code></pre>
+<p class="label">What the code does</p>
+<ul>
+<li>The worker prints its own state with <code>Thread.currentThread().getState()</code>, then sleeps 1 second.</li>
+<li>main prints <code>worker.getState()</code> three times: before <code>start()</code>, about 300 ms after it, and after <code>join()</code>.</li>
+<li>main's own <code>Thread.sleep(300)</code> just gives the worker time to reach its sleep.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Before <code>start()</code> the Thread is only an object: <code>NEW</code>.</li>
+<li>After <code>start()</code> the worker runs and checks itself: <code>RUNNABLE</code>.</li>
+<li>At 300 ms the worker is inside its 1-second sleep, so main sees <code>TIMED_WAITING</code>.</li>
+<li>At about 1,000 ms the sleep ends, <code>run()</code> returns, and the thread ends. <code>join()</code> returns and main sees <code>TERMINATED</code>.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li>A thread that checks its own state is always running at that moment, so it always sees <code>RUNNABLE</code>.</li>
+<li>Only another thread can catch it in <code>TIMED_WAITING</code>, and only if it looks while the sleep is in progress.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li><code>getState()</code> is a snapshot of one moment; look at the right time to see a waiting state.</li>
+<li><code>sleep()</code> gives <code>TIMED_WAITING</code>; after <code>join()</code> the state is always <code>TERMINATED</code>.</li>
+</ul>
+</div>
 
 <div class="example">
 <h4 id="example-sleep-and-contention">Example: Waiting while holding a lock</h4>
@@ -1180,6 +1480,71 @@ pool isolation</h3>
 <tr class="even"><td><code>DiscardOldestPolicy</code></td><td>Drops the oldest queued task and retries the new one</td><td>Also silent loss. Only when the newest value matters most.</td></tr>
 </tbody>
 </table>
+<div class="example">
+<h4 id="example-caller-runs">Example: CallerRunsPolicy runs the overflow task on main</h4>
+<p><strong>Question:</strong> One worker, one queue slot, four one-second tasks. Which thread runs task 3?</p>
+<pre class="java"><code>import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+public class CallerRunsDemo {
+    public static void main(String[] args) {
+        try (var pool = new ThreadPoolExecutor(
+                1, 1, 0, TimeUnit.SECONDS,
+                new ArrayBlockingQueue&lt;&gt;(1),
+                new ThreadPoolExecutor.CallerRunsPolicy())) {
+            for (int task = 1; task &lt;= 4; task++) {
+                int id = task;
+                pool.execute(() -&gt; work(id));
+                System.out.println(&quot;main submitted task &quot; + id);
+            }
+        }
+    }
+
+    private static void work(int id) {
+        System.out.println(&quot;Task &quot; + id + &quot; runs on &quot; + Thread.currentThread().getName());
+        try {
+            Thread.sleep(1_000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}</code></pre>
+<p class="label">Output</p>
+<pre><code>main submitted task 1
+main submitted task 2
+Task 3 runs on main
+Task 1 runs on pool-1-thread-1
+main submitted task 3
+Task 2 runs on pool-1-thread-1
+main submitted task 4
+Task 4 runs on pool-1-thread-1</code></pre>
+<p class="label">What the code does</p>
+<ul>
+<li>The pool has exactly one worker (core 1, max 1) and a queue with one slot.</li>
+<li><code>CallerRunsPolicy</code>: when the worker and the queue are both full, the thread that called <code>execute()</code> runs the task itself.</li>
+<li>Each task prints the thread it runs on and sleeps 1 second. After each <code>execute()</code> returns, main prints <code>main submitted task N</code>.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Task 1 goes to the worker. Task 2 waits in the queue.</li>
+<li>Task 3: worker busy, queue full. So <code>execute()</code> runs task 3 on main, and main is stuck there for 1 second.</li>
+<li>During that second the worker finishes task 1 and takes task 2 from the queue, so the queue is empty again.</li>
+<li>main finishes task 3 and prints <code>main submitted task 3</code>. Task 4 now fits in the queue and later runs on the worker.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Task 3 runs on main</code>: the overflow task ran on the submitting thread.</li>
+<li><code>main submitted task 3</code> comes about a second later than task 2: running task 3 slowed main down.</li>
+<li>Task 4 was accepted normally, because the queue drained while main was busy.</li>
+<li>Lines from main and the worker can swap places a little between runs.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>CallerRunsPolicy never drops work; it makes the submitter do it. That slows the submitter down (backpressure).</li>
+<li>If the submitter is an HTTP request thread, that request gets slower.</li>
+</ul>
+</div>
 <p>Capacity = running workers + queue slots.</p>
 <ul>
 <li>Example: core 5, max 10, queue 100.</li>
@@ -1391,6 +1756,60 @@ for independent and dependent work</h2>
 <ul>
 <li><code>thenApply</code> = transform a value. <code>thenCompose</code> = start a dependent async step. <code>exceptionally</code> = fallback on failure.</li>
 <li>An exception skips the normal stages until it reaches a handler such as <code>exceptionally</code>.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-compose-failure">Example: The payment lookup fails</h4>
+<p><strong>Question:</strong> The payment lookup throws. Does <code>thenApply</code> run, and what does <code>exceptionally</code> receive?</p>
+<pre class="java"><code>import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+
+public class PaymentFailureDemo {
+    public static void main(String[] args) {
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            CompletableFuture&lt;String&gt; result = CompletableFuture
+                    .supplyAsync(() -&gt; 123, pool)
+                    .thenCompose(id -&gt; CompletableFuture.supplyAsync(() -&gt; findPayment(id), pool))
+                    .thenApply(status -&gt; &quot;Payment: &quot; + status)
+                    .exceptionally(error -&gt; {
+                        System.out.println(&quot;Recovered from: &quot; + error);
+                        return &quot;Payment status unavailable&quot;;
+                    });
+            System.out.println(result.join());
+        }
+    }
+
+    private static String findPayment(int orderId) {
+        throw new IllegalStateException(&quot;No payment for order &quot; + orderId);
+    }
+}</code></pre>
+<p class="label">Output</p>
+<pre><code>Recovered from: java.util.concurrent.CompletionException: java.lang.IllegalStateException: No payment for order 123
+Payment status unavailable</code></pre>
+<p class="label">What the code does</p>
+<ul>
+<li>The same chain as the previous example: get order ID 123, <code>thenCompose</code> into the payment lookup, <code>thenApply</code> to format, <code>exceptionally</code> as the fallback.</li>
+<li>This time <code>findPayment()</code> always throws <code>IllegalStateException</code>.</li>
+<li><code>exceptionally</code> prints the error it received, then returns a fallback string.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>The first stage returns 123 on a pool thread.</li>
+<li><code>thenCompose</code> starts the payment lookup. It throws, so the payment future completes with an exception instead of a value.</li>
+<li><code>thenApply</code> is skipped: there is no value to format.</li>
+<li><code>exceptionally</code> runs with the error and returns <code>Payment status unavailable</code>.</li>
+<li><code>join()</code> returns that fallback, and main prints it.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Payment: ...</code> never prints, because the failure skipped <code>thenApply</code>.</li>
+<li>The error is a <code>CompletionException</code> with the real <code>IllegalStateException</code> inside it as its cause.</li>
+<li>There is no exception in main: <code>exceptionally</code> turned the failure into a normal value.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>A failure skips every normal stage until it reaches <code>exceptionally</code> (or <code>handle</code>).</li>
+<li>Read the real error with <code>error.getCause()</code>.</li>
 </ul>
 </div>
 <p><img src="../diagrams/future.png"
@@ -2082,6 +2501,72 @@ class name.</p>
 <li>Keep the distinct lock objects in <code>static</code> fields. Do not lock a <code>new Object()</code> created inline: the JIT may remove a lock no other thread can see.</li>
 <li>My result with one carrier: about 50 s pinned (10 tasks × 5 s, one after another) versus about 5 s without <code>synchronized</code>.</li>
 </ul>
+<div class="example">
+<h4 id="example-pinning-one-carrier">Example: Four sleeping virtual threads on one carrier</h4>
+<p><strong>Question:</strong> With one carrier, how long do four 1-second sleeps take with and without <code>synchronized</code> around the sleep?</p>
+<pre class="java"><code>import java.util.concurrent.Executors;
+
+public class PinningDemo {
+    private static final Object[] LOCKS = {new Object(), new Object(), new Object(), new Object()};
+
+    public static void main(String[] args) {
+        boolean pin = args.length &gt; 0 &amp;&amp; args[0].equals(&quot;pin&quot;);
+        long start = System.currentTimeMillis();
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int i = 0; i &lt; LOCKS.length; i++) {
+                Object lock = LOCKS[i];
+                executor.submit(() -&gt; {
+                    if (pin) {
+                        synchronized (lock) {
+                            sleepOneSecond();
+                        }
+                    } else {
+                        sleepOneSecond();
+                    }
+                });
+            }
+        }
+        System.out.println((pin ? &quot;synchronized: &quot; : &quot;no lock: &quot;)
+                + (System.currentTimeMillis() - start) + &quot; ms&quot;);
+    }
+
+    private static void sleepOneSecond() {
+        try {
+            Thread.sleep(1_000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}</code></pre>
+<p class="label">Output</p>
+<pre><code>$ java -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 PinningDemo.java
+no lock: 1012 ms
+$ java -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 PinningDemo.java pin
+synchronized: 4020 ms</code></pre>
+<p class="label">What the code does</p>
+<ul>
+<li>The two <code>-D</code> flags give the virtual thread scheduler exactly one carrier.</li>
+<li>Four tasks each sleep 1 second on their own virtual thread.</li>
+<li>With the argument <code>pin</code>, each task sleeps inside <code>synchronized</code> on its <strong>own</strong> lock object, so no task ever waits for another task's lock.</li>
+<li>Closing the executor waits for all four; main then prints the time.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>No lock: each virtual thread unmounts when it sleeps. The one carrier mounts the next virtual thread, so all four sleeps overlap.</li>
+<li><code>pin</code> on Java 21: a virtual thread sleeping inside <code>synchronized</code> cannot unmount. It holds the only carrier for the whole second.</li>
+<li>The other three virtual threads cannot run until the carrier is free, so the sleeps happen one after another.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>no lock: 1012 ms</code>: one round of sleeping.</li>
+<li><code>synchronized: 4020 ms</code>: four rounds. The locks were all different, so the delay came from pinning, not from lock contention.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>On Java 21, blocking inside <code>synchronized</code> pins the carrier. Java 24 removed this case.</li>
+<li>Pinning matters most when carriers are few and many virtual threads block inside <code>synchronized</code>.</li>
+</ul>
+</div>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>Virtual threads help I/O-heavy waiting work, not CPU-bound work.</li>
 <li>Carriers default to about one per processor; a parked virtual thread can resume on any free carrier.</li>
@@ -2417,6 +2902,51 @@ before any task finishes:</p>
 <li>So this design needs no static executor or lazy initialization (creating it on first use).</li>
 <li>Keep-alive retires surplus idle workers. It does not shut down the executor.</li>
 </ul>
+<div class="example">
+<h4 id="example-virtual-factory-in-pool">Example: A thread pool that creates virtual threads</h4>
+<p><strong>Question:</strong> Six 5-second payment tasks are submitted at the same moment to this executor. How many run at once, and what happens to the sixth?</p>
+<pre class="java"><code>@Bean(&quot;paymentExecutorV2&quot;)
+public ThreadPoolTaskExecutor paymentExecutorV2() {
+    var executor = new ThreadPoolTaskExecutor();
+    executor.setCorePoolSize(1);
+    executor.setMaxPoolSize(1);
+    executor.setQueueCapacity(4);
+    executor.setThreadFactory(
+            Thread.ofVirtual().name(&quot;payment-v-&quot;, 1).factory());
+    executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+    return executor;
+}</code></pre>
+<p class="label">Result</p>
+<ul>
+<li>One task runs. Four wait in the queue. The sixth is rejected with <code>TaskRejectedException</code>.</li>
+<li>The five accepted tasks run one after another, so the last one finishes about 25 seconds after submission.</li>
+</ul>
+<p class="label">What the code does</p>
+<ul>
+<li>Core 1 and max 1: the pool never has more than one worker.</li>
+<li>Queue 4: up to four tasks can wait.</li>
+<li><code>setThreadFactory(...)</code>: the pool uses this factory to create its worker. Here the worker is a virtual thread named <code>payment-v-1</code>.</li>
+<li>AbortPolicy: work that finds the worker busy and the queue full is rejected.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Task 1: no worker yet, so the pool creates one virtual worker and runs task 1 on it.</li>
+<li>Tasks 2 to 5: the worker is busy, so they go into the queue (4 slots).</li>
+<li>Task 6: the worker is busy, the queue is full and max is 1, so AbortPolicy rejects it. Spring reports this as <code>TaskRejectedException</code>.</li>
+<li>Every 5 seconds the worker finishes a task and takes the next one from the queue.</li>
+</ol>
+<p class="label">Why this result</p>
+<ul>
+<li>The pool rules (core, queue, max, reject) decide how many tasks run. The thread type does not change them.</li>
+<li>A virtual worker that is reused by the pool is just one thread. It is not one thread per task.</li>
+<li>So this executor behaves like a single platform worker with a queue of 4, and it loses the main benefit of virtual threads.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Do not pool virtual threads. Use one virtual thread per task and limit the scarce resource, for example with a <code>Semaphore</code>.</li>
+<li>If you want a limit of N parallel payments, a semaphore with N permits says that directly.</li>
+</ul>
+</div>
 <h3 id="revisit-the-keycloak-executor-manager">Revisit the Keycloak
 executor manager</h3>
 <p>The earlier Keycloak exercise used:</p>
@@ -2445,6 +2975,102 @@ var keycloakPool = new java.util.concurrent.ThreadPoolExecutor(
 <li>This Spring version uses the simpler application-lifetime bean.</li>
 <li>The 30-second retirement policy is left as a separate exercise.</li>
 </ul>
+<p>Here is one way to build that retirement safely: an executor that shuts itself down after 5 idle seconds and is created again on the next call.</p>
+<div class="example">
+<h4 id="example-idle-shutdown-executor">Example: An executor that shuts itself down when idle</h4>
+<p><strong>Question:</strong> Task B is submitted at the same moment the idle timer fires. Can B end up on an executor that is being shut down?</p>
+<pre class="java"><code>public final class IdleShutdownExecutor {
+    private static final int IDLE_SECONDS = 5;
+    private static final ScheduledExecutorService idleTimer =
+            Executors.newSingleThreadScheduledExecutor(
+                    Thread.ofPlatform().daemon().factory());
+    private static final AtomicInteger activeTasks = new AtomicInteger();
+    private static ThreadPoolTaskExecutor executor; // guarded by the class lock
+
+    private IdleShutdownExecutor() {}
+
+    public static &lt;T&gt; CompletableFuture&lt;T&gt; submit(Callable&lt;T&gt; task) {
+        CompletableFuture&lt;T&gt; result = new CompletableFuture&lt;&gt;();
+        try {
+            acquire().execute(() -&gt; {
+                try {
+                    result.complete(task.call());
+                } catch (Throwable e) {
+                    result.completeExceptionally(e);
+                } finally {
+                    release();
+                }
+            });
+        } catch (TaskRejectedException e) {
+            release();
+            result.completeExceptionally(e);
+        }
+        return result;
+    }
+
+    private static synchronized ThreadPoolTaskExecutor acquire() {
+        activeTasks.incrementAndGet();
+        if (executor == null) {
+            executor = new ThreadPoolTaskExecutor();
+            executor.setCorePoolSize(1);
+            executor.setMaxPoolSize(1);
+            executor.setQueueCapacity(4);
+            executor.setThreadNamePrefix(&quot;payment-&quot;);
+            executor.initialize();
+        }
+        return executor;
+    }
+
+    private static void release() {
+        if (activeTasks.decrementAndGet() == 0) {
+            idleTimer.schedule(IdleShutdownExecutor::shutdownIfIdle,
+                    IDLE_SECONDS, TimeUnit.SECONDS);
+        }
+    }
+
+    private static synchronized void shutdownIfIdle() {
+        if (activeTasks.get() == 0 &amp;&amp; executor != null) {
+            executor.shutdown();
+            executor = null;
+        }
+    }
+}</code></pre>
+<p class="label">Result</p>
+<ul>
+<li>No. Task B either gets the old executor while it is still open, or a brand new one. It never gets an executor that is shutting down.</li>
+</ul>
+<p class="label">What the code does</p>
+<ul>
+<li><code>activeTasks</code> counts tasks that were handed in and have not finished yet, queued ones included.</li>
+<li><code>acquire()</code> adds 1 to the count and creates the executor if there is none. It is <code>synchronized</code> on the class.</li>
+<li><code>shutdownIfIdle()</code> is also <code>synchronized</code> on the class. It shuts the executor down only if the count is still 0.</li>
+<li><code>release()</code> subtracts 1. When the count reaches 0, it asks the daemon timer thread to run <code>shutdownIfIdle()</code> in 5 seconds.</li>
+<li><code>new CompletableFuture&lt;&gt;()</code> is an empty future that you finish yourself. <code>complete(value)</code> finishes it with a result. <code>completeExceptionally(e)</code> finishes it with an error.</li>
+<li>The worker finishes the future with the Callable's result or its exception. The <code>finally</code> always calls <code>release()</code>.</li>
+<li>If the pool and queue are full, <code>execute</code> throws <code>TaskRejectedException</code> (AbortPolicy). The code undoes the count and fails the future, so the caller does not wait forever.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Task A finishes. The count drops to 0, so the timer schedules <code>shutdownIfIdle()</code> for 5 seconds later.</li>
+<li>5 seconds later, the timer thread and the thread submitting B both want the class lock. Only one gets it.</li>
+<li>Case 1, the timer wins: the count is 0, so it shuts the executor down and sets it to <code>null</code>. Then <code>acquire()</code> runs for B, sees <code>null</code> and creates a new executor.</li>
+<li>Case 2, B wins: <code>acquire()</code> sets the count to 1 and returns the open executor. Then <code>shutdownIfIdle()</code> sees a count of 1 and does nothing.</li>
+<li>B runs. When it finishes, the count is 0 again and a new 5-second timer starts.</li>
+</ol>
+<p class="label">Why this result</p>
+<ul>
+<li>"Add 1 and hand out the executor" is one step under the lock. "Check the count and shut down" is one step under the same lock. They cannot interleave.</li>
+<li>Reading the count and the executor in two separate, unlocked steps would leave a gap where the timer could close the executor in between.</li>
+<li>The count goes up at submission, not when the task starts. So a task waiting in the queue also stops the shutdown.</li>
+<li>An older timer can fire while a newer task has just finished. The executor then closes a little early. That is harmless: the next call creates a new one.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>When code can recreate an executor, handing it out and shutting it down must use the same lock.</li>
+<li>Always finish a hand-made <code>CompletableFuture</code>, on success, on failure and on rejection.</li>
+<li>Keep-alive retires idle workers. This pattern retires the whole executor. Prefer the simpler application-lifetime Spring bean unless idle threads really cost too much.</li>
+</ul>
+</div>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>Use a named <code>ThreadPoolTaskExecutor</code> bean with a bounded queue for one workload, such as payments.</li>
 <li>Core 2, queue 2, max 4: seven simultaneous submissions give four running, two queued, one rejected.</li>

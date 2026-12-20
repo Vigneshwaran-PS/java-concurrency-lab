@@ -303,6 +303,72 @@ Spring</h3>
 <li>It restores the executing thread's previous value, even if the task fails.</li>
 <li>Avoid <code>MDC.setContextMap()</code> with a one-entry map: it replaces every other key on that thread.</li>
 </ul>
+<p>The filter is where request context starts and where it must end. This one also keeps the employee name in its own ThreadLocal, behind small <code>set</code>, <code>get</code> and <code>clear</code> methods.</p>
+<div class="example">
+<h4 id="example-filter-sets-and-clears-context">Example: The filter sets request context and clears it in finally</h4>
+<p><strong>Question:</strong> Request 1 has <code>X-Request-ID: req-101</code>. Request 2 has no header and runs on the same Tomcat thread. Which request ID do request 2's logs show with the fixed <code>finally</code>, and with the buggy one?</p>
+<pre class="java"><code>public final class EmployeeContext {
+    private static final ThreadLocal&lt;String&gt; NAME = new ThreadLocal&lt;&gt;();
+
+    private EmployeeContext() {}
+
+    public static void set(String name) { NAME.set(name); }
+    public static String get() { return NAME.get(); }
+    public static void clear() { NAME.remove(); }
+}
+
+@Component
+public class RequestContextFilter extends OncePerRequestFilter {
+    @Override
+    protected void doFilterInternal(HttpServletRequest request,
+            HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String requestId = request.getHeader(&quot;X-Request-ID&quot;);
+        try {
+            EmployeeContext.set(request.getHeader(&quot;emp-name&quot;));
+            if (requestId != null) MDC.put(&quot;requestId&quot;, requestId);
+            chain.doFilter(request, response);
+        } finally {
+            EmployeeContext.clear();
+            MDC.remove(&quot;requestId&quot;);
+            // Bug version: MDC.put(&quot;requestId&quot;, requestId);
+        }
+    }
+}</code></pre>
+<p class="label">Result</p>
+<ul>
+<li>Fixed <code>finally</code>: request 2's logs show no request ID.</li>
+<li>Buggy <code>finally</code>: request 2's logs show <code>req-101</code>, which belongs to request 1.</li>
+</ul>
+<p class="label">What the code does</p>
+<ul>
+<li><code>EmployeeContext</code> keeps a private static ThreadLocal and exposes only <code>set</code>, <code>get</code> and <code>clear</code>.</li>
+<li><code>OncePerRequestFilter</code> is Spring's base class for a filter that runs once per request. You put your code in <code>doFilterInternal</code>.</li>
+<li>The filter reads the <code>emp-name</code> header into <code>EmployeeContext</code>, and puts the request ID into MDC only when the header is present.</li>
+<li><code>chain.doFilter(...)</code> runs the rest of the request: the next filters, then the controller and services, all on this same thread.</li>
+<li>The <code>finally</code> block clears both values when the request ends, even if it threw.</li>
+<li>The bug version puts the ID back in <code>finally</code> instead of removing it.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Request 1 on Tomcat thread <code>exec-1</code>: the filter puts <code>req-101</code> in MDC. The controller and services log with it.</li>
+<li>Request 1 ends. Fixed: <code>finally</code> removes the key, so <code>exec-1</code> has no request ID. Buggy: <code>finally</code> puts <code>req-101</code> back, so <code>exec-1</code> keeps it.</li>
+<li>Tomcat reuses <code>exec-1</code> for request 2. It has no header, so the filter puts nothing in MDC.</li>
+<li>Request 2's controller logs. Fixed: no request ID. Buggy: the leftover <code>req-101</code>.</li>
+</ol>
+<p class="label">Why this result</p>
+<ul>
+<li>Tomcat request threads are pool threads, so they are reused like any worker.</li>
+<li>MDC is a ThreadLocal map. A value left on the thread is still there for the next request on that thread.</li>
+<li>Request 2 never set a request ID, so <code>req-101</code> can only be the leftover from request 1.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Whatever the filter sets, the filter removes in <code>finally</code>.</li>
+<li>Putting a value back in <code>finally</code> is not cleanup. It leaks the value into the next request.</li>
+<li>Test with a second request that has no header, so a leftover value cannot hide.</li>
+</ul>
+</div>
 <p>One key or the whole map?</p>
 <ul>
 <li>One MDC key: scoped <code>put</code> and <code>remove</code> leave unrelated keys alone.</li>
@@ -369,6 +435,65 @@ public CompletableFuture&lt;String&gt; inspectContext() {
 <li>Follow-up: make a task throw, then print the worker's value on the next request.</li>
 <li>This tells genuine cleanup apart from just overwriting the old value on the next submission.</li>
 </ul>
+<p>A decorator copies only what you tell it to copy. <code>RequestIdTaskDecorator</code> copies the MDC request ID, but not <code>EmployeeContext</code> from the filter example.</p>
+<div class="example">
+<h4 id="example-decorator-copies-two-values">Example: Copy every ThreadLocal the worker needs</h4>
+<p><strong>Question:</strong> The async method logs <code>MDC.get("requestId")</code> and <code>EmployeeContext.get()</code>. With <code>RequestIdTaskDecorator</code>, which of the two does the worker see? And with <code>RequestContextDecorator</code> below?</p>
+<pre class="java"><code>public class RequestContextDecorator implements TaskDecorator {
+    @Override
+    public Runnable decorate(Runnable task) {
+        String requestId = MDC.get(&quot;requestId&quot;); // submitting thread
+        String employee = EmployeeContext.get();  // submitting thread
+        return () -&gt; {
+            try {
+                if (requestId != null) MDC.put(&quot;requestId&quot;, requestId);
+                EmployeeContext.set(employee);
+                task.run();
+            } finally {
+                MDC.remove(&quot;requestId&quot;);
+                EmployeeContext.clear();
+            }
+        };
+    }
+}
+
+// On a separate service bean
+@Async(&quot;employeeExecutor&quot;)
+public void logContext() {
+    log.info(&quot;employee={}&quot;, EmployeeContext.get());
+}</code></pre>
+<p class="label">Result</p>
+<ul>
+<li>With <code>RequestIdTaskDecorator</code>: the worker sees the request ID, but <code>EmployeeContext.get()</code> is <code>null</code>.</li>
+<li>With <code>RequestContextDecorator</code>: the worker sees both the request ID and the employee name.</li>
+</ul>
+<p class="label">What the code does</p>
+<ul>
+<li><code>decorate()</code> runs on the submitting thread. It reads both values there.</li>
+<li>The returned wrapper runs on <code>employee-1</code>. It installs both values, calls the original <code>task.run()</code>, then removes both in <code>finally</code>.</li>
+<li><code>employeeExecutor</code> uses the default AbortPolicy, so the wrapper always runs on a pool worker. Removing the values is enough (see "Restore or remove?" above).</li>
+<li><code>logContext()</code> is <code>@Async("employeeExecutor")</code> on a separate bean, so it runs on <code>employee-1</code>.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>The filter sets the request ID and the employee name on the HTTP thread.</li>
+<li>The service calls <code>logContext()</code>. The executor calls <code>decorate()</code> on the HTTP thread.</li>
+<li><code>RequestIdTaskDecorator</code> captures only the request ID. <code>RequestContextDecorator</code> captures both values.</li>
+<li>On <code>employee-1</code>, the wrapper installs what it captured and runs the method.</li>
+<li>The method reads <code>EmployeeContext</code> on <code>employee-1</code>. That thread's value exists only if the wrapper set it.</li>
+</ol>
+<p class="label">Why this result</p>
+<ul>
+<li>Every ThreadLocal has a separate value per thread. MDC and <code>EmployeeContext</code> are two different ThreadLocals.</li>
+<li>Copying one does not copy the other. The worker never had an employee name of its own, so it reads <code>null</code>.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>List every ThreadLocal the async code reads, and copy each one in the decorator.</li>
+<li>Clean up every value you installed, in the same <code>finally</code>.</li>
+<li>An executor has one <code>TaskDecorator</code>. Put all the copying in it.</li>
+</ul>
+</div>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>A <code>TaskDecorator</code> wraps every task sent to a Spring executor.</li>
 <li><code>decorate()</code> runs on the submitting thread, so capture context there.</li>
