@@ -167,28 +167,7 @@ Runnable, or submit it to an executor when you reach pools.</td>
 <li>Below, the Thread constructor takes the lambda as a Runnable.</li>
 <li>Once the worker starts, the Runnable calls the Callable twice.</li>
 </ul>
-<pre class="java"><code>import java.util.concurrent.Callable;
 
-public class ThreadTaskDemo {
-    public static void main(String[] args) throws InterruptedException {
-        Callable&lt;String&gt; callable = () -&gt; &quot;Ran on &quot; + Thread.currentThread().getName();
-
-        Thread worker = new Thread(() -&gt; {
-            try {
-                String result1 = callable.call();
-                System.out.println(&quot;Result: &quot; + result1);
-
-                String result2 = callable.call();
-                System.out.println(&quot;Result: &quot; + result2);
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-        }, &quot;worker&quot;);
-
-        worker.start();
-        worker.join();
-    }
-}</code></pre>
 <ul>
 <li>Both calls run one after another on <code>worker</code>.</li>
 <li>Each result is a local variable in that worker.</li>
@@ -293,25 +272,7 @@ alt="Thread states and monitor ownership during sleep, wait, and notify" /></p>
 <li>Once the JVM has no live non-daemon threads, it can exit before daemon work finishes.</li>
 <li>This matters when a background thread is writing a file or finishing an onboarding step the app needs.</li>
 </ul>
-<pre class="java"><code>public class DaemonThreadDemo {
-    public static void main(String[] args) throws InterruptedException {
-        Thread worker = new Thread(() -&gt; {
-            try {
-                Thread.sleep(500);
-                System.out.println(&quot;Worker finished&quot;);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }, &quot;background-worker&quot;);
 
-        worker.setDaemon(true);
-        worker.start();
-        if (args.length &gt; 0 &amp;&amp; args[0].equals(&quot;join&quot;)) {
-            worker.join();
-        }
-        System.out.println(&quot;Main finished&quot;);
-    }
-}</code></pre>
 <ul>
 <li>Without <code>join()</code>, the JVM can exit right after main prints.</li>
 <li>With <code>join()</code>, main waits for the worker and prints after it.</li>
@@ -327,57 +288,8 @@ alt="Thread states and monitor ownership during sleep, wait, and notify" /></p>
 </ul></div>
 <h2 id="which-thread-state-am-i-actually-seeing">Which thread state am I
 actually seeing?</h2>
-<p><strong>Example.</strong> A waiter and notifier using the same
-monitor.</p>
-<pre class="java"><code>public class WaitingThreadDemo {
-    private final Object monitor = new Object();
-    private boolean ready;
 
-    public static void main(String[] args) throws InterruptedException {
-        var demo = new WaitingThreadDemo();
-        var waiter = new Thread(demo::awaitReady, &quot;waiter&quot;);
-        var notifier = new Thread(demo::signalReady, &quot;notifier&quot;);
-        waiter.start();
-        try {
-            long deadline = System.nanoTime() + 2_000_000_000L;
-            while (waiter.getState() != Thread.State.WAITING) {
-                if (System.nanoTime() - deadline &gt;= 0) {
-                    throw new IllegalStateException(&quot;Waiter did not reach WAITING&quot;);
-                }
-                Thread.sleep(1);
-            }
-            System.out.println(&quot;Waiter state: &quot; + waiter.getState());
-        } finally {
-            notifier.start();
-            notifier.join();
-            waiter.join();
-        }
-    }
 
-    private void awaitReady() {
-        synchronized (monitor) {
-            try {
-                while (!ready) {
-                    monitor.wait();
-                }
-                System.out.println(&quot;Waiter: ready is true&quot;);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-        }
-    }
-
-    private void signalReady() {
-        synchronized (monitor) {
-            ready = true;
-            System.out.println(&quot;Notifier: signaling waiters&quot;);
-            monitor.notifyAll();
-        }
-    }
-}</code></pre>
-<pre class="text"><code>Waiter state: WAITING
-Notifier: signaling waiters
-Waiter: ready is true</code></pre>
 <p>What happens, step by step (a <strong>monitor</strong> is the lock behind <code>synchronized</code>):</p>
 <ol>
 <li>The waiter releases the monitor when it calls <code>wait()</code>.</li>
@@ -569,24 +481,7 @@ and atomicity</h2>
 <li>This version uses a volatile field.</li>
 <li>Adding <code>synchronized</code> to <code>increment()</code> makes the whole increment run under the shared counter’s lock.</li>
 </ul>
-<pre class="java"><code>public class CounterDemo {
-    public static void main(String[] args) throws Exception {
-        var counter = new Object() {
-            volatile int value;
-            void increment() { value++; }
-        };
-        Runnable work = () -&gt; {
-            for (int i = 0; i &lt; 200_000; i++) counter.increment();
-        };
-        Thread first = new Thread(work);
-        Thread second = new Thread(work);
-        first.start();
-        second.start();
-        first.join();
-        second.join();
-        System.out.println(&quot;Expected 400000, observed &quot; + counter.value);
-    }
-}</code></pre>
+
 <div class="example">
 <h4 id="example-plain-or-volatile-increment">Example: Two threads increment one counter</h4>
 <p><strong>Question:</strong> Both workers read 10. What does each write, and how many updates survive?</p>
@@ -745,37 +640,7 @@ protect the data.</p>
 </ul></div>
 <h2 id="reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, lock
 ownership, and deadlocks</h2>
-<p><strong>Example.</strong> Two withdrawals compete for ₹1,000.</p>
-<pre class="java"><code>import java.util.concurrent.locks.ReentrantLock;
 
-public class WithdrawalDemo {
-    public static void main(String[] args) throws Exception {
-        var account = new Object() {
-            int balance = 1_000;
-            final ReentrantLock lock = new ReentrantLock();
-
-            boolean withdraw(int amount) {
-                lock.lock();
-                try {
-                    if (balance &lt; amount) return false;
-                    balance -= amount;
-                    return true;
-                } finally {
-                    lock.unlock();
-                }
-            }
-        };
-        Runnable work = () -&gt; System.out.println(
-                Thread.currentThread().getName() + &quot;: &quot; + account.withdraw(800));
-        Thread first = new Thread(work, &quot;Thread 1&quot;);
-        Thread second = new Thread(work, &quot;Thread 2&quot;);
-        first.start();
-        second.start();
-        first.join();
-        second.join();
-        System.out.println(&quot;Balance: &quot; + account.balance);
-    }
-}</code></pre>
 <div class="example">
 <h4 id="example-withdrawal">Example: Two ₹800 withdrawals from ₹1,000</h4>
 <p><strong>Question:</strong> Predict the final balance after two ₹800 withdrawals.</p>
@@ -1315,22 +1180,7 @@ for independent and dependent work</h2>
 <li>You can attach <strong>stages</strong> that use the result or handle a failure.</li>
 <li>This example uses <code>supplyAsync</code> to start the work on a supplied executor.</li>
 </ul>
-<p><strong>Example.</strong> Fetch the order, then its payment.</p>
-<pre class="java"><code>import java.util.concurrent.*;
 
-public class PaymentFutureDemo {
-    public static void main(String[] args) throws Exception {
-        try (var pool = Executors.newFixedThreadPool(2)) {
-            var result = CompletableFuture.supplyAsync(() -&gt; 123, pool)
-                    .thenCompose(id -&gt; CompletableFuture.supplyAsync(() -&gt; {
-                        return &quot;paid for order &quot; + id;
-                    }, pool))
-                    .thenApply(status -&gt; &quot;Payment: &quot; + status)
-                    .exceptionally(error -&gt; &quot;Payment status unavailable&quot;);
-            System.out.println(result.join());
-        }
-    }
-}</code></pre>
 <div class="example">
 <h4 id="example-compose-then-apply">Example: thenCompose, then thenApply</h4>
 <p><strong>Question:</strong> Follow the ID into the dependent lookup. Which stage runs if the lookup throws?</p>
@@ -1497,20 +1347,7 @@ expecting them to overlap. Dependent stages run one after another.</li>
 <li>A <code>ScheduledExecutorService</code> can schedule one-time or repeating work.</li>
 <li>The first example schedules a single reminder and cancels it when a payment arrives.</li>
 </ul>
-<p><strong>Example.</strong> Remind a customer about an unpaid
-order.</p>
-<pre class="java"><code>import java.util.concurrent.*;
 
-public class ReminderDemo {
-    public static void main(String[] args) throws Exception {
-        try (var scheduler = Executors.newSingleThreadScheduledExecutor()) {
-            var reminder = scheduler.schedule(() -&gt; System.out.println(&quot;Reminder&quot;),
-                    2, TimeUnit.SECONDS);
-            scheduler.schedule(() -&gt; System.out.println(&quot;Canceled: &quot; + reminder.cancel(false)),
-                    500, TimeUnit.MILLISECONDS).get();
-        }
-    }
-}</code></pre>
 <div class="example">
 <h4 id="example-cancel-reminder">Example: Cancel a reminder before it runs</h4>
 <p><strong>Question:</strong> Will the reminder run if payment arrives at 500 ms?</p>
@@ -1755,28 +1592,7 @@ resources</h2>
 <li>During many blocking operations, the JVM can <strong>unmount</strong> it (take it off the carrier) and reuse that carrier.</li>
 <li>Start by comparing six sleeping tasks on six virtual threads with the earlier two-worker pool.</li>
 </ul>
-<p><strong>Example.</strong> Six sleeping tasks on virtual threads. The
-semaphore experiment below adds a downstream limit.</p>
-<pre class="java"><code>import java.util.concurrent.*;
 
-public class VirtualThreadDemo {
-    public static void main(String[] args) throws Exception {
-        long start = System.nanoTime();
-        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            var jobs = new java.util.ArrayList&lt;Future&lt;Void&gt;&gt;();
-            for (int i = 1; i &lt;= 6; i++) {
-                int id = i;
-                jobs.add(pool.submit(() -&gt; {
-                        Thread.sleep(1000);
-                        System.out.println(id + &quot; finished on &quot; + Thread.currentThread());
-                        return null;
-                }));
-            }
-            for (var job : jobs) job.get();
-        }
-        System.out.println(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + &quot; ms&quot;);
-    }
-}</code></pre>
 <div class="example">
 <h4 id="example-fixed-pool-six-sleeps">Example: Six sleeping tasks on a fixed pool of two</h4>
 <p><strong>Question:</strong> How many groups of one-second waits fit on two workers?</p>
