@@ -13,7 +13,14 @@ Boot database transactions and connection pools</h1>
 <li>Without a pool, every request does create connection → query → close.</li>
 <li>With a pool, the request borrows an open connection → queries → returns it for the next caller.</li>
 <li>HikariCP is Spring Boot's default JDBC pool when you use JDBC or JPA. You get it without adding anything.</li>
-<li>Other clients keep their own pools or connections (see <a href="#match-app-pool-metrics-to-mysql-activity">MySQL diagnostics</a>). Hikari covers only the JDBC database.</li>
+<li>Other clients keep their own pools or connections. Hikari covers only the JDBC database.</li>
+</ul>
+<p>Other clients manage connections differently:</p>
+<ul>
+<li><strong>Redis (Lettuce):</strong> usually shares a few connections, with optional pooling.</li>
+<li><strong>RabbitMQ:</strong> keeps long-lived connections, and Spring caches channels.</li>
+<li><strong>NATS:</strong> uses one long-lived multiplexed connection.</li>
+<li><strong>HTTP clients</strong> for Keycloak, FCM or other REST APIs keep their own HTTP connection pools.</li>
 </ul>
 <p><strong>Example.</strong> Two connections and one waiting
 request.</p>
@@ -57,6 +64,13 @@ spring.datasource.hikari.connection-timeout=1000</code></pre>
 </div>
 <p><img src="../diagrams/hikari.png"
 alt="Two occupied connections and a third request waiting" /></p>
+<p>What the simulator shows:</p>
+<ol>
+<li>Two connections are busy for three seconds.</li>
+<li>A third request has a one-second acquisition timeout.</li>
+<li>It fails before it can run any SQL.</li>
+<li>If the third request arrives later, a connection may come back before its deadline, so it proceeds.</li>
+</ol>
 <p>What a connection is, and how Spring uses it:</p>
 <ul>
 <li>A JDBC connection is your app's handle to one database session.</li>
@@ -110,22 +124,12 @@ statements.</td>
 </tr>
 </tbody>
 </table>
-<p>What the simulator shows:</p>
-<ol>
-<li>Two connections are busy for three seconds.</li>
-<li>A third request has a one-second acquisition timeout.</li>
-<li>It fails before it can run any SQL.</li>
-<li>If the third request arrives later, a connection may come back before its deadline, so it proceeds.</li>
-</ol>
 <ul>
 <li>The acquisition timeout covers <strong>getting</strong> a connection only.</li>
 <li>Query timeouts and transaction timeouts cover different points.</li>
 </ul>
 <ul>
 <li>My two-connection log showed a full pool and one waiter, but no acquisition timeout in that excerpt.</li>
-<li>In an earlier lab, five connections produced a Hikari timeout during a request burst.</li>
-<li>Ten connections completed the same test workload.</li>
-<li>That describes the lab settings only. It is not a general sizing rule.</li>
 </ul>
 <p>Reading a Hikari timeout:</p>
 <ul>
@@ -135,6 +139,7 @@ statements.</td>
 <li>Use Actuator's Hikari metrics to see short spikes, if sampling catches them.</li>
 <li>The Hikari timeout names the real problem: getting a connection.</li>
 <li>A Hibernate SQL exception log can show the same failure at the ORM layer.</li>
+<li>A Hibernate log ID such as HHH000247 needs its nearby message and cause to identify the real failure.</li>
 <li>Match timestamps and exception causes before counting them as separate incidents.</li>
 </ul>
 <p>Other Hikari settings, all separate from the acquisition timeout:</p>
@@ -145,11 +150,32 @@ statements.</td>
 <li>Hikari lets an in-use connection finish before retiring it.</li>
 <li><strong>Idle timeout:</strong> applies to available connections and depends on the pool configuration.</li>
 </ul>
+<p><code>minimumIdle</code> is the number of idle connections Hikari tries to keep. It is not a guarantee.</p>
 <ul>
-<li>Tomcat request threads, Hikari connections and an outbound HTTP client's pool are different resources.</li>
-<li>Virtual threads let more request handlers wait without tying up as many platform threads.</li>
-<li>They do <strong>not</strong> add Hikari connections.</li>
-<li>They do <strong>not</strong> make MySQL finish work faster.</li>
+<li>Max 10, min 10: the pool is effectively fixed.</li>
+<li>Max 10, min 2: it grows under load and shrinks back after <code>idleTimeout</code>.</li>
+<li>Min 0: the next request after a quiet period pays the cost of opening a connection.</li>
+</ul>
+<p>Hikari defaults:</p>
+<ul>
+<li><code>maximumPoolSize</code>: 10</li>
+<li><code>minimumIdle</code>: equal to the maximum</li>
+<li><code>connectionTimeout</code>: 30 s</li>
+<li><code>idleTimeout</code>: 10 min</li>
+<li><code>maxLifetime</code>: 30 min</li>
+<li><code>keepaliveTime</code>: 2 min</li>
+</ul>
+<p>Example production-style settings from the lab:</p>
+<pre class="properties"><code>spring.datasource.hikari.maximum-pool-size=20
+spring.datasource.hikari.connection-timeout=10000
+spring.datasource.hikari.idle-timeout=300000
+spring.datasource.hikari.max-lifetime=1500000
+spring.datasource.hikari.leak-detection-threshold=30000</code></pre>
+<p>These are example lab values, not recommendations:</p>
+<ul>
+<li>The 30-second leak threshold tracks how long a caller has borrowed a connection.</li>
+<li>The 25-minute max lifetime tracks the connection's age.</li>
+<li>Idle timeout affects eligible idle connections above the minimum idle target.</li>
 </ul>
 <h3 id="a-connection-pool-is-not-a-thread-pool">A connection pool is not a
 thread pool</h3>
@@ -176,6 +202,12 @@ thread pool</h3>
 <code>SQLTransientConnectionException</code> →
 <code>CannotCreateTransactionException: Could not open JPA EntityManager
 for transaction</code> → HTTP 500.</li>
+</ul>
+<ul>
+<li>Tomcat request threads, Hikari connections and an outbound HTTP client's pool are different resources.</li>
+<li>Virtual threads let more request handlers wait without tying up as many platform threads.</li>
+<li>They do <strong>not</strong> add Hikari connections.</li>
+<li>They do <strong>not</strong> make MySQL finish work faster.</li>
 </ul>
 <h3 id="size-the-pool-against-the-database">Size the pool against the
 database</h3>
@@ -243,6 +275,27 @@ rise and fall between one-second samples.</td>
 <li>Cutting the sleep to 1 s made all 10 succeed without adding a single connection.</li>
 <li>So shorten transactions before you grow the pool.</li>
 </ul>
+<p>Before raising the maximum, find out why connections are held:</p>
+<ul>
+<li>Slow queries.</li>
+<li>Long transactions, especially an external API call or sleep inside <code>@Transactional</code>.</li>
+<li>Leaks.</li>
+<li>An overloaded database.</li>
+</ul>
+<p>Numbers to watch before you change the size:</p>
+<ul>
+<li>Acquisition wait time (<code>hikaricp.connections.acquire</code>).</li>
+<li>Query time.</li>
+<li>Transaction duration (<code>hikaricp.connections.usage</code>).</li>
+<li>Database CPU and memory.</li>
+</ul>
+<ul>
+<li>A bigger pool against a struggling database adds concurrent queries and can make it slower.</li>
+<li>In an earlier lab, five connections produced a Hikari timeout during a request burst.</li>
+<li>Ten connections completed the same test workload.</li>
+<li>The five-versus-ten lab changed how many requests could enter at once.</li>
+<li>It did not prove that ten is a production optimum.</li>
+</ul>
 <p>Two different errors look alike in the logs:</p>
 <ul>
 <li><code>HikariPool-1 - Connection is not available, request timed out
@@ -275,8 +328,6 @@ curl -s localhost:8080/actuator/metrics/hikaricp.connections.pending</code></pre
 <li><code>hikaricp.connections.timeout</code>: how many borrowers gave up waiting.</li>
 <li><code>hikaricp.connections.acquire</code>: how long borrowers waited to get a connection.</li>
 <li><code>hikaricp.connections.usage</code>: how long connections stayed borrowed (roughly transaction length).</li>
-<li><code>executor.active</code>, <code>executor.queued</code>, <code>executor.pool.size</code>: the Spring task executor's busy threads, queued tasks and size.</li>
-<li><code>jvm.threads.live</code>, <code>jvm.threads.peak</code>, <code>jvm.threads.states</code>: JVM thread counts, so you can tell thread exhaustion from connection exhaustion.</li>
 </ul>
 <ul>
 <li>Compare the app's active and pending counts with MySQL's running queries.</li>
@@ -286,46 +337,6 @@ curl -s localhost:8080/actuator/metrics/hikaricp.connections.pending</code></pre
 <li>Lowering <code>max_connections</code> does not disconnect connections that are already open. It only refuses new ones above the limit.</li>
 <li>Don't set it below what current clients need, or pools that reconnect later get <code>Too many connections</code>.</li>
 <li>On GCP Cloud SQL, <code>max_connections</code> is a database flag set in the console. If MySQL runs on your own Compute Engine VM, set it in <code>my.cnf</code>.</li>
-<li>A Hibernate log ID such as HHH000247 needs its nearby message and cause to identify the real failure.</li>
-</ul>
-<p>Before raising the maximum, find out why connections are held:</p>
-<ul>
-<li>Slow queries.</li>
-<li>Long transactions, especially an external API call or sleep inside <code>@Transactional</code>.</li>
-<li>Leaks.</li>
-<li>An overloaded database.</li>
-</ul>
-<p>Numbers to watch before you change the size:</p>
-<ul>
-<li>Acquisition wait time (<code>hikaricp.connections.acquire</code>).</li>
-<li>Query time.</li>
-<li>Transaction duration (<code>hikaricp.connections.usage</code>).</li>
-<li>Database CPU and memory.</li>
-</ul>
-<ul>
-<li>A bigger pool against a struggling database adds concurrent queries and can make it slower.</li>
-<li>The five-versus-ten lab changed how many requests could enter at once.</li>
-<li>It did not prove that ten is a production optimum.</li>
-</ul>
-<p>Other clients manage connections differently:</p>
-<ul>
-<li><strong>Redis (Lettuce):</strong> usually shares a few connections, with optional pooling.</li>
-<li><strong>RabbitMQ:</strong> keeps long-lived connections, and Spring caches channels.</li>
-<li><strong>NATS:</strong> uses one long-lived multiplexed connection.</li>
-<li><strong>HTTP clients</strong> for Keycloak, FCM or other REST APIs keep their own HTTP connection pools.</li>
-</ul>
-<p>Example production-style settings from the lab:</p>
-<pre class="properties"><code>spring.datasource.hikari.maximum-pool-size=20
-spring.datasource.hikari.connection-timeout=10000
-spring.datasource.hikari.idle-timeout=300000
-spring.datasource.hikari.max-lifetime=1500000
-spring.datasource.hikari.leak-detection-threshold=30000</code></pre>
-<p>These are example lab values, not recommendations:</p>
-<ul>
-<li>The 30-second leak threshold tracks how long a caller has borrowed a connection.</li>
-<li>The 25-minute max lifetime tracks the connection's age.</li>
-<li>Hikari retires an in-use connection only after it is returned.</li>
-<li>Idle timeout affects eligible idle connections above the minimum idle target.</li>
 </ul>
 <h3 id="run-the-connection-hold-example">Run the connection hold
 example</h3>
@@ -429,21 +440,6 @@ done</code></pre>
 <li>Read the Hikari metrics (<code>hikaricp.connections.max</code>) to confirm the pool size.</li>
 <li>Read the first exception in the log, not the last one.</li>
 </ul>
-<p><code>minimumIdle</code> is the number of idle connections Hikari tries to keep. It is not a guarantee.</p>
-<ul>
-<li>Max 10, min 10: the pool is effectively fixed.</li>
-<li>Max 10, min 2: it grows under load and shrinks back after <code>idleTimeout</code>.</li>
-<li>Min 0: the next request after a quiet period pays the cost of opening a connection.</li>
-</ul>
-<p>Hikari defaults:</p>
-<ul>
-<li><code>maximumPoolSize</code>: 10</li>
-<li><code>minimumIdle</code>: equal to the maximum</li>
-<li><code>connectionTimeout</code>: 30 s</li>
-<li><code>idleTimeout</code>: 10 min</li>
-<li><code>maxLifetime</code>: 30 min</li>
-<li><code>keepaliveTime</code>: 2 min</li>
-</ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>Acquisition timeout (<code>connectionTimeout</code>) covers only getting a connection, not query or transaction time.</li><li>Pool size is per pool, per app instance; the database sees the sum of all pools against <code>max_connections</code> (151 by default in MySQL).</li><li>Thread exhaustion and connection exhaustion are different: many idle threads can wait on a few busy connections.</li><li>Virtual threads do not add connections or make MySQL faster.</li><li>"Connection is not available" comes from Hikari; "Too many connections" comes from MySQL.</li><li>Before growing the pool, look for slow queries, long transactions, leaks or an overloaded database; keep external calls outside <code>@Transactional</code>.</li><li>"All 20 Hikari connections are busy and 100 threads are waiting" is connection-pool exhaustion. Check query time, transaction duration, leaks and database health before raising the pool size.</li><li>One pool per instance is shared by all threads; shorter transactions let each connection serve more requests.</li></ul></div>
 <h2 id="acid-and-the-difference-between-flush-and-commit">ACID and the
 difference between flush and commit</h2>
@@ -514,8 +510,6 @@ failures within the database's durability guarantees.</li>
 </table>
 <ul>
 <li>A transaction can flush and then roll back.</li>
-<li>In my event-listener commit run, BEFORE_COMMIT printed before Hibernate printed the INSERT.</li>
-<li>That shows the earlier save call had not yet flushed the insert.</li>
 </ul>
 <p>Three separate steps end a unit of database work:</p>
 <ul>
@@ -942,6 +936,8 @@ alt="Transaction listener phases on commit and rollback" /></p>
 <li>A plain synchronous <code>EventListener</code> can run as soon as the event is published.</li>
 <li>A <code>TransactionalEventListener</code> registers with the surrounding transaction and runs at the chosen phase.</li>
 <li>In my commit run, I saw BEFORE_COMMIT and both successful completion callbacks.</li>
+<li>In that run, BEFORE_COMMIT printed before Hibernate printed the INSERT.</li>
+<li>That shows the earlier save call had not yet flushed the insert.</li>
 <li>I skipped the separate rollback run. Its behavior below is a documented scenario.</li>
 </ul>
 <table>

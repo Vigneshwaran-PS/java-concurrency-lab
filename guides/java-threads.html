@@ -66,14 +66,8 @@ scheduling</h2>
 <p>Who manages what:</p>
 <ul>
 <li>The CPU does not manage threads. It only executes instructions.</li>
-<li>The JVM manages Java <code>Thread</code> objects and schedules virtual threads onto carriers.</li>
+<li>The JVM manages Java <code>Thread</code> objects.</li>
 <li>The OS schedules native threads onto cores.</li>
-</ul>
-<p>The layers stack like this: <strong>virtual thread → carrier
-(platform thread) → OS thread → CPU core</strong>.</p>
-<ul>
-<li>The JVM picks the carrier.</li>
-<li>The OS picks the core.</li>
 </ul>
 <h3 id="kinds-of-threads">Kinds of threads and how they differ</h3>
 <p>Some thread names describe what a thread <strong>is</strong> (its type). Others describe what it is <strong>doing</strong> (its role).</p>
@@ -98,8 +92,6 @@ scheduling</h2>
 <ul>
 <li>Every worker in a normal pool (<code>Executors.newFixedThreadPool</code>, Tomcat, Spring <code>@Async</code>) is a <strong>platform</strong> thread.</li>
 <li>Every carrier is a platform thread. But a Tomcat worker or a pool worker is <strong>not</strong> a carrier.</li>
-<li>A name with <code>ForkJoinPool</code> and <code>worker</code> is not automatically a carrier. <code>commonPool</code> workers run <code>CompletableFuture</code> and parallel-stream tasks.</li>
-<li>With <code>spring.threads.virtual.enabled=true</code>, each request runs on a new <strong>virtual</strong> thread instead of a pooled platform worker.</li>
 <li>The deeper sections: <a href="#what-a-platform-thread-costs">platform thread cost</a>, <a href="#what-is-a-daemon-thread">daemon threads</a>, <a href="#executor-admission-capacity-and-backpressure">pool workers</a>, <a href="#carriers-and-the-virtual-thread-scheduler">carriers</a>.</li>
 </ul>
 <h3 id="concurrency-and-parallelism">Concurrency and parallelism</h3>
@@ -126,7 +118,6 @@ scheduling</h2>
 <li>The reservation is not all committed RAM.</li>
 <li>Still, 8,000 platform threads would reserve roughly 8 GB of stack, before heap, metaspace and the OS.</li>
 <li>That is why servers use bounded pools.</li>
-<li>Virtual threads keep their stacks in heap-allocated chunks, so you can create far more of them.</li>
 </ul>
 <p><strong>Common mistakes.</strong></p>
 <ul>
@@ -134,8 +125,6 @@ scheduling</h2>
 simultaneous execution, not how many threads can exist or wait.</li>
 <li>Assuming a busy thread owns a core. The OS can preempt it at any
 time.</li>
-<li>Reading carrier count or RAM as one another. Carrier count follows
-CPU count. RAM limits how many threads and objects fit in memory.</li>
 </ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>Cores limit how many threads run at the same instant, not how many can exist.</li>
@@ -150,7 +139,7 @@ Callable</h2>
 <ul>
 <li>A <strong>Thread</strong> is an execution path.</li>
 <li>A <strong>Runnable</strong> is a task whose <code>run()</code> method returns nothing.</li>
-<li>A <strong>Callable<V></strong> is a task whose <code>call()</code> method returns a value of type <code>V</code>.</li>
+<li>A <strong>Callable&lt;V&gt;</strong> is a task whose <code>call()</code> method returns a value of type <code>V</code>.</li>
 <li><code>call()</code> may also throw a checked exception.</li>
 </ul>
 <table>
@@ -559,9 +548,7 @@ consumer with wait() and notifyAll()</h3>
 <li>Reading BLOCKED as "blocked on I/O". BLOCKED only means waiting for
 a monitor. A thread waiting on a socket usually shows RUNNABLE.</li>
 <li>Thinking <code>join()</code> makes the target run. It makes the
-<em>caller</em> wait until the target terminates.
-<code>Future.get()</code> and <code>CompletableFuture.join()</code>
-also block the caller, until a result is ready.</li>
+<em>caller</em> wait until the target terminates.</li>
 <li>Expecting <code>sleep()</code> to release a lock. Only
 <code>wait()</code> releases the monitor it is called on.</li>
 <li>Calling <code>start()</code> twice. A thread runs once. The second
@@ -941,6 +928,7 @@ alt="Shared balance, circular wait, and consistent lock order" /></p>
 <li>The prevention demo acquired A then B in <strong>both</strong> workers (consistent lock order).</li>
 <li>If a start gate waits for both workers, put that gate <strong>before</strong> acquiring shared locks.</li>
 <li>Otherwise a worker may wait for a signal from a thread it is blocking from reaching the gate.</li>
+<li>That hang can exist without any lock cycle in the detector's output.</li>
 </ul>
 <h3 id="inspect-a-deadlock-in-a-running-jvm">Inspect a deadlock in a
 running JVM</h3>
@@ -950,9 +938,6 @@ jstack &lt;pid&gt;</code></pre>
 <li><code>jps -l</code> lists Java processes. <code>jstack &lt;pid&gt;</code> dumps their threads.</li>
 <li>In code, <code>ManagementFactory.getThreadMXBean().findDeadlockedThreads()</code> reports platform threads in a detected cycle.</li>
 <li>The cycle can be on monitors or on ownable synchronizers (such as <code>ReentrantLock</code>).</li>
-<li>In the prevention exercise, put the coordination latch before either worker takes its first lock.</li>
-<li>If one worker awaits the latch while holding the lock the other needs, the second worker cannot count down.</li>
-<li>That hang can exist without any lock cycle in the detector's output.</li>
 <li>For diagnostics, keep a deliberately deadlocked demo running long enough to collect the dump.</li>
 </ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
@@ -1053,6 +1038,9 @@ alt="Executor decision flowchart for core workers, queue admission, maximum size
 <li>The same two worker names appeared across all six tasks.</li>
 <li>An effectively unbounded queue generally keeps a pool at its core size.</li>
 <li>Under sustained overload, that lets queue latency and memory usage grow.</li>
+<li>Extra workers above core retire after <code>keepAliveTime</code>.</li>
+<li><code>allowCoreThreadTimeOut(true)</code> lets core workers retire too.</li>
+<li>So an idle-worker timeout can shrink a pool. No custom scheduler needs to destroy and recreate it.</li>
 </ul>
 <p>With <strong>core 2, max 4, queue 2</strong>, while accepted tasks are held open:</p>
 <ul>
@@ -1077,14 +1065,6 @@ submitting thread while the executor is running.
 <li>A task that waits for the submitter to release a latch can hang if it runs inline on that submitter.</li>
 </ul></li>
 </ul>
-<p>Example: 1,150 tasks arrive at a 100-worker pool with 1,000 queue slots.</p>
-<ul>
-<li>The first submission that finds everything full may run on the caller.</li>
-<li>A single caller waits for that task while the pool keeps draining.</li>
-<li>Each later submission sees whatever capacity exists at its own submission time.</li>
-<li>Fifty caller-run tasks in a row is possible but timing-dependent. It is not a fixed 500-second penalty.</li>
-<li>With several submitters, the delays and concurrency spread across those callers.</li>
-</ul>
 <p>Shutting a pool down:</p>
 <ul>
 <li><code>shutdown()</code> stops new submissions and lets accepted work finish.</li>
@@ -1092,9 +1072,6 @@ submitting thread while the executor is running.
 <li><code>awaitTermination()</code> waits up to a limit and returns false on timeout. The executor can still finish afterward.</li>
 <li><code>shutdownNow()</code> requests interruption of running tasks and returns tasks that never started.</li>
 <li><code>shutdownNow()</code> relies on cooperative interruption: tasks must react to it.</li>
-<li>For a long-lived Spring bean, Spring can own the executor lifecycle.</li>
-<li>An idle-worker timeout can shrink a pool. No custom scheduler needs to destroy and recreate it.</li>
-<li>Core-thread timeout needs explicit configuration.</li>
 </ul>
 <h3 id="run-the-complete-bounded-pool-example">Run the complete
 bounded-pool example</h3>
@@ -1168,6 +1145,9 @@ caller backpressure from the production example</h3>
 <li>The remaining 49 submissions are checked against the pool state when they arrive.</li>
 <li>They do not all have to run on the caller.</li>
 </ol>
+<ul>
+<li>Fifty caller-run tasks in a row is possible but timing-dependent. It is not a fixed 500-second penalty.</li>
+</ul>
 <pre class="java"><code>try (var pool = new java.util.concurrent.ThreadPoolExecutor(
         100, 100, 0, java.util.concurrent.TimeUnit.SECONDS,
         new java.util.concurrent.ArrayBlockingQueue&lt;&gt;(1_000),
@@ -1214,15 +1194,11 @@ pool isolation</h3>
 <li>Example: core 5, max 10, queue 100.</li>
 <li>1,000 tasks arrive before any finishes. They fill 10 workers and 100 slots.</li>
 <li>The other 890 are <strong>rejected</strong>, not waiting somewhere.</li>
-<li>An executor holds only the tasks you submit to it. It does not hold HTTP requests; those wait in Tomcat.</li>
 <li>With an unbounded queue nothing is rejected. Under sustained overload the queue keeps growing until the JVM runs out of memory (<code>OutOfMemoryError</code>).</li>
-<li>Extra workers above core retire after <code>keepAliveTime</code>.</li>
-<li><code>allowCoreThreadTimeOut(true)</code> lets core workers retire too.</li>
 </ul>
 <p>Separate pools isolate workloads.</p>
 <ul>
 <li>If payments and notifications have their own executors, slow notifications fill only their own queue.</li>
-<li>In Spring: two named <code>ThreadPoolTaskExecutor</code> beans, and <code>@Async("paymentExecutor")</code> or <code>@Async("notificationExecutor")</code>.</li>
 <li>The pools still share the same CPU and memory.</li>
 <li>40 threads across two pools are not 40 running at once on 8 cores.</li>
 </ul>
@@ -1377,9 +1353,7 @@ int taxValue = results.get(0).get(); // already done</code></pre>
 <ul>
 <li><code>invokeAll</code> blocks until every Callable finishes.</li>
 <li>It returns futures in <strong>submission</strong> order, not completion order.</li>
-<li><code>CompletableFuture.allOf(...)</code> does the same job without blocking until you call <code>join()</code>.</li>
 <li><code>get()</code> throws the checked <code>ExecutionException</code>.</li>
-<li><code>join()</code> throws the unchecked <code>CompletionException</code>.</li>
 <li>Block once on the group, then read each result.</li>
 </ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
@@ -1387,7 +1361,7 @@ int taxValue = results.get(0).get(); // already done</code></pre>
 <li>Failures arrive as <code>ExecutionException</code>; the real error is its cause.</li>
 <li>A timed <code>get()</code> limits the wait but does not cancel the task.</li>
 <li>Submit all independent tasks before the first <code>get()</code> so they overlap (about 3 s instead of 5 s here).</li>
-<li><code>invokeAll</code> returns futures in submission order; <code>join()</code> throws unchecked <code>CompletionException</code>.</li>
+<li><code>invokeAll</code> returns futures in submission order.</li>
 </ul></div>
 <h2
 id="completablefuture-for-independent-and-dependent-work">CompletableFuture
@@ -1543,22 +1517,7 @@ thread runs them</h3>
 <ul>
 <li><code>supplyAsync</code> without an executor runs on <code>ForkJoinPool.commonPool()</code>.</li>
 <li>Its workers are platform threads.</li>
-<li>They are not virtual thread carriers, even though the virtual thread scheduler is also a ForkJoinPool.</li>
 <li>Pass your own executor for blocking work, so it does not starve the common pool.</li>
-</ul>
-<p>Thread names help you tell them apart. All of these are platform threads:</p>
-<ul>
-<li><code>main</code></li>
-<li><code>pool-1-thread-1</code>: a ThreadPoolExecutor worker</li>
-<li><code>ForkJoinPool.commonPool-worker-1</code>: a common-pool worker</li>
-<li><code>http-nio-8080-exec-1</code>: a Tomcat worker</li>
-</ul>
-<p>Platform thread, worker and carrier are not three kinds of thread:</p>
-<ul>
-<li><strong>Platform thread</strong> is a type: a thread backed by an OS thread.</li>
-<li><strong>Worker</strong> is a role: a thread an executor uses to run tasks.</li>
-<li><strong>Carrier</strong> is also a role: a platform thread while it runs a mounted virtual thread.</li>
-<li>A name with <code>ForkJoinPool</code> and <code>worker</code> is not automatically a carrier. <code>commonPool</code> workers run CompletableFuture tasks; a separate ForkJoinPool instance carries virtual threads.</li>
 </ul>
 <p><strong>Common mistakes.</strong></p>
 <ul>
@@ -1572,6 +1531,7 @@ expecting them to overlap. Dependent stages run one after another.</li>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>thenApply transforms a value; thenCompose chains a call that returns a future (avoids nesting).</li>
 <li>thenCombine joins two independent results; allOf waits for a group (result is Void).</li>
+<li><code>join()</code> throws the unchecked <code>CompletionException</code>; <code>get()</code> throws the checked <code>ExecutionException</code>.</li>
 <li>exceptionally and handle recover from failure; whenComplete passes the result through unchanged.</li>
 <li><code>supplyAsync</code> without an executor uses <code>ForkJoinPool.commonPool()</code>: pass your own for blocking work.</li>
 <li>Dependent stages run one after another; only independent stages overlap.</li>
@@ -1921,6 +1881,30 @@ alt="Carrier behavior and two-permit semaphore groups" /></p>
 </ul>
 <table>
 <thead>
+<tr class="header">
+<th>Workload</th>
+<th>Benefit from virtual threads</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Waiting on a database, HTTP API, Redis or a queue</td>
+<td>Large. Waiting no longer holds a platform thread.</td>
+</tr>
+<tr class="even">
+<td>CPU-heavy calculation</td>
+<td>Little or none. A running virtual thread occupies its carrier, and
+there are still only as many cores.</td>
+</tr>
+<tr class="odd">
+<td>Limited downstream capacity, such as 20 Hikari connections</td>
+<td>None for that limit. More threads wait for the same 20
+connections.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
 <tr class="header"><th>Six one-second tasks (reported runs)</th><th>Time</th></tr>
 </thead>
 <tbody>
@@ -1945,8 +1929,6 @@ alt="Carrier behavior and two-permit semaphore groups" /></p>
 <li>The executor chose thread-per-task. The semaphore controlled provider concurrency.</li>
 <li>Acquire the permit <strong>before</strong> entering the try/finally that releases it.</li>
 <li>An interrupted acquisition has no permit to return.</li>
-<li>In a Spring MVC lab, all four HTTP handlers logged <code>isVirtual() == true</code>.</li>
-<li>Two logged successful provider calls. The HTTP statuses of the other two were not captured in my log excerpt.</li>
 </ul>
 <h3 id="carriers-and-the-virtual-thread-scheduler">Carriers and the
 virtual thread scheduler</h3>
@@ -1955,9 +1937,16 @@ virtual thread scheduler</h3>
 <li>By default there are about as many carriers as available processors.</li>
 <li>So an 8-core VM gets about 8 carriers, whatever its RAM.</li>
 <li>Every carrier is a platform thread. But a Tomcat worker or a pool worker is not a carrier.</li>
+<li>A name with <code>ForkJoinPool</code> and <code>worker</code> is not automatically a carrier. <code>commonPool</code> workers run <code>CompletableFuture</code> and parallel-stream tasks; a separate ForkJoinPool instance carries virtual threads.</li>
 <li>Carriers exist only to run virtual threads.</li>
 <li>The ForkJoinPool supplies the carrier workers. The scheduler decides which runnable virtual thread mounts on which carrier.</li>
 <li>A carrier is not tied to one virtual thread. With 4 carriers and 10 virtual threads: VT-2 unmounts, so VT-5 runs on carrier 2. Later VT-2 resumes on whichever carrier is free.</li>
+</ul>
+<p>The layers stack like this: <strong>virtual thread → carrier
+(platform thread) → OS thread → CPU core</strong>.</p>
+<ul>
+<li>The JVM picks the carrier.</li>
+<li>The OS picks the core.</li>
 </ul>
 <p>Take 8 carriers and 10,000 virtual threads that each call an API
 taking 2 seconds:</p>
@@ -1973,43 +1962,18 @@ all 10,000 are waiting.</li>
 resumes on <em>any</em> free carrier, not necessarily the one it
 started on.</li>
 </ol>
-<table>
-<thead>
-<tr class="header">
-<th>Workload</th>
-<th>Benefit from virtual threads</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>Waiting on a database, HTTP API, Redis or a queue</td>
-<td>Large. Waiting no longer holds a platform thread.</td>
-</tr>
-<tr class="even">
-<td>CPU-heavy calculation</td>
-<td>Little or none. A running virtual thread occupies its carrier, and
-there are still only as many cores.</td>
-</tr>
-<tr class="odd">
-<td>Limited downstream capacity, such as 20 Hikari connections</td>
-<td>None for that limit. More threads wait for the same 20
-connections.</td>
-</tr>
-</tbody>
-</table>
 <p>Changing the carrier count:</p>
 <ul>
 <li><code>-Djdk.virtualThreadScheduler.parallelism=16</code> sets the target number of carriers.</li>
 <li><code>-Djdk.virtualThreadScheduler.maxPoolSize</code> is the most the scheduler may add while carriers are pinned or blocked.</li>
 <li>Sixteen carriers on eight cores still give at most eight-way parallelism.</li>
 <li>More carriers only help when carriers are stuck in operations that cannot unmount.</li>
+<li>These are JVM options, not Spring properties.</li>
+<li>Do not read carrier count and RAM as one another. Carrier count follows CPU count. RAM limits how many threads and objects fit in memory.</li>
 </ul>
 <p><strong>Common mistakes.</strong></p>
 <ul>
 <li>Expecting virtual threads to make CPU-bound code faster.</li>
-<li>Assuming virtual threads are on by default in Spring Boot. They
-need Java 21+, Boot 3.2+ and
-<code>spring.threads.virtual.enabled=true</code>.</li>
 <li>Letting <code>main</code> exit early. Virtual threads are daemon
 threads, so wait for them, for example by closing the executor in
 try-with-resources. They have no name by default. Log
@@ -2092,19 +2056,6 @@ public class RequestLimitFilter implements Filter {
 <li>It suits synchronous handlers only. Async or streaming responses finish after <code>doFilter</code> returns.</li>
 <li>Other layers keep their own limits: the gateway's rate limits, Tomcat's connection limits, Hikari's pool and per-API semaphores.</li>
 </ul>
-<table>
-<thead>
-<tr class="header">
-<th>To configure</th>
-<th>Use</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd"><td>Tomcat platform workers</td><td><code>server.tomcat.threads.max</code>, <code>min-spare</code>, <code>max-queue-capacity</code></td></tr>
-<tr class="even"><td>Virtual request threads</td><td><code>spring.threads.virtual.enabled=true</code>. Tomcat's thread settings then have no effect.</td></tr>
-<tr class="odd"><td>Carrier count</td><td>JVM options <code>-Djdk.virtualThreadScheduler.parallelism</code> and <code>maxPoolSize</code>, not Spring properties</td></tr>
-</tbody>
-</table>
 <h3 id="check-cpu-concurrency-and-the-carrier-experiment">Check CPU
 concurrency and the carrier experiment</h3>
 <pre class="java"><code>System.out.println(&quot;Processors available to JVM: &quot; +
@@ -2133,7 +2084,6 @@ class name.</p>
 <li>Carriers default to about one per processor; a parked virtual thread can resume on any free carrier.</li>
 <li>Do not pool virtual threads: use <code>newVirtualThreadPerTaskExecutor()</code> and limit the scarce resource (semaphore, connection pool).</li>
 <li>Pinning keeps a carrier busy; on Java 21 blocking in <code>synchronized</code> pins, Java 24 (JEP 491) removed that case.</li>
-<li>Spring Boot needs Java 21+, Boot 3.2+ and <code>spring.threads.virtual.enabled=true</code>.</li>
 <li>Virtual threads are daemon threads with no name by default.</li>
 </ul></div>
 <h2 id="async-named-executors-and-virtual-http-handlers">@Async, named
@@ -2183,6 +2133,7 @@ alt="Tomcat, the named async pool, and CompletableFuture executor choices" /></p
 <li>Calling an <code>@Async</code> method from another Spring bean goes through that proxy.</li>
 <li>A direct call between methods on the same object normally bypasses the proxy, so it is not async.</li>
 <li>Use a named executor, <code>@Async("employeeExecutor")</code>, when that workload needs its own thread count, queue, rejection behavior or context decorator.</li>
+<li>To isolate payments from notifications (see <a href="#rejection-policies-and-pool-isolation">pool isolation</a>): two named <code>ThreadPoolTaskExecutor</code> beans, and <code>@Async("paymentExecutor")</code> or <code>@Async("notificationExecutor")</code>.</li>
 </ul>
 <table>
 <thead>
@@ -2219,6 +2170,8 @@ pool from the lab</td>
 </table>
 <ul>
 <li>I verified virtual HTTP handlers by logging <code>Thread.currentThread().isVirtual()</code> inside the payment service.</li>
+<li>In that Spring MVC lab, all four HTTP handlers logged <code>isVirtual() == true</code>.</li>
+<li>Two logged successful provider calls. The HTTP statuses of the other two were not captured in my log excerpt.</li>
 <li>The HTTP virtual-thread flag does not change an existing custom executor bean built with platform threads.</li>
 <li>The future’s type does not choose an executor either.</li>
 <li>If an async service already runs on the selected executor, it can return <code>CompletableFuture.completedFuture(result)</code> when done.</li>
@@ -2341,6 +2294,7 @@ with Little’s law</h3>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li><code>threads.max</code> caps request worker threads; <code>max-connections</code> caps open connections; <code>accept-count</code> is the OS backlog after that.</li>
 <li><code>min-spare</code> is a minimum pool size, not a reserve of idle workers.</li>
+<li>Virtual request threads need Java 21+, Boot 3.2+ and <code>spring.threads.virtual.enabled=true</code>; they are off by default.</li>
 <li>With virtual threads enabled, Tomcat's thread sizing settings no longer apply.</li>
 <li>Little’s law: L = λ × W (in-flight = arrival rate × time per request).</li>
 <li>200 threads × 5 s wait = at most 40 requests per second; fix it by shortening W, virtual threads, more instances or rate limits.</li>
