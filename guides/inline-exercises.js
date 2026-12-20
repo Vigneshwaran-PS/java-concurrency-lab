@@ -10,7 +10,14 @@ for (const slot of document.querySelectorAll('article .sim[data-sim]')) {
     url.hash = slot.dataset.sim;
     url.searchParams.set('embed', '1');
     url.searchParams.set('view', 'simple');
-    url.searchParams.set('v', '4'); // bump when simulator.html changes, so browsers load the new version
+    url.searchParams.set('v', '5'); // bump when simulator.html changes, so browsers load the new version
+    // Inside an example that already shows the code or the output, show only the steps.
+    const example = slot.closest('.example');
+    if (example) {
+        const outside = [...example.querySelectorAll('pre.java, p.label')].filter(node => !slot.contains(node));
+        if (outside.some(node => node.matches('pre.java'))) url.searchParams.set('nocode', '1');
+        if (outside.some(node => node.matches('p.label') && /^output/i.test(node.textContent.trim()))) url.searchParams.set('nooutput', '1');
+    }
 
     const panel = document.createElement('section');
     panel.className = 'inline-lab';

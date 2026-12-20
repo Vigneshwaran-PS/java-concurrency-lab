@@ -93,6 +93,7 @@ header h1{font-size:clamp(20px,2.5vw,30px);margin:0}
 .embedded-lab .slider-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px 16px}
 .embedded-lab #setup{padding:14px}
 
+.embedded-lab .guide-has-output{display:none!important}
 .embedded-lab .embedded-section{margin:14px 0 0}
 .embedded-lab .embedded-section h3{margin:0 0 8px;font-size:16px;color:var(--ink)}
 .embedded-lab .embedded-section .code{margin-top:0}
@@ -717,6 +718,9 @@ if(embedded){
  answer.open=true;
  const outputBox=el('outputBox');
  outputBox.classList.add('embed-output');
+ const params=new URLSearchParams(location.search);
+ if(params.get('nocode')==='1') codeBox.hidden=true;     // the guide shows the code above
+ if(params.get('nooutput')==='1') outputBox.classList.add('guide-has-output');
  panel.append(choices,question,codeBox,outputBox,settings,actions,el('timeline'),answer,board);
  content.replaceChildren(panel,supplemental);
  const observer=new ResizeObserver(()=>{
