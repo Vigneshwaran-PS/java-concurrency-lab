@@ -60,6 +60,7 @@ alt="Same worker reads old data unless the value is removed" /></p>
 <ul>
 <li>A <code>static</code> ThreadLocal field is one shared key for the whole app.</li>
 <li>Each thread reads and writes its <strong>own</strong> value for that key.</li>
+<li><code>remove()</code> clears only the calling thread's value. Other threads keep theirs, so each task must clean up on its own thread.</li>
 <li>Controller, service and filter code on the <strong>same</strong> thread see the same request context.</li>
 <li>Keep the ThreadLocal private behind small <code>set</code>, <code>get</code> and <code>clear</code> methods.</li>
 <li>Another thread gets its own initial value, usually <code>null</code>.</li>

@@ -7,6 +7,14 @@ Boot database transactions and connection pools</h1>
 <li>In another lab, the order endpoint returned HTTP 500, but async order-item rows survived.</li>
 </ul>
 <h2 id="what-does-a-transaction-hold">What does a transaction hold?</h2>
+<p>Why a connection pool exists at all:</p>
+<ul>
+<li>Opening a database connection is expensive: a TCP connection, authentication and session setup.</li>
+<li>Without a pool, every request does create connection → query → close.</li>
+<li>With a pool, the request borrows an open connection → queries → returns it for the next caller.</li>
+<li>HikariCP is Spring Boot's default JDBC pool when you use JDBC or JPA. You get it without adding anything.</li>
+<li>Other clients keep their own pools or connections (see <a href="#match-app-pool-metrics-to-mysql-activity">MySQL diagnostics</a>). Hikari covers only the JDBC database.</li>
+</ul>
 <p><strong>Example.</strong> Two connections and one waiting
 request.</p>
 <pre class="properties"><code>spring.datasource.hikari.maximum-pool-size=2
@@ -179,6 +187,9 @@ database</h3>
 <li>Each borrows a connection for a transaction and then returns it.</li>
 <li>If 100 requests need the database at once, 20 borrow and 80 wait.</li>
 <li>With 10,000 virtual threads, 9,980 wait.</li>
+<li>Each thread or request does <strong>not</strong> get its own pool. There is one pool per instance, shared by all threads.</li>
+<li>1,000 threads does not mean 1,000 connections. A thread holds a connection only while its transaction or query runs.</li>
+<li>A request waiting on an external API outside a transaction holds no connection.</li>
 </ul>
 <p>The database sees the sum of every pool:</p>
 <ul>
@@ -186,6 +197,20 @@ database</h3>
 <li>Add other services, Workbench, Metabase, batch jobs and admin sessions.</li>
 <li>Each pool can look fine alone while the total passes MySQL's <code>max_connections</code> (151 by default).</li>
 <li>Treat pool size as a database-wide budget and keep a reserve.</li>
+<li>If you never set the pool size, each instance gets Hikari's default of 10, so 10 instances open up to 100 connections.</li>
+</ul>
+<p>A worked budget, when MySQL allows 200 connections:</p>
+<ul>
+<li>Three app instances × 20 = 60 connections.</li>
+<li>Keep about 20 for admin tools, Workbench, batch jobs and other services.</li>
+<li>That leaves about 120 spare, so there is room to add instances later.</li>
+<li>Check the real peak with <code>SHOW GLOBAL STATUS LIKE 'Max_used_connections';</code> (see <a href="#match-app-pool-metrics-to-mysql-activity">MySQL diagnostics</a>).</li>
+</ul>
+<p>There are two separate limits:</p>
+<ul>
+<li>App side: Hikari's <code>maximum-pool-size</code>, per instance.</li>
+<li>Database side: MySQL's <code>max_connections</code>, for all clients together.</li>
+<li>Example: all 20 Hikari connections are busy and 100 threads wait, while MySQL could accept more. The bottleneck is Hikari, not MySQL.</li>
 </ul>
 <table>
 <thead>
@@ -211,6 +236,13 @@ rise and fall between one-second samples.</td>
 </tr>
 </tbody>
 </table>
+<p>Shorter hold time means more requests per connection:</p>
+<ul>
+<li>A connection held for 1 s can serve five times more requests than one held for 5 s.</li>
+<li>In the lab (pool 5, 10 concurrent requests, 3 s acquisition timeout), a 5 s sleep inside the transaction caused timeouts.</li>
+<li>Cutting the sleep to 1 s made all 10 succeed without adding a single connection.</li>
+<li>So shorten transactions before you grow the pool.</li>
+</ul>
 <p>Two different errors look alike in the logs:</p>
 <ul>
 <li><code>HikariPool-1 - Connection is not available, request timed out
@@ -226,14 +258,34 @@ to MySQL activity</h3>
 <pre class="sql"><code>SHOW VARIABLES LIKE 'max_connections';
 SHOW STATUS LIKE 'Threads_connected';  -- all clients, not only this app
 SHOW STATUS LIKE 'Threads_running';    -- executing right now
-SHOW FULL PROCESSLIST;                 -- Sleep = idle pooled connection</code></pre>
+SHOW FULL PROCESSLIST;                 -- Sleep = idle pooled connection
+SHOW GLOBAL STATUS LIKE 'Max_used_connections';  -- peak since MySQL started</code></pre>
+<ul>
+<li>In <code>PROCESSLIST</code>, <code>Command = Query</code> means the connection is executing a statement now.</li>
+<li>The <code>Time</code> column is how many seconds the connection has been in its current state.</li>
+<li><code>Max_used_connections</code> shows the highest number of connections reached, so you size against the real peak, not a guess.</li>
+</ul>
 <pre class="bash"><code>curl -s localhost:8080/actuator/metrics/hikaricp.connections.active
 curl -s localhost:8080/actuator/metrics/hikaricp.connections.pending</code></pre>
+<p>Useful Actuator metric names (append to <code>/actuator/metrics/</code>):</p>
+<ul>
+<li><code>hikaricp.connections</code>: total connections in the pool.</li>
+<li><code>hikaricp.connections.active</code>, <code>.idle</code>, <code>.pending</code>: borrowed, free, and threads waiting.</li>
+<li><code>hikaricp.connections.max</code>, <code>.min</code>: the configured maximum and minimum idle.</li>
+<li><code>hikaricp.connections.timeout</code>: how many borrowers gave up waiting.</li>
+<li><code>hikaricp.connections.acquire</code>: how long borrowers waited to get a connection.</li>
+<li><code>hikaricp.connections.usage</code>: how long connections stayed borrowed (roughly transaction length).</li>
+<li><code>executor.active</code>, <code>executor.queued</code>, <code>executor.pool.size</code>: the Spring task executor's busy threads, queued tasks and size.</li>
+<li><code>jvm.threads.live</code>, <code>jvm.threads.peak</code>, <code>jvm.threads.states</code>: JVM thread counts, so you can tell thread exhaustion from connection exhaustion.</li>
+</ul>
 <ul>
 <li>Compare the app's active and pending counts with MySQL's running queries.</li>
 <li>A <code>Sleep</code> row is a pooled connection kept for reuse, not waste.</li>
 <li><code>SET GLOBAL max_connections = 200</code> lasts only until a restart.</li>
 <li><code>SET PERSIST</code> survives a restart.</li>
+<li>Lowering <code>max_connections</code> does not disconnect connections that are already open. It only refuses new ones above the limit.</li>
+<li>Don't set it below what current clients need, or pools that reconnect later get <code>Too many connections</code>.</li>
+<li>On GCP Cloud SQL, <code>max_connections</code> is a database flag set in the console. If MySQL runs on your own Compute Engine VM, set it in <code>my.cnf</code>.</li>
 <li>A Hibernate log ID such as HHH000247 needs its nearby message and cause to identify the real failure.</li>
 </ul>
 <p>Before raising the maximum, find out why connections are held:</p>
@@ -242,6 +294,13 @@ curl -s localhost:8080/actuator/metrics/hikaricp.connections.pending</code></pre
 <li>Long transactions, especially an external API call or sleep inside <code>@Transactional</code>.</li>
 <li>Leaks.</li>
 <li>An overloaded database.</li>
+</ul>
+<p>Numbers to watch before you change the size:</p>
+<ul>
+<li>Acquisition wait time (<code>hikaricp.connections.acquire</code>).</li>
+<li>Query time.</li>
+<li>Transaction duration (<code>hikaricp.connections.usage</code>).</li>
+<li>Database CPU and memory.</li>
 </ul>
 <ul>
 <li>A bigger pool against a struggling database adds concurrent queries and can make it slower.</li>
@@ -276,6 +335,20 @@ Actuator. Add these properties to the local lab configuration.</p>
 spring.datasource.hikari.minimum-idle=2
 spring.datasource.hikari.connection-timeout=1000
 management.endpoints.web.exposure.include=health,metrics</code></pre>
+<p>Project setup:</p>
+<ul>
+<li>Dependencies: <code>spring-boot-starter-webmvc</code>, <code>spring-boot-starter-data-jpa</code>, <code>mysql-connector-j</code> (runtime scope) and <code>spring-boot-starter-actuator</code>.</li>
+<li>Use one web starter, not both <code>spring-boot-starter-web</code> and <code>spring-boot-starter-webmvc</code>.</li>
+<li>Don't pin starter versions. The Spring Boot parent manages them, so mixed versions can't sneak in.</li>
+</ul>
+<pre class="properties"><code>spring.datasource.url=jdbc:mysql://127.0.0.1:3306/con_pool?createDatabaseIfNotExist=true
+spring.datasource.driver-class-name=com.mysql.cj.jdbc.Driver
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true</code></pre>
+<ul>
+<li><code>createDatabaseIfNotExist=true</code> creates the <code>con_pool</code> schema on first connect.</li>
+<li><code>ddl-auto=update</code> creates the tables from your entities; <code>show-sql</code> prints each SQL statement.</li>
+</ul>
 <p>Have a controller call <code>holdConnection()</code> on this separate
 bean. The SQL statement ensures the method actually needs a
 connection.</p>
@@ -298,6 +371,38 @@ public class PoolLabService {
         return &quot;Done&quot;;
     }
 }</code></pre>
+<p>A JPA version of the same lab works the same way. Spring Data generates <code>findAll</code>, <code>save</code> and <code>findById</code> at runtime:</p>
+<pre class="java"><code>@Entity
+public class Employee {
+    @Id @GeneratedValue
+    private Long id;
+    private String name;
+}
+
+public interface EmployeeRepository extends JpaRepository&lt;Employee, Long&gt; {}
+
+// In the @Transactional service: call employeeRepository.findAll(), then sleep
+@GetMapping(&quot;/test&quot;)
+public String test() throws InterruptedException {
+    return poolLabService.holdConnection();
+}</code></pre>
+<p>You don't need JMeter or Postman to send concurrent requests. A bash loop is enough:</p>
+<pre class="bash"><code>for i in {1..4}; do
+  (curl -s http://127.0.0.1:8080/test &gt;/dev/null; echo &quot;Request $i finished&quot;) &amp;
+done
+wait</code></pre>
+<ul>
+<li><code>&amp;</code> runs each <code>curl</code> in the background, so all requests start at almost the same time.</li>
+<li><code>wait</code> blocks until every background request has finished.</li>
+<li>Change <code>4</code> to <code>10</code> for a bigger burst.</li>
+</ul>
+<p>In a second terminal, watch the pool once a second while the loop runs:</p>
+<pre class="bash"><code>while true; do
+  curl -s localhost:8080/actuator/metrics/hikaricp.connections.active
+  curl -s localhost:8080/actuator/metrics/hikaricp.connections.idle
+  curl -s localhost:8080/actuator/metrics/hikaricp.connections.pending
+  echo; sleep 1
+done</code></pre>
 <p><strong>Exercise.</strong></p>
 <ol>
 <li>Map a local GET endpoint to the service.</li>
@@ -317,6 +422,13 @@ public class PoolLabService {
 <li>Lesson: HTTP request time and connection hold time are different numbers.</li>
 <li>Keep slow work, external calls and sleeps outside the transaction.</li>
 </ul>
+<p>If a run contradicts your prediction, first check that the change really applied:</p>
+<ul>
+<li>Restart the app after changing properties or code.</li>
+<li>Re-check the server value with <code>SHOW GLOBAL VARIABLES LIKE 'max_connections';</code>.</li>
+<li>Read the Hikari metrics (<code>hikaricp.connections.max</code>) to confirm the pool size.</li>
+<li>Read the first exception in the log, not the last one.</li>
+</ul>
 <p><code>minimumIdle</code> is the number of idle connections Hikari tries to keep. It is not a guarantee.</p>
 <ul>
 <li>Max 10, min 10: the pool is effectively fixed.</li>
@@ -332,7 +444,7 @@ public class PoolLabService {
 <li><code>maxLifetime</code>: 30 min</li>
 <li><code>keepaliveTime</code>: 2 min</li>
 </ul>
-<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>Acquisition timeout (<code>connectionTimeout</code>) covers only getting a connection, not query or transaction time.</li><li>Pool size is per pool, per app instance; the database sees the sum of all pools against <code>max_connections</code> (151 by default in MySQL).</li><li>Thread exhaustion and connection exhaustion are different: many idle threads can wait on a few busy connections.</li><li>Virtual threads do not add connections or make MySQL faster.</li><li>"Connection is not available" comes from Hikari; "Too many connections" comes from MySQL.</li><li>Before growing the pool, look for slow queries, long transactions, leaks or an overloaded database; keep external calls outside <code>@Transactional</code>.</li></ul></div>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>Acquisition timeout (<code>connectionTimeout</code>) covers only getting a connection, not query or transaction time.</li><li>Pool size is per pool, per app instance; the database sees the sum of all pools against <code>max_connections</code> (151 by default in MySQL).</li><li>Thread exhaustion and connection exhaustion are different: many idle threads can wait on a few busy connections.</li><li>Virtual threads do not add connections or make MySQL faster.</li><li>"Connection is not available" comes from Hikari; "Too many connections" comes from MySQL.</li><li>Before growing the pool, look for slow queries, long transactions, leaks or an overloaded database; keep external calls outside <code>@Transactional</code>.</li><li>"All 20 Hikari connections are busy and 100 threads are waiting" is connection-pool exhaustion. Check query time, transaction duration, leaks and database health before raising the pool size.</li><li>One pool per instance is shared by all threads; shorter transactions let each connection serve more requests.</li></ul></div>
 <h2 id="acid-and-the-difference-between-flush-and-commit">ACID and the
 difference between flush and commit</h2>
 <p><strong>Example.</strong> Flush an order insert and force
@@ -404,6 +516,17 @@ failures within the database's durability guarantees.</li>
 <li>A transaction can flush and then roll back.</li>
 <li>In my event-listener commit run, BEFORE_COMMIT printed before Hibernate printed the INSERT.</li>
 <li>That shows the earlier save call had not yet flushed the insert.</li>
+</ul>
+<p>Three separate steps end a unit of database work:</p>
+<ul>
+<li><strong>Flush:</strong> send pending SQL to the database.</li>
+<li><strong>Commit:</strong> finish the transaction and make its changes final.</li>
+<li><strong>Release:</strong> return the connection to the pool.</li>
+<li>A plain <code>SELECT</code> has nothing to flush. It only reads.</li>
+<li>Without a service-level <code>@Transactional</code>, each repository call runs its own short transaction.</li>
+<li>That transaction commits and the connection goes back to the pool right after the query.</li>
+<li>A sleep after the query then blocks only the thread, not a connection.</li>
+<li>With <code>@Transactional</code> on the service, commit and release wait until the method returns, so the sleep holds the connection.</li>
 </ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>ACID: atomicity, consistency, isolation, durability.</li><li>Flush sends SQL to the database; commit makes it final.</li><li>A flushed INSERT can still be rolled back, so seeing INSERT in the log does not prove a commit.</li><li>Managed entities are dirty-checked, so changes can flush without an explicit second save.</li></ul></div>
 <h2 id="isolation-with-concrete-reads">Isolation with concrete
@@ -851,8 +974,20 @@ undo.</td>
 <ul>
 <li>AFTER_COMMIT and AFTER_COMPLETION can log in either order unless you order the listeners.</li>
 <li>A database write from an after-commit callback needs a suitable new transaction.</li>
+<li>Use <code>Propagation.REQUIRES_NEW</code> on that listener. The original transaction has already committed, so there is nothing left to join.</li>
+<li>AFTER_COMMIT decides <strong>when</strong> the listener runs. <code>@Async(&quot;paymentExecutor&quot;)</code> decides <strong>where</strong>: which thread runs it.</li>
 <li>An in-process callback has only process-local delivery guarantees.</li>
 <li>If the follow-up must survive an app crash between commit and delivery, use an outbox: a different design with persistent handoff.</li>
+</ul>
+<pre class="java"><code>@Async(&quot;paymentExecutor&quot;)
+@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+@Transactional(propagation = Propagation.REQUIRES_NEW)
+public void recordPayment(OrderCreatedEvent event) {
+    paymentRepo.save(new Payment(event.orderId()));
+}</code></pre>
+<ul>
+<li>The order request thread returns as soon as the order commits.</li>
+<li>A <code>paymentExecutor</code> thread runs the listener in its own new transaction.</li>
 </ul>
 <p>Add these methods to the same listener bean alongside the existing
 <code>afterCommit</code> method to see the other callbacks.</p>
