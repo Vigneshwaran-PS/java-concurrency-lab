@@ -18,6 +18,8 @@ Boot database transactions and connection pools</h1>
 <li>Both run on JDBC connections.</li>
 </ul></li>
 </ul>
+<figure class="diagram"><svg viewBox="0 0 800 236" role="img" aria-labelledby="db-basic-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="db-basic-t">A request thread borrows one connection from the Hikari pool, runs a transaction on it (begin, SQL, commit or rollback), then returns the connection to the pool.</title><defs><marker id="db-basic-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="234" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >One request: borrow a connection, run one transaction on it, give it back</text><rect x="12" y="46" width="176" height="62" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="100.0" y="74.0" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >1. Request thread</text><text x="100.0" y="91.0" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >a Tomcat thread runs</text><rect x="212" y="46" width="176" height="62" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="300.0" y="74.0" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >2. Borrow</text><text x="300.0" y="91.0" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >takes a free connection</text><rect x="412" y="46" width="176" height="62" rx="10" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="500.0" y="74.0" font-size="12.5" font-weight="700" fill="#1d4580" text-anchor="middle" >3. Transaction</text><text x="500.0" y="91.0" font-size="11.5" font-weight="400" fill="#1d4580" text-anchor="middle" >BEGIN → SQL → COMMIT</text><rect x="612" y="46" width="176" height="62" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="700.0" y="74.0" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >4. Return</text><text x="700.0" y="91.0" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >connection back to pool</text><line x1="188" y1="77" x2="210" y2="77" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#db-basic-ah)"/><line x1="388" y1="77" x2="410" y2="77" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#db-basic-ah)"/><line x1="588" y1="77" x2="610" y2="77" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#db-basic-ah)"/><rect x="212" y="132" width="376" height="40" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="228" y="157" font-size="12" font-weight="700" fill="#17323b" text-anchor="start" >Hikari pool</text><rect x="320" y="140" width="78" height="24" rx="12" fill="#23816d" stroke="none" stroke-width="1"/><text x="359" y="156" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >conn 1</text><rect x="406" y="140" width="78" height="24" rx="12" fill="#23816d" stroke="none" stroke-width="1"/><text x="445" y="156" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >conn 2</text><rect x="492" y="140" width="78" height="24" rx="12" fill="#23816d" stroke="none" stroke-width="1"/><text x="531" y="156" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >conn 3</text><line x1="212" y1="196" x2="588" y2="196" stroke="#e0a83d" stroke-width="3"/><line x1="212" y1="190" x2="212" y2="202" stroke="#e0a83d" stroke-width="2"/><line x1="588" y1="190" x2="588" y2="202" stroke="#e0a83d" stroke-width="2"/><text x="400" y="220" font-size="11.5" font-weight="600" fill="#6b4a00" text-anchor="middle" >the connection is held from borrow to return (counts as active)</text></svg><figcaption>A request thread borrows one connection, runs its transaction on it, then returns it to the pool.</figcaption></figure>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>A connection is the network link to the database; a transaction is a group of SQL statements on one connection.</li><li>Commit saves the whole group; rollback undoes the whole group.</li><li><code>@Transactional</code> commits on normal return and rolls back on a runtime exception.</li><li>The request thread holds the borrowed connection until the transaction ends, then returns it to the pool.</li></ul></div>
 
 <h2 id="what-does-a-transaction-hold">What does a transaction hold?</h2>
 <p>Why a connection pool exists at all:</p>
@@ -44,7 +46,7 @@ spring.datasource.hikari.connection-timeout=1000</code></pre>
 <h4 id="example-hikari-pool-timeout">Example: The third request waits for a pool connection</h4>
 <p><strong>Question:</strong> Two transactions hold both connections for three seconds. When can the third request run SQL?</p>
 <div class="sim" data-sim="#hikari" data-title="The third request waits for a pool connection"></div>
-<p class="label">What the code does</p>
+<p class="label">Code explanation</p>
 <ul>
 <li><code>maximum-pool-size=2</code>: the Hikari pool has only 2 database connections in total.</li>
 <li><code>connection-timeout=1000</code>: a request waits at most 1000 ms for a free connection. After that, Hikari throws an error.</li>
@@ -78,7 +80,7 @@ spring.datasource.hikari.connection-timeout=1000</code></pre>
 </ul></li>
 <li>The third request never runs SQL. It would need a free connection before 1000 ms, but the first one only comes back at 3000 ms.</li>
 </ul>
-<p class="label">Remember</p>
+<p class="label">Key points for interviews</p>
 <ul>
 <li>A transaction keeps its connection until commit or rollback, even while the code is sleeping or doing non-database work.</li>
 <li>"Active" counts borrowed connections, including transactions that are idle in application code.</li>
@@ -162,6 +164,107 @@ statements.</td>
 <ul>
 <li>A two-connection test log showed a full pool and one waiter, but no acquisition timeout in that excerpt.</li>
 </ul>
+<p>Turn on the pool's DEBUG log to see its state while the app runs:</p>
+<pre class="properties"><code>logging.level.com.zaxxer.hikari.pool.HikariPool=DEBUG</code></pre>
+<ul>
+<li>Every 30 seconds (Hikari's default housekeeping period) the pool prints one line: <code>Pool stats (total=…, idle=…, active=…, waiting=…)</code>.</li>
+<li><code>total=5/5</code>: connections that exist / <code>maximumPoolSize</code>.</li>
+<li><code>idle=2/5</code>: free connections / <code>minimumIdle</code>.</li>
+<li><code>active</code>: borrowed right now. <code>waiting</code>: threads waiting to borrow one.</li>
+<li><code>Connection not added, stats (…)</code>: Hikari tried to open one more connection, but <code>total</code> was already at the maximum, so it did not.</li>
+</ul>
+<div class="example">
+<h4 id="example-hikari-pool-stats-under-load">Example: Pool stats with 3, 5 and 8 requests at once</h4>
+<p><strong>Question:</strong> With <code>maximumPoolSize=5</code> and <code>minimumIdle=5</code>, what does the DEBUG log show at startup, and with 3, 5 and 8 requests at the same time?</p>
+<pre class="properties"><code>spring.datasource.hikari.maximum-pool-size=5
+spring.datasource.hikari.minimum-idle=5
+spring.datasource.hikari.connection-timeout=5000
+logging.level.com.zaxxer.hikari.pool.HikariPool=DEBUG</code></pre>
+<pre class="java"><code>@Service
+public class PoolLabService {
+    private final JdbcTemplate jdbc;
+
+    public PoolLabService(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Transactional
+    public String holdConnection() throws InterruptedException {
+        jdbc.queryForObject(&quot;SELECT 1&quot;, Integer.class);
+        Thread.sleep(3_000);
+        return &quot;Done&quot;;
+    }
+}
+
+@RestController
+public class PoolLabController {
+    private final PoolLabService poolLabService;
+
+    public PoolLabController(PoolLabService poolLabService) {
+        this.poolLabService = poolLabService;
+    }
+
+    @GetMapping(&quot;/test&quot;)
+    public String test() throws InterruptedException {
+        return poolLabService.holdConnection();
+    }
+}</code></pre>
+<p class="label">Output</p>
+<ul>
+<li>Real run: Java 21, Spring Boot 4.0.1, H2 in memory instead of MySQL.</li>
+<li>3, then 5, then 8 concurrent <code>curl</code> calls to <code>/test</code>, a few seconds apart.</li>
+<li>The run added <code>-Dcom.zaxxer.hikari.housekeeping.periodMs=1000</code> to get a stats line every second instead of every 30 s.</li>
+<li>Timestamps, thread and logger names and repeated lines are cut.</li>
+</ul>
+<pre><code># Startup
+HikariPool-1 - Added connection conn0: url=jdbc:h2:mem:lab user=SA
+HikariPool-1 - Added connection conn1: url=jdbc:h2:mem:lab user=SA
+HikariPool-1 - Added connection conn2: url=jdbc:h2:mem:lab user=SA
+HikariPool-1 - Added connection conn3: url=jdbc:h2:mem:lab user=SA
+HikariPool-1 - Added connection conn4: url=jdbc:h2:mem:lab user=SA
+HikariPool-1 - Pool stats (total=5/5, idle=5/5, active=0, waiting=0)
+
+# 3 requests at once
+HikariPool-1 - Connection not added, stats (total=5/5, idle=2/5, active=3, waiting=0)
+HikariPool-1 - Pool stats (total=5/5, idle=2/5, active=3, waiting=0)
+
+# 5 requests at once
+HikariPool-1 - Pool stats (total=5/5, idle=0/5, active=5, waiting=0)
+
+# 8 requests at once
+HikariPool-1 - Connection not added, stats (total=5/5, idle=0/5, active=5, waiting=3)
+HikariPool-1 - Pool stats (total=5/5, idle=0/5, active=5, waiting=3)
+HikariPool-1 - Pool stats (total=5/5, idle=2/5, active=3, waiting=0)</code></pre>
+<table>
+<thead>
+<tr class="header"><th>Requests at once</th><th>Pool during the burst</th><th>curl results</th></tr>
+</thead>
+<tbody>
+<tr class="odd"><td>3</td><td>3 active, 2 idle, 0 waiting</td><td>3 × HTTP 200 after about 3.0 s</td></tr>
+<tr class="even"><td>5</td><td>5 active, 0 idle, 0 waiting</td><td>5 × HTTP 200 after about 3.0 s</td></tr>
+<tr class="odd"><td>8</td><td>5 active, 0 idle, 3 waiting</td><td>5 × HTTP 200 after about 3.1 s, 3 × HTTP 200 after about 6.1 s</td></tr>
+</tbody>
+</table>
+<p class="label">Code explanation</p>
+<ul>
+<li><code>maximum-pool-size=5</code>: at most 5 connections. <code>minimum-idle=5</code>: Hikari opens all 5 at startup and keeps them.</li>
+<li><code>connection-timeout=5000</code>: a waiting request may wait up to 5 s for a connection.</li>
+<li><code>holdConnection()</code> runs <code>SELECT 1</code>, then sleeps 3 s inside the transaction, so each request keeps its connection for about 3 s.</li>
+<li>The DEBUG property makes Hikari print its pool state.</li>
+</ul>
+<p class="label">Why this output</p>
+<ul>
+<li>Startup: Hikari opens <code>conn0</code> to <code>conn4</code> until <code>total=5/5</code>, because <code>minimumIdle</code> is 5.</li>
+<li>3 requests: 3 connections borrowed, 2 still free. Nobody waits.</li>
+<li>5 requests: all 5 borrowed, none free, but still nobody waits.</li>
+<li>8 requests: 5 borrowed and 3 waiting.<ul>
+<li>After about 3 s the first 5 return their connections.</li>
+<li>The 3 waiters borrow them (<code>active=3, idle=2/5</code>) and finish at about 6 s.</li>
+</ul></li>
+<li><code>Connection not added</code>: idle dropped below <code>minimumIdle</code>, so Hikari tried to add a connection, but <code>total</code> was already 5/5.</li>
+<li>No timeout: the waiters needed about 3 s, less than the 5 s <code>connection-timeout</code>.</li>
+</ul>
+</div>
 <p>Reading a Hikari timeout:</p>
 <ul>
 <li>The exception can include total, active, idle and waiting counts at the moment it was created.</li>
@@ -211,6 +314,7 @@ spring.datasource.hikari.leak-detection-threshold=30000</code></pre>
 <li>The 25-minute max lifetime tracks the connection's age.</li>
 <li>Idle timeout affects eligible idle connections above the minimum idle target.</li>
 </ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li><code>total</code> = connections that exist, <code>active</code> = borrowed, <code>idle</code> = free, <code>waiting</code> = threads waiting to borrow.</li><li>In the DEBUG line, <code>total</code> is shown against <code>maximumPoolSize</code> and <code>idle</code> against <code>minimumIdle</code>.</li><li>With <code>minimumIdle</code> equal to <code>maximumPoolSize</code>, the pool opens every connection at startup and stays fixed.</li><li><code>Connection not added</code> means the pool is at its maximum; it is not an error by itself.</li><li>The acquisition timeout (<code>connectionTimeout</code>) covers only getting a connection, not query or transaction time.</li><li>The timeout message can show <code>waiting=0</code>, because the timed-out caller has already left the wait queue.</li></ul></div>
 <h3 id="a-connection-pool-is-not-a-thread-pool">A connection pool is not a
 thread pool</h3>
 <table>
@@ -244,6 +348,7 @@ for transaction</code> → HTTP 500.</li>
 <li>They do <strong>not</strong> make MySQL finish work faster.</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 402" role="img" aria-labelledby="db-pools-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="db-pools-t">200 Tomcat request threads share a Hikari pool of 5 busy connections; 15 threads wait for a connection while most threads are idle. Virtual threads do not add connections.</title><defs><marker id="db-pools-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="262" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >Example: threads and connections are separate resources</text><rect x="12" y="40" width="316" height="210" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="28" y="62" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start" >Tomcat request threads: 200</text><circle cx="34.0" cy="80" r="4.5" fill="#23816d"/><circle cx="48.4" cy="80" r="4.5" fill="#23816d"/><circle cx="62.8" cy="80" r="4.5" fill="#23816d"/><circle cx="77.2" cy="80" r="4.5" fill="#23816d"/><circle cx="91.6" cy="80" r="4.5" fill="#23816d"/><circle cx="106.0" cy="80" r="4.5" fill="#e0a83d"/><circle cx="120.4" cy="80" r="4.5" fill="#e9eef0"/><circle cx="134.8" cy="80" r="4.5" fill="#e9eef0"/><circle cx="149.2" cy="80" r="4.5" fill="#e9eef0"/><circle cx="163.6" cy="80" r="4.5" fill="#e9eef0"/><circle cx="178.0" cy="80" r="4.5" fill="#e9eef0"/><circle cx="192.4" cy="80" r="4.5" fill="#e9eef0"/><circle cx="206.8" cy="80" r="4.5" fill="#e9eef0"/><circle cx="221.2" cy="80" r="4.5" fill="#e9eef0"/><circle cx="235.6" cy="80" r="4.5" fill="#e9eef0"/><circle cx="250.0" cy="80" r="4.5" fill="#e9eef0"/><circle cx="264.4" cy="80" r="4.5" fill="#e9eef0"/><circle cx="278.8" cy="80" r="4.5" fill="#e9eef0"/><circle cx="293.2" cy="80" r="4.5" fill="#e9eef0"/><circle cx="307.6" cy="80" r="4.5" fill="#e9eef0"/><circle cx="34.0" cy="91" r="4.5" fill="#e9eef0"/><circle cx="48.4" cy="91" r="4.5" fill="#e9eef0"/><circle cx="62.8" cy="91" r="4.5" fill="#e9eef0"/><circle cx="77.2" cy="91" r="4.5" fill="#e9eef0"/><circle cx="91.6" cy="91" r="4.5" fill="#e9eef0"/><circle cx="106.0" cy="91" r="4.5" fill="#e9eef0"/><circle cx="120.4" cy="91" r="4.5" fill="#e9eef0"/><circle cx="134.8" cy="91" r="4.5" fill="#e9eef0"/><circle cx="149.2" cy="91" r="4.5" fill="#e9eef0"/><circle cx="163.6" cy="91" r="4.5" fill="#e9eef0"/><circle cx="178.0" cy="91" r="4.5" fill="#e9eef0"/><circle cx="192.4" cy="91" r="4.5" fill="#e9eef0"/><circle cx="206.8" cy="91" r="4.5" fill="#e9eef0"/><circle cx="221.2" cy="91" r="4.5" fill="#e9eef0"/><circle cx="235.6" cy="91" r="4.5" fill="#e9eef0"/><circle cx="250.0" cy="91" r="4.5" fill="#e9eef0"/><circle cx="264.4" cy="91" r="4.5" fill="#e9eef0"/><circle cx="278.8" cy="91" r="4.5" fill="#e9eef0"/><circle cx="293.2" cy="91" r="4.5" fill="#e9eef0"/><circle cx="307.6" cy="91" r="4.5" fill="#e9eef0"/><circle cx="34.0" cy="102" r="4.5" fill="#e9eef0"/><circle cx="48.4" cy="102" r="4.5" fill="#e9eef0"/><circle cx="62.8" cy="102" r="4.5" fill="#e9eef0"/><circle cx="77.2" cy="102" r="4.5" fill="#e9eef0"/><circle cx="91.6" cy="102" r="4.5" fill="#e9eef0"/><circle cx="106.0" cy="102" r="4.5" fill="#e9eef0"/><circle cx="120.4" cy="102" r="4.5" fill="#e9eef0"/><circle cx="134.8" cy="102" r="4.5" fill="#e9eef0"/><circle cx="149.2" cy="102" r="4.5" fill="#e9eef0"/><circle cx="163.6" cy="102" r="4.5" fill="#e9eef0"/><circle cx="178.0" cy="102" r="4.5" fill="#e9eef0"/><circle cx="192.4" cy="102" r="4.5" fill="#e9eef0"/><circle cx="206.8" cy="102" r="4.5" fill="#e9eef0"/><circle cx="221.2" cy="102" r="4.5" fill="#e9eef0"/><circle cx="235.6" cy="102" r="4.5" fill="#e9eef0"/><circle cx="250.0" cy="102" r="4.5" fill="#e9eef0"/><circle cx="264.4" cy="102" r="4.5" fill="#e9eef0"/><circle cx="278.8" cy="102" r="4.5" fill="#e9eef0"/><circle cx="293.2" cy="102" r="4.5" fill="#e9eef0"/><circle cx="307.6" cy="102" r="4.5" fill="#e9eef0"/><circle cx="34.0" cy="113" r="4.5" fill="#e9eef0"/><circle cx="48.4" cy="113" r="4.5" fill="#e9eef0"/><circle cx="62.8" cy="113" r="4.5" fill="#e9eef0"/><circle cx="77.2" cy="113" r="4.5" fill="#e9eef0"/><circle cx="91.6" cy="113" r="4.5" fill="#e9eef0"/><circle cx="106.0" cy="113" r="4.5" fill="#e9eef0"/><circle cx="120.4" cy="113" r="4.5" fill="#e9eef0"/><circle cx="134.8" cy="113" r="4.5" fill="#e9eef0"/><circle cx="149.2" cy="113" r="4.5" fill="#e9eef0"/><circle cx="163.6" cy="113" r="4.5" fill="#e9eef0"/><circle cx="178.0" cy="113" r="4.5" fill="#e9eef0"/><circle cx="192.4" cy="113" r="4.5" fill="#e9eef0"/><circle cx="206.8" cy="113" r="4.5" fill="#e9eef0"/><circle cx="221.2" cy="113" r="4.5" fill="#e9eef0"/><circle cx="235.6" cy="113" r="4.5" fill="#e9eef0"/><circle cx="250.0" cy="113" r="4.5" fill="#e9eef0"/><circle cx="264.4" cy="113" r="4.5" fill="#e9eef0"/><circle cx="278.8" cy="113" r="4.5" fill="#e9eef0"/><circle cx="293.2" cy="113" r="4.5" fill="#e9eef0"/><circle cx="307.6" cy="113" r="4.5" fill="#e9eef0"/><circle cx="34.0" cy="124" r="4.5" fill="#e9eef0"/><circle cx="48.4" cy="124" r="4.5" fill="#e9eef0"/><circle cx="62.8" cy="124" r="4.5" fill="#e9eef0"/><circle cx="77.2" cy="124" r="4.5" fill="#e9eef0"/><circle cx="91.6" cy="124" r="4.5" fill="#e9eef0"/><circle cx="106.0" cy="124" r="4.5" fill="#e9eef0"/><circle cx="120.4" cy="124" r="4.5" fill="#e9eef0"/><circle cx="134.8" cy="124" r="4.5" fill="#e9eef0"/><circle cx="149.2" cy="124" r="4.5" fill="#e9eef0"/><circle cx="163.6" cy="124" r="4.5" fill="#e9eef0"/><circle cx="178.0" cy="124" r="4.5" fill="#e9eef0"/><circle cx="192.4" cy="124" r="4.5" fill="#e9eef0"/><circle cx="206.8" cy="124" r="4.5" fill="#e9eef0"/><circle cx="221.2" cy="124" r="4.5" fill="#e9eef0"/><circle cx="235.6" cy="124" r="4.5" fill="#e9eef0"/><circle cx="250.0" cy="124" r="4.5" fill="#e9eef0"/><circle cx="264.4" cy="124" r="4.5" fill="#e9eef0"/><circle cx="278.8" cy="124" r="4.5" fill="#e9eef0"/><circle cx="293.2" cy="124" r="4.5" fill="#e9eef0"/><circle cx="307.6" cy="124" r="4.5" fill="#e9eef0"/><circle cx="34.0" cy="135" r="4.5" fill="#e9eef0"/><circle cx="48.4" cy="135" r="4.5" fill="#e9eef0"/><circle cx="62.8" cy="135" r="4.5" fill="#e9eef0"/><circle cx="77.2" cy="135" r="4.5" fill="#e9eef0"/><circle cx="91.6" cy="135" r="4.5" fill="#e9eef0"/><circle cx="106.0" cy="135" r="4.5" fill="#e9eef0"/><circle cx="120.4" cy="135" r="4.5" fill="#e9eef0"/><circle cx="134.8" cy="135" r="4.5" fill="#e9eef0"/><circle cx="149.2" cy="135" r="4.5" fill="#e9eef0"/><circle cx="163.6" cy="135" r="4.5" fill="#e9eef0"/><circle cx="178.0" cy="135" r="4.5" fill="#e9eef0"/><circle cx="192.4" cy="135" r="4.5" fill="#e9eef0"/><circle cx="206.8" cy="135" r="4.5" fill="#e9eef0"/><circle cx="221.2" cy="135" r="4.5" fill="#e9eef0"/><circle cx="235.6" cy="135" r="4.5" fill="#e9eef0"/><circle cx="250.0" cy="135" r="4.5" fill="#e9eef0"/><circle cx="264.4" cy="135" r="4.5" fill="#e9eef0"/><circle cx="278.8" cy="135" r="4.5" fill="#e9eef0"/><circle cx="293.2" cy="135" r="4.5" fill="#e9eef0"/><circle cx="307.6" cy="135" r="4.5" fill="#e9eef0"/><circle cx="34.0" cy="146" r="4.5" fill="#e9eef0"/><circle cx="48.4" cy="146" r="4.5" fill="#e9eef0"/><circle cx="62.8" cy="146" r="4.5" fill="#e9eef0"/><circle cx="77.2" cy="146" r="4.5" fill="#e9eef0"/><circle cx="91.6" cy="146" r="4.5" fill="#e9eef0"/><circle cx="106.0" cy="146" r="4.5" fill="#e9eef0"/><circle cx="120.4" cy="146" r="4.5" fill="#e9eef0"/><circle cx="134.8" cy="146" r="4.5" fill="#e9eef0"/><circle cx="149.2" cy="146" r="4.5" fill="#e9eef0"/><circle cx="163.6" cy="146" r="4.5" fill="#e9eef0"/><circle cx="178.0" cy="146" r="4.5" fill="#e9eef0"/><circle cx="192.4" cy="146" r="4.5" fill="#e9eef0"/><circle cx="206.8" cy="146" r="4.5" fill="#e9eef0"/><circle cx="221.2" cy="146" r="4.5" fill="#e9eef0"/><circle cx="235.6" cy="146" r="4.5" fill="#e9eef0"/><circle cx="250.0" cy="146" r="4.5" fill="#e9eef0"/><circle cx="264.4" cy="146" r="4.5" fill="#e9eef0"/><circle cx="278.8" cy="146" r="4.5" fill="#e9eef0"/><circle cx="293.2" cy="146" r="4.5" fill="#e9eef0"/><circle cx="307.6" cy="146" r="4.5" fill="#e9eef0"/><circle cx="34.0" cy="157" r="4.5" fill="#e9eef0"/><circle cx="48.4" cy="157" r="4.5" fill="#e9eef0"/><circle cx="62.8" cy="157" r="4.5" fill="#e9eef0"/><circle cx="77.2" cy="157" r="4.5" fill="#e9eef0"/><circle cx="91.6" cy="157" r="4.5" fill="#e9eef0"/><circle cx="106.0" cy="157" r="4.5" fill="#e9eef0"/><circle cx="120.4" cy="157" r="4.5" fill="#e9eef0"/><circle cx="134.8" cy="157" r="4.5" fill="#e9eef0"/><circle cx="149.2" cy="157" r="4.5" fill="#e9eef0"/><circle cx="163.6" cy="157" r="4.5" fill="#e9eef0"/><circle cx="178.0" cy="157" r="4.5" fill="#e9eef0"/><circle cx="192.4" cy="157" r="4.5" fill="#e9eef0"/><circle cx="206.8" cy="157" r="4.5" fill="#e9eef0"/><circle cx="221.2" cy="157" r="4.5" fill="#e9eef0"/><circle cx="235.6" cy="157" r="4.5" fill="#e9eef0"/><circle cx="250.0" cy="157" r="4.5" fill="#e9eef0"/><circle cx="264.4" cy="157" r="4.5" fill="#e9eef0"/><circle cx="278.8" cy="157" r="4.5" fill="#e9eef0"/><circle cx="293.2" cy="157" r="4.5" fill="#e9eef0"/><circle cx="307.6" cy="157" r="4.5" fill="#e9eef0"/><circle cx="34.0" cy="168" r="4.5" fill="#e9eef0"/><circle cx="48.4" cy="168" r="4.5" fill="#e9eef0"/><circle cx="62.8" cy="168" r="4.5" fill="#e9eef0"/><circle cx="77.2" cy="168" r="4.5" fill="#e9eef0"/><circle cx="91.6" cy="168" r="4.5" fill="#e9eef0"/><circle cx="106.0" cy="168" r="4.5" fill="#e9eef0"/><circle cx="120.4" cy="168" r="4.5" fill="#e9eef0"/><circle cx="134.8" cy="168" r="4.5" fill="#e9eef0"/><circle cx="149.2" cy="168" r="4.5" fill="#e9eef0"/><circle cx="163.6" cy="168" r="4.5" fill="#e9eef0"/><circle cx="178.0" cy="168" r="4.5" fill="#e9eef0"/><circle cx="192.4" cy="168" r="4.5" fill="#e9eef0"/><circle cx="206.8" cy="168" r="4.5" fill="#e9eef0"/><circle cx="221.2" cy="168" r="4.5" fill="#e9eef0"/><circle cx="235.6" cy="168" r="4.5" fill="#e9eef0"/><circle cx="250.0" cy="168" r="4.5" fill="#e9eef0"/><circle cx="264.4" cy="168" r="4.5" fill="#e9eef0"/><circle cx="278.8" cy="168" r="4.5" fill="#e9eef0"/><circle cx="293.2" cy="168" r="4.5" fill="#e9eef0"/><circle cx="307.6" cy="168" r="4.5" fill="#e9eef0"/><circle cx="34.0" cy="179" r="4.5" fill="#e9eef0"/><circle cx="48.4" cy="179" r="4.5" fill="#e9eef0"/><circle cx="62.8" cy="179" r="4.5" fill="#e9eef0"/><circle cx="77.2" cy="179" r="4.5" fill="#e9eef0"/><circle cx="91.6" cy="179" r="4.5" fill="#e9eef0"/><circle cx="106.0" cy="179" r="4.5" fill="#e9eef0"/><circle cx="120.4" cy="179" r="4.5" fill="#e9eef0"/><circle cx="134.8" cy="179" r="4.5" fill="#e9eef0"/><circle cx="149.2" cy="179" r="4.5" fill="#e9eef0"/><circle cx="163.6" cy="179" r="4.5" fill="#e9eef0"/><circle cx="178.0" cy="179" r="4.5" fill="#e9eef0"/><circle cx="192.4" cy="179" r="4.5" fill="#e9eef0"/><circle cx="206.8" cy="179" r="4.5" fill="#e9eef0"/><circle cx="221.2" cy="179" r="4.5" fill="#e9eef0"/><circle cx="235.6" cy="179" r="4.5" fill="#e9eef0"/><circle cx="250.0" cy="179" r="4.5" fill="#e9eef0"/><circle cx="264.4" cy="179" r="4.5" fill="#e9eef0"/><circle cx="278.8" cy="179" r="4.5" fill="#e9eef0"/><circle cx="293.2" cy="179" r="4.5" fill="#e9eef0"/><circle cx="307.6" cy="179" r="4.5" fill="#e9eef0"/><circle cx="34" cy="204" r="5" fill="#23816d" stroke="#23816d"/><text x="46" y="208" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start" >5 hold a connection</text><circle cx="34" cy="220" r="5" fill="#e0a83d" stroke="#e0a83d"/><text x="46" y="224" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start" >a 6th borrower would wait (pending)</text><circle cx="34" cy="236" r="5" fill="#e9eef0" stroke="#c4cfd2"/><text x="46" y="240" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start" >195 idle, no database work</text><line x1="330" y1="140" x2="374" y2="140" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-pools-ah)"/><rect x="376" y="40" width="200" height="210" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="476" y="62" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >Hikari pool: max 5</text><rect x="396" y="74" width="160" height="24" rx="12.0" fill="#23816d" stroke="none" stroke-width="1"/><text x="476.0" y="89.96" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >conn 1: busy</text><rect x="396" y="104" width="160" height="24" rx="12.0" fill="#23816d" stroke="none" stroke-width="1"/><text x="476.0" y="119.96" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >conn 2: busy</text><rect x="396" y="134" width="160" height="24" rx="12.0" fill="#23816d" stroke="none" stroke-width="1"/><text x="476.0" y="149.96" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >conn 3: busy</text><rect x="396" y="164" width="160" height="24" rx="12.0" fill="#23816d" stroke="none" stroke-width="1"/><text x="476.0" y="179.96" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >conn 4: busy</text><rect x="396" y="194" width="160" height="24" rx="12.0" fill="#23816d" stroke="none" stroke-width="1"/><text x="476.0" y="209.96" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >conn 5: busy</text><text x="476" y="236" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle" >active 5, idle 0</text><line x1="578" y1="140" x2="622" y2="140" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-pools-ah)"/><rect x="624" y="104" width="164" height="72" rx="10" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="706" y="134" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" >MySQL</text><text x="706" y="154" font-size="11" font-weight="400" fill="#9fb4bb" text-anchor="middle" >runs the queries</text><rect x="0" y="276" width="800" height="64" rx="12" fill="#fff" stroke="#c4cfd2" stroke-width="1" stroke-dasharray="5 4"/><text x="16" y="298" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start" >A waiter that times out never starts its transaction:</text><text x="16" y="318" font-size="12" font-weight="500" fill="#5a6f76" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">SQLTransientConnectionException → CannotCreateTransactionException → HTTP 500</text><rect x="0" y="354" width="800" height="46" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="400.0" y="374" font-size="12.5" font-weight="700" fill="#6b4a00" text-anchor="middle" >Virtual threads add threads on the left. They do not add connections</text><text x="400.0" y="391" font-size="12.5" font-weight="700" fill="#6b4a00" text-anchor="middle" >in the middle, and they do not make MySQL finish work faster.</text></svg><figcaption>Many request threads share a few connections; adding threads does not add connections.</figcaption></figure>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>Thread exhaustion and connection exhaustion are different: 200 idle threads can wait on 5 busy connections.</li><li>Hikari has no task queue or rejection policy: a borrower waits up to <code>connectionTimeout</code>, then gets an exception.</li><li>One pool per app instance is shared by all its threads.</li><li>Virtual threads do not add connections or make MySQL faster.</li></ul></div>
 <h3 id="size-the-pool-against-the-database">Size the pool against the
 database</h3>
 <p>What <code>spring.datasource.hikari.maximum-pool-size=20</code> really means:</p>
@@ -274,6 +379,25 @@ database</h3>
 <li>Check the real peak with <code>SHOW GLOBAL STATUS LIKE 'Max_used_connections';</code> (see <a href="#match-app-pool-metrics-to-mysql-activity">MySQL diagnostics</a>).</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 382" role="img" aria-labelledby="db-budget-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="db-budget-t">Three app instances with 20 connections each plus other clients all count against MySQL max_connections. With 200 allowed: 60 used, about 20 reserved, about 120 spare.</title><defs><marker id="db-budget-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="236" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >MySQL sees the sum of every pool and every client</text><rect x="12" y="40" width="184" height="92" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="104" y="60" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >App instance 1</text><text x="104" y="76" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >Hikari max 20</text><rect x="33.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="47.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="62.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="76.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="91.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="105.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="120.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="134.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="149.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="163.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="33.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="47.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="62.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="76.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="91.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="105.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="120.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="134.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="149.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="163.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="208" y="40" width="184" height="92" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="300" y="60" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >App instance 2</text><text x="300" y="76" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >Hikari max 20</text><rect x="229.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="243.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="258.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="272.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="287.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="301.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="316.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="330.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="345.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="359.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="229.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="243.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="258.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="272.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="287.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="301.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="316.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="330.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="345.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="359.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="404" y="40" width="184" height="92" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="496" y="60" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >App instance 3</text><text x="496" y="76" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >Hikari max 20</text><rect x="425.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="439.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="454.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="468.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="483.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="497.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="512.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="526.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="541.0" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="555.5" y="86" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="425.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="439.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="454.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="468.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="483.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="497.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="512.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="526.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="541.0" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="555.5" y="102" width="10" height="10" rx="2" fill="#23816d" stroke="none" stroke-width="1"/><rect x="600" y="40" width="188" height="92" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="694" y="60" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >Other clients</text><text x="694" y="80" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >Workbench, Metabase</text><text x="694" y="96" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >batch jobs, admin sessions</text><text x="694" y="112" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >other services</text><line x1="104" y1="132" x2="311.2" y2="168" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#db-budget-ah)"/><line x1="300" y1="132" x2="370.0" y2="168" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#db-budget-ah)"/><line x1="496" y1="132" x2="428.8" y2="168" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#db-budget-ah)"/><line x1="694" y1="132" x2="488.2" y2="168" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#db-budget-ah)"/><rect x="170" y="170" width="460" height="54" rx="10" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="400" y="193" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" >MySQL max_connections: one limit for all clients</text><text x="400" y="212" font-size="11" font-weight="400" fill="#9fb4bb" text-anchor="middle" >151 by default</text><rect x="0" y="252" width="800" height="128" rx="12" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="16" y="276" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >Worked budget when MySQL allows 200 connections</text><rect x="16" y="290" width="228.39999999999998" height="30" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="131.2" y="310" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" >60 used</text><rect x="246.39999999999998" y="290" width="74.8" height="30" rx="4" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="284.79999999999995" y="310" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" >~20</text><rect x="323.2" y="290" width="458.79999999999995" height="30" rx="4" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="553.5999999999999" y="310" font-size="11.5" font-weight="700" fill="#5a6f76" text-anchor="middle" >~120 spare</text><text x="16" y="342" font-size="11.5" font-weight="600" fill="#17323b" text-anchor="start" >3 instances × 20 = 60</text><text x="250.39999999999998" y="342" font-size="11.5" font-weight="600" fill="#17323b" text-anchor="start" >reserve: admin tools, Workbench, batch jobs, other services</text><text x="16" y="362" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start" >Spare room lets you add instances later. Never set the pool size? Each instance gets 10, so 10 instances open up to 100.</text></svg><figcaption>Every instance and client counts against the same MySQL max_connections, so budget the sum and keep a reserve.</figcaption></figure>
+<div class="example">
+<h4 id="example-multi-app-connection-budget">Example: Three apps share one MySQL server</h4>
+<p><strong>Question:</strong> MySQL has <code>max_connections = 100</code>. App A runs 10 instances with a pool of 10, App B runs 3 instances with a pool of 10, and App C runs 2 instances with a pool of 5. Do they fit?</p>
+<p class="label">Worked calculation</p>
+<pre><code>App A: 10 instances × 10 = 100
+App B:  3 instances × 10 =  30
+App C:  2 instances ×  5 =  10
+Total pool connections   = 140
+MySQL max_connections    = 100
+140 &gt; 100, so the pools do not fit</code></pre>
+<p class="label">Why this result</p>
+<ul>
+<li>Each pool looks fine alone: 10 or 5 connections is small.</li>
+<li>MySQL counts every connection from every instance of every app against one limit.</li>
+<li>With Hikari's default <code>minimumIdle</code> (equal to the maximum), each instance opens its full pool at startup, so App A alone can take all 100.</li>
+<li>Instances that connect later get <code>Too many connections</code> from MySQL, and their pools cannot grow.</li>
+<li>Fix: lower the pool sizes so the total, plus a reserve for Workbench and admin tools, stays under the limit, or raise <code>max_connections</code> if the database can handle it.</li>
+</ul>
+</div>
 <p>There are two separate limits:</p>
 <ul>
 <li>App side: Hikari's <code>maximum-pool-size</code>, per instance.</li>
@@ -342,6 +466,7 @@ borrow a connection within <code>connection-timeout</code>.</li>
 <li>In a lab with <code>max_connections=5</code> and Workbench holding one slot, Hikari got only 4 connections.</li>
 <li>That was even with <code>minimumIdle=10</code>.</li>
 </ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>Pool size is per pool, per app instance; MySQL sees the sum of every pool and client against <code>max_connections</code> (151 by default).</li><li>Each pool can look fine alone while the total is too big: budget the sum and keep a reserve.</li><li>"Connection is not available" comes from Hikari; "Too many connections" comes from MySQL.</li><li>"All 20 Hikari connections are busy and 100 threads are waiting" is pool exhaustion: check slow queries, long transactions, leaks and database health before raising the pool size.</li><li>Shorter transactions let each connection serve more requests; keep external calls outside <code>@Transactional</code>.</li></ul></div>
 <h3 id="match-app-pool-metrics-to-mysql-activity">Match app pool metrics
 to MySQL activity</h3>
 <pre class="sql"><code>SHOW VARIABLES LIKE 'max_connections';
@@ -354,6 +479,35 @@ SHOW GLOBAL STATUS LIKE 'Max_used_connections';  -- peak since MySQL started</co
 <li>The <code>Time</code> column is how many seconds the connection has been in its current state.</li>
 <li><code>Max_used_connections</code> shows the highest number of connections reached, so you size against the real peak, not a guess.</li>
 </ul>
+<figure class="diagram"><svg viewBox="0 0 800 300" role="img" aria-labelledby="db-mysql-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="db-mysql-t">One app with a Hikari pool of 5 and MySQL Workbench with 2 connections give Threads_connected 7 out of max_connections 151. Idle pooled connections show Sleep in PROCESSLIST, a running statement shows Query.</title><defs><marker id="db-mysql-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="298" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >Every client counts: app pool 5 + Workbench 2 = Threads_connected 7</text><rect x="12" y="44" width="300" height="130" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="28" y="66" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start" >Spring Boot app: Hikari pool (max 5)</text><rect x="28" y="80" width="50" height="26" rx="13" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="53" y="97" font-size="11" font-weight="600" fill="#5a6f76" text-anchor="middle" >Sleep</text><rect x="84" y="80" width="50" height="26" rx="13" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="109" y="97" font-size="11" font-weight="600" fill="#5a6f76" text-anchor="middle" >Sleep</text><rect x="140" y="80" width="50" height="26" rx="13" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="165" y="97" font-size="11" font-weight="600" fill="#5a6f76" text-anchor="middle" >Sleep</text><rect x="196" y="80" width="50" height="26" rx="13" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="221" y="97" font-size="11" font-weight="600" fill="#5a6f76" text-anchor="middle" >Sleep</text><rect x="252" y="80" width="50" height="26" rx="13" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="277" y="97" font-size="11" font-weight="600" fill="#5a6f76" text-anchor="middle" >Sleep</text><text x="28" y="132" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start" >idle pooled connections, kept for reuse</text><text x="28" y="152" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start" >(one shows Query while it runs a statement)</text><rect x="12" y="186" width="300" height="96" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="28" y="208" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start" >MySQL Workbench: 2 connections</text><rect x="28" y="220" width="90" height="26" rx="13" fill="#4586ed" stroke="none" stroke-width="1"/><text x="73" y="237" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >Query</text><rect x="126" y="220" width="90" height="26" rx="13" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="171" y="237" font-size="11" font-weight="600" fill="#5a6f76" text-anchor="middle" >Sleep</text><text x="28" y="268" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start" >the one running SHOW ... is Query</text><line x1="312" y1="109" x2="476" y2="140" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#db-mysql-ah)"/><line x1="312" y1="234" x2="476" y2="190" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#db-mysql-ah)"/><rect x="478" y="60" width="310" height="200" rx="10" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="633" y="86" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" >MySQL server</text><rect x="494" y="104" width="278" height="40" rx="6" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="506" y="121" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="start" >max_connections</text><text x="506" y="137" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start" >limit for all clients</text><text x="756" y="130" font-size="15" font-weight="700" fill="#17323b" text-anchor="end" >151</text><rect x="494" y="154" width="278" height="40" rx="6" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="506" y="171" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="start" >Threads_connected</text><text x="506" y="187" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start" >5 app + 2 Workbench</text><text x="756" y="180" font-size="15" font-weight="700" fill="#17323b" text-anchor="end" >7</text><rect x="494" y="204" width="278" height="40" rx="6" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="506" y="221" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="start" >Threads_running</text><text x="506" y="237" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start" >executing right now</text><text x="756" y="230" font-size="15" font-weight="700" fill="#17323b" text-anchor="end" >2</text></svg><figcaption>MySQL counts every client: a pool of 5 plus 2 Workbench connections gives Threads_connected 7 out of 151.</figcaption></figure>
+<div class="example">
+<h4 id="example-mysql-observed-values">Example: What MySQL shows for an app with a pool of 5</h4>
+<p><strong>Question:</strong> A Spring Boot app with <code>maximum-pool-size=5</code> is running and MySQL Workbench is open. What do the queries above return?</p>
+<p class="label">Observed values</p>
+<ul>
+<li>Values read in a MySQL Workbench session during the lab. They are observed values, not the output of a program on this page.</li>
+</ul>
+<table>
+<thead>
+<tr class="header"><th>Query</th><th>Observed value</th></tr>
+</thead>
+<tbody>
+<tr class="odd"><td><code>SHOW VARIABLES LIKE 'max_connections'</code></td><td>151</td></tr>
+<tr class="even"><td><code>SHOW STATUS LIKE 'Threads_connected'</code></td><td>7</td></tr>
+<tr class="odd"><td><code>SHOW STATUS LIKE 'Threads_running'</code></td><td>2</td></tr>
+<tr class="even"><td><code>SHOW FULL PROCESSLIST</code></td><td>The pooled app connections in <code>Sleep</code>; the connection running a statement in <code>Query</code></td></tr>
+</tbody>
+</table>
+<p class="label">Why these values</p>
+<ul>
+<li><code>max_connections</code> 151: MySQL's default limit, for all clients together.</li>
+<li><code>Threads_connected</code> 7: 5 from the Hikari pool plus 2 from MySQL Workbench, which opens its own connections. Every client counts.</li>
+<li><code>Threads_running</code> 2: only 2 connections were executing a statement at that moment. The session running <code>SHOW STATUS</code> counts itself, so this is never 0.</li>
+<li><code>Sleep</code> rows: idle pooled connections waiting to be borrowed again. This is normal, not a leak.</li>
+<li><code>Query</code> rows: connections executing a statement right now, such as the <code>SHOW FULL PROCESSLIST</code> itself.</li>
+<li>7 of 151 in use: MySQL has plenty of room, so any wait in this app would come from the Hikari pool, not from MySQL.</li>
+</ul>
+</div>
 <pre class="bash"><code>curl -s localhost:8080/actuator/metrics/hikaricp.connections.active
 curl -s localhost:8080/actuator/metrics/hikaricp.connections.pending</code></pre>
 <p>Useful Actuator metric names (append to <code>/actuator/metrics/</code>):</p>
@@ -375,6 +529,7 @@ curl -s localhost:8080/actuator/metrics/hikaricp.connections.pending</code></pre
 <li>On GCP Cloud SQL (Google's managed MySQL), <code>max_connections</code> is a database flag set in the console.</li>
 <li>If MySQL runs on your own Compute Engine VM, set it in <code>my.cnf</code> (MySQL's config file).</li>
 </ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li><code>Threads_connected</code> counts every client: all app instances, Workbench and other tools.</li><li><code>Threads_running</code> counts only statements executing now, so it is usually much smaller.</li><li>A <code>Sleep</code> row in <code>PROCESSLIST</code> is an idle pooled connection, not waste.</li><li>Compare Hikari <code>active</code>/<code>pending</code> with MySQL <code>Threads_running</code> to see whether the wait is in the pool or in the database.</li><li><code>SET GLOBAL max_connections</code> lasts until a restart; <code>SET PERSIST</code> survives it.</li></ul></div>
 <h3 id="run-the-connection-hold-example">Run the connection hold
 example</h3>
 <ul>
@@ -400,10 +555,14 @@ spring.jpa.show-sql=true</code></pre>
 <li><code>ddl-auto=update</code> creates the tables from your entities (classes marked <code>@Entity</code>); <code>show-sql</code> prints each SQL statement.</li>
 </ul>
 <ul>
-<li>Have a controller call <code>holdConnection()</code> on this separate bean.</li>
+<li>Have a controller call <code>holdConnection()</code> on a separate bean.</li>
 <li>So the call goes through Spring's proxy and <code>@Transactional</code> applies.</li>
 <li>The SQL statement ensures the method actually needs a connection.</li>
 </ul>
+<figure class="diagram"><svg viewBox="0 0 800 262" role="img" aria-labelledby="db-run-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="db-run-t">Pool size 2 and connection-timeout 1000 ms. Requests 1 and 2 hold both connections for 3 seconds. Requests 3 and 4 wait, time out after 1 second and get HTTP 500.</title><defs><marker id="db-run-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="260" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >Pool size 2, connection-timeout 1000 ms, 4 requests at the same time</text><text x="16" y="66" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >Request 1</text><rect x="170" y="48" width="510.0" height="26" rx="6" fill="#23816d" stroke="none" stroke-width="1"/><text x="425.0" y="65" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >conn 1: SELECT 1, then sleep 3 s</text><rect x="686.0" y="48" width="80" height="26" rx="6" fill="#4586ed" stroke="none" stroke-width="1"/><text x="726.0" y="65" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >HTTP 200</text><text x="16" y="104" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >Request 2</text><rect x="170" y="86" width="510.0" height="26" rx="6" fill="#23816d" stroke="none" stroke-width="1"/><text x="425.0" y="103" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >conn 2: SELECT 1, then sleep 3 s</text><rect x="686.0" y="86" width="80" height="26" rx="6" fill="#4586ed" stroke="none" stroke-width="1"/><text x="726.0" y="103" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >HTTP 200</text><text x="16" y="142" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >Request 3</text><rect x="170" y="124" width="170.0" height="26" rx="6" fill="#fff7e3" stroke="#e3c26b" stroke-width="1" stroke-dasharray="4 3"/><text x="255.0" y="141" font-size="11" font-weight="600" fill="#6b4a00" text-anchor="middle" >waits for a connection</text><rect x="346.0" y="124" width="186" height="26" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="439.0" y="141" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >timeout → HTTP 500</text><text x="16" y="180" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >Request 4</text><rect x="170" y="162" width="170.0" height="26" rx="6" fill="#fff7e3" stroke="#e3c26b" stroke-width="1" stroke-dasharray="4 3"/><text x="255.0" y="179" font-size="11" font-weight="600" fill="#6b4a00" text-anchor="middle" >waits for a connection</text><rect x="346.0" y="162" width="186" height="26" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="439.0" y="179" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >timeout → HTTP 500</text><line x1="170" y1="206" x2="748.0" y2="206" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#db-run-ah)"/><line x1="170" y1="201" x2="170" y2="211" stroke="#5a6f76" stroke-width="1.2"/><text x="170" y="226" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >0 s</text><line x1="340" y1="201" x2="340" y2="211" stroke="#5a6f76" stroke-width="1.2"/><text x="340" y="226" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >1 s</text><line x1="510" y1="201" x2="510" y2="211" stroke="#5a6f76" stroke-width="1.2"/><text x="510" y="226" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >2 s</text><line x1="680" y1="201" x2="680" y2="211" stroke="#5a6f76" stroke-width="1.2"/><text x="680" y="226" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >3 s</text><text x="16" y="246" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >Requests 3 and 4 give up at 1 s. The first connection comes back only at 3 s.</text></svg><figcaption>Two requests hold both connections for 3 s; the other two wait, time out after 1 s and get HTTP 500.</figcaption></figure>
+<div class="example">
+<h4 id="example-connection-hold-real-run">Example: Four requests, two connections, a one-second timeout</h4>
+<p><strong>Question:</strong> The pool has 2 connections and <code>connection-timeout=1000</code>. Four requests call <code>/test</code> at the same time, and each keeps its connection for 3 s. How many succeed?</p>
 <pre class="java"><code>import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -422,7 +581,63 @@ public class PoolLabService {
         Thread.sleep(3_000);
         return &quot;Done&quot;;
     }
+}
+
+@RestController
+public class PoolLabController {
+    private final PoolLabService poolLabService;
+
+    public PoolLabController(PoolLabService poolLabService) {
+        this.poolLabService = poolLabService;
+    }
+
+    @GetMapping(&quot;/test&quot;)
+    public String test() throws InterruptedException {
+        return poolLabService.holdConnection();
+    }
 }</code></pre>
+<p>The four requests were sent with:</p>
+<pre class="bash"><code>for i in 1 2 3 4; do
+  curl -s -o /dev/null -w &quot;HTTP %{http_code} after %{time_total}s\n&quot; http://127.0.0.1:18091/test &amp;
+done
+wait</code></pre>
+<p class="label">Output</p>
+<ul>
+<li>Real run: Java 21, Spring Boot 4.0.1, H2 in memory instead of MySQL, port 18091.</li>
+<li>Pool settings as above: <code>maximum-pool-size=2</code>, <code>minimum-idle=2</code>, <code>connection-timeout=1000</code>, with Hikari DEBUG logging.</li>
+<li>Log: logger names, stack traces and the same lines for the second failing request are cut.</li>
+</ul>
+<pre><code>HTTP 500 after 1.044580s
+HTTP 500 after 1.044487s
+HTTP 200 after 3.042403s
+HTTP 200 after 3.042798s</code></pre>
+<pre><code>00:20:07.622 DEBUG [HikariPool-1:connection-adder] HikariPool-1 - Connection not added, stats (total=2/2, idle=0/2, active=2, waiting=2)
+00:20:08.602 DEBUG [HikariPool-1:housekeeper] HikariPool-1 - Pool stats (total=2/2, idle=0/2, active=2, waiting=2)
+00:20:08.628 DEBUG [http-nio-18091-exec-3] HikariPool-1 - Timeout failure stats (total=2/2, idle=0/2, active=2, waiting=0)
+00:20:08.643 WARN  [http-nio-18091-exec-3] HHH000247: ErrorCode: 0, SQLState: null
+00:20:08.643 WARN  [http-nio-18091-exec-3] HikariPool-1 - Connection is not available, request timed out after 1007ms (total=2, active=2, idle=0, waiting=0)
+00:20:08.651 ERROR [http-nio-18091-exec-3] ... Request processing failed: org.springframework.transaction.CannotCreateTransactionException: Could not open JPA EntityManager for transaction] with root cause
+java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 1007ms (total=2, active=2, idle=0, waiting=0)
+00:20:11.614 DEBUG [HikariPool-1:housekeeper] HikariPool-1 - Pool stats (total=2/2, idle=2/2, active=0, waiting=0)</code></pre>
+<p class="label">Code explanation</p>
+<ul>
+<li><code>holdConnection()</code> has <code>@Transactional</code>: the transaction borrows a connection and keeps it until the method returns.</li>
+<li><code>SELECT 1</code> makes the method really use the connection. <code>Thread.sleep(3_000)</code> then keeps it for 3 s.</li>
+<li>The controller is a separate bean, so the call goes through Spring's proxy.</li>
+<li>The <code>curl</code> loop starts all four requests at almost the same moment (<code>&amp;</code>), and <code>wait</code> waits for all of them.</li>
+</ul>
+<p class="label">Why this output</p>
+<ul>
+<li>Two requests borrow the two connections at once: <code>active=2, idle=0/2</code>.</li>
+<li>The other two wait: <code>waiting=2</code>. <code>Connection not added</code> shows the pool cannot grow past 2.</li>
+<li>After 1 s (<code>1007ms</code>) the two waiters give up: <code>HTTP 500 after 1.04 s</code>.<ul>
+<li>Spring could not even start the transaction: <code>CannotCreateTransactionException</code>, caused by <code>SQLTransientConnectionException</code>.</li>
+<li><code>HHH000247</code> is Hibernate logging the same failure.</li>
+</ul></li>
+<li>The two holders finish their 3 s sleep: <code>HTTP 200 after 3.04 s</code>. Then the pool is back to <code>idle=2/2</code>.</li>
+<li><code>waiting=0</code> in the timeout message: the timed-out callers had already left the wait queue.</li>
+</ul>
+</div>
 <ul>
 <li>A JPA version of the same lab works the same way.</li>
 <li>With Spring Data JPA you only declare a repository interface.</li>
@@ -464,7 +679,7 @@ done</code></pre>
 <li>Map a local GET endpoint to the service.</li>
 <li>Send four concurrent requests.</li>
 <li>Poll <code>/actuator/metrics/hikaricp.connections.pending</code> during the first second.</li>
-<li>If all four overlap and the first two hold connections for the full delay, expect two successes and two acquisition timeouts.</li>
+<li>Compare with the real run above: two successes and two acquisition timeouts.</li>
 <li>Raise only the acquisition timeout to 4,000 ms.</li>
 <li>Now the waiting pair can borrow connections when the first pair returns them.</li>
 </ol>
@@ -485,7 +700,7 @@ done</code></pre>
 <li>Read the Hikari metrics (<code>hikaricp.connections.max</code>) to confirm the pool size.</li>
 <li>Read the first exception in the log, not the last one.</li>
 </ul>
-<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>Acquisition timeout (<code>connectionTimeout</code>) covers only getting a connection, not query or transaction time.</li><li>Pool size is per pool, per app instance; the database sees the sum of all pools against <code>max_connections</code> (151 by default in MySQL).</li><li>Thread exhaustion and connection exhaustion are different: many idle threads can wait on a few busy connections.</li><li>Virtual threads do not add connections or make MySQL faster.</li><li>"Connection is not available" comes from Hikari; "Too many connections" comes from MySQL.</li><li>Before growing the pool, look for slow queries, long transactions, leaks or an overloaded database; keep external calls outside <code>@Transactional</code>.</li><li>"All 20 Hikari connections are busy and 100 threads are waiting" is connection-pool exhaustion. Check query time, transaction duration, leaks and database health before raising the pool size.</li><li>One pool per instance is shared by all threads; shorter transactions let each connection serve more requests.</li></ul></div>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>A transaction holds its connection even while the thread sleeps, so 2 connections serve only 2 such requests at a time.</li><li>Pool 2, timeout 1 s, four 3-second transactions at once: 2 × HTTP 200 and 2 × HTTP 500.</li><li>The failed requests never run SQL: Spring cannot start the transaction (<code>CannotCreateTransactionException</code>).</li><li>A <code>connection-timeout</code> longer than the hold time lets waiters succeed later instead of failing.</li><li>HTTP request time and connection hold time are different numbers; keep slow work outside the transaction.</li></ul></div>
 <h2 id="acid-and-the-difference-between-flush-and-commit">ACID and the
 difference between flush and commit</h2>
 <p>JPA does not send every change to the database at once:</p>
@@ -505,7 +720,7 @@ public void createOrder(Order order) {
 <h4 id="example-one-transaction-rollback">Example: INSERT is sent, then the transaction rolls back</h4>
 <p><strong>Question:</strong> Will the order exist after the rollback even though the SQL log shows INSERT?</p>
 <div class="sim" data-sim="#transaction/One%20transaction" data-title="INSERT is sent, then the transaction rolls back"></div>
-<p class="label">What the code does</p>
+<p class="label">Code explanation</p>
 <ul>
 <li><code>Writes.insert(id)</code> runs <code>INSERT INTO lab_write(id) VALUES (?)</code>. It has no <code>@Transactional</code> of its own.</li>
 <li><code>OrderRun.run()</code> has <code>@Transactional</code>. Spring starts one transaction (and borrows one connection) when <code>run()</code> starts.</li>
@@ -524,7 +739,7 @@ public void createOrder(Order order) {
 <li><code>-- Empty set: both inserts rolled back with the caller</code>: the rows were sent but never committed, so the rollback removed them.</li>
 <li>Seeing INSERT in the SQL log only means the SQL was sent. It does not mean the row is saved for good.</li>
 </ul>
-<p class="label">Remember</p>
+<p class="label">Key points for interviews</p>
 <ul>
 <li>Flush sends SQL. Commit makes it durable. Only commit makes changes permanent.</li>
 <li>A transaction is all or nothing: every write inside it commits together or rolls back together.</li>
@@ -614,7 +829,7 @@ public String createOrder(Order order) {
 <ul>
 <li>Real run: Java 21, Spring Boot 4.0.1, H2 instead of MySQL.</li>
 <li>Each line calls one version on an empty table and counts the rows afterwards.</li>
-<li>The last three lines test the checked-exception and repository-exception rules from "Why this result" and "Remember" below.</li>
+<li>The last three lines test the checked-exception and repository-exception rules from "Why this result" and "Key points for interviews" below.</li>
 <li>For the last one:<ul>
 <li>the table already holds one row</li>
 <li>the method catches the <code>DataIntegrityViolationException</code> from a <code>saveAndFlush</code> that breaks a unique key</li>
@@ -633,7 +848,7 @@ Catch repo exception: threw UnexpectedRollbackException, rows 1 -&gt; 1</code></
 <li>Version A: the caller gets <code>"failed"</code>, but the order row is committed and stays in the table.</li>
 <li>Version B: the <code>OrderException</code> reaches the caller and the order row is gone.</li>
 </ul>
-<p class="label">What the code does</p>
+<p class="label">Code explanation</p>
 <ul>
 <li><code>OrderException</code> extends <code>RuntimeException</code>, so it is a runtime exception.</li>
 <li>Both versions save and flush the order, so the INSERT is sent to the database.</li>
@@ -657,7 +872,7 @@ Catch repo exception: threw UnexpectedRollbackException, rows 1 -&gt; 1</code></
 <li>To roll back on a checked exception, use <code>@Transactional(rollbackFor = IOException.class)</code>.</li>
 <li><code>jakarta.transaction.Transactional</code> has the same option under the name <code>rollbackOn</code>.</li>
 </ul>
-<p class="label">Remember</p>
+<p class="label">Key points for interviews</p>
 <ul>
 <li>Catch and log inside a <code>@Transactional</code> method = commit, even when the work failed.</li>
 <li>To roll back, let a runtime exception leave the method, for example by rethrowing it.</li>
@@ -683,7 +898,7 @@ SELECT price FROM lab_order WHERE id = 123;
 <h4 id="example-isolation-read-committed">Example: READ COMMITTED sees the new price</h4>
 <p><strong>Question:</strong> Predict whether A sees 100 or 120 under READ COMMITTED.</p>
 <div class="sim" data-sim="#isolation/READ%20COMMITTED" data-title="READ COMMITTED sees the new price"></div>
-<p class="label">What the code does</p>
+<p class="label">Code explanation</p>
 <ul>
 <li>Setup: creates <code>lab_order</code> (InnoDB, MySQL's default table engine) and puts row <code>id = 123</code> with <code>price = 100</code>.</li>
 <li>Session A: <code>SET TRANSACTION ISOLATION LEVEL READ COMMITTED</code>, then <code>START TRANSACTION</code> and the first <code>SELECT price</code>.</li>
@@ -702,7 +917,7 @@ SELECT price FROM lab_order WHERE id = 123;
 <li><code>price: 120</code> (after B commits): READ COMMITTED lets a fresh read see another transaction's commit.</li>
 <li>The same query in the same transaction gave two different answers. This is called a nonrepeatable read.</li>
 </ul>
-<p class="label">Remember</p>
+<p class="label">Key points for interviews</p>
 <ul>
 <li>READ COMMITTED: you never see uncommitted data, but a repeated read can change.</li>
 <li>Nonrepeatable read = same row, read twice in one transaction, different values.</li>
@@ -712,7 +927,7 @@ SELECT price FROM lab_order WHERE id = 123;
 <h4 id="example-isolation-repeatable-read">Example: REPEATABLE READ keeps the old price</h4>
 <p><strong>Question:</strong> Predict whether A sees 100 or 120 under REPEATABLE READ.</p>
 <div class="sim" data-sim="#isolation/REPEATABLE%20READ" data-title="REPEATABLE READ keeps the old price"></div>
-<p class="label">What the code does</p>
+<p class="label">Code explanation</p>
 <ul>
 <li>Same setup and same steps as the READ COMMITTED example.</li>
 <li>The only change: session A runs <code>SET TRANSACTION ISOLATION LEVEL REPEATABLE READ</code> before <code>START TRANSACTION</code>.</li>
@@ -730,7 +945,7 @@ SELECT price FROM lab_order WHERE id = 123;
 <li><code>price: 100</code> (after B commits): A keeps reading from its own snapshot, so B's commit is not visible to A's plain SELECT.</li>
 <li>After A commits, a new transaction would see 120.</li>
 </ul>
-<p class="label">Remember</p>
+<p class="label">Key points for interviews</p>
 <ul>
 <li>REPEATABLE READ: plain reads in one transaction keep returning the same values (snapshot reads).</li>
 <li>Locking reads (for example <code>SELECT ... FOR UPDATE</code>, which locks the rows and reads the latest committed values) and different database engines have extra rules.</li>
@@ -808,7 +1023,7 @@ public void saveAudit(String orderId) {
 <h4 id="example-propagation-requires-new">Example: REQUIRES_NEW audit survives the outer rollback</h4>
 <p><strong>Question:</strong> Predict which rows remain after outer rollback. Then picture the same call with only one pool connection.</p>
 <div class="sim" data-sim="#propagation/REQUIRES_NEW" data-title="REQUIRES_NEW audit survives the outer rollback"></div>
-<p class="label">What the code does</p>
+<p class="label">Code explanation</p>
 <ul>
 <li><code>OrderService.run()</code> has <code>@Transactional</code>. It starts the outer transaction and inserts row <code>1</code> (the order).</li>
 <li>It then calls <code>audit.audit()</code> on a separate bean, <code>AuditService</code>. Calling another bean goes through the Spring proxy, so the propagation setting is applied.</li>
@@ -829,7 +1044,7 @@ public void saveAudit(String orderId) {
 <li><code>-- 2   (the audit committed in its own transaction)</code>: row 2 was already committed in step 2, so the later outer rollback cannot touch it.</li>
 <li>Row 1 is missing because it belonged to the outer transaction, which rolled back in step 3.</li>
 </ul>
-<p class="label">Remember</p>
+<p class="label">Key points for interviews</p>
 <ul>
 <li>REQUIRES_NEW suspends the caller's transaction and runs an independent one that commits on its own.</li>
 <li>It needs a second connection while the first is still held. With a one-connection pool, it can time out waiting.</li>
@@ -938,7 +1153,7 @@ public void insertAudit(String orderId) {
 <h4 id="example-propagation-required">Example: REQUIRED audit rolls back with the caller</h4>
 <p><strong>Question:</strong> Does the inner operation share a connection and rollback with the caller?</p>
 <div class="sim" data-sim="#propagation/REQUIRED" data-title="REQUIRED audit rolls back with the caller"></div>
-<p class="label">What the code does</p>
+<p class="label">Code explanation</p>
 <ul>
 <li>Same two beans as the REQUIRES_NEW example. Only the annotation on <code>audit()</code> changes.</li>
 <li><code>OrderService.run()</code> has <code>@Transactional</code>. It starts a transaction and inserts row <code>1</code>.</li>
@@ -957,7 +1172,7 @@ public void insertAudit(String orderId) {
 <li><code>java.lang.IllegalStateException: Rollback outer transaction</code>: the exception from <code>run()</code>.</li>
 <li><code>-- Empty set: the audit joined the outer transaction</code>: rows 1 and 2 were in one transaction, so one rollback removed both.</li>
 </ul>
-<p class="label">Remember</p>
+<p class="label">Key points for interviews</p>
 <ul>
 <li>REQUIRED (the default) joins the caller's transaction, or starts one if none exists.</li>
 <li>Joined work shares one connection and one fate: commit together or roll back together.</li>
@@ -977,7 +1192,7 @@ public void createOrder(OrderRequest request) {
 <h4 id="example-async-items-survive">Example: The async write survives the caller rollback</h4>
 <p><strong>Question:</strong> Predict which write can survive when the item repository uses its own worker transaction.</p>
 <div class="sim" data-sim="#transaction/Async%20items" data-title="The async write survives the caller rollback"></div>
-<p class="label">What the code does</p>
+<p class="label">Code explanation</p>
 <ul>
 <li><code>OrderRun.run()</code> has <code>@Transactional</code>. It inserts row <code>1</code> (the order) in the caller's transaction on the HTTP thread.</li>
 <li><code>Writes.insert(2)</code> has <code>@Async</code> and <code>@Transactional</code>. <code>@Async</code> runs it on a different worker thread, and <code>@Transactional</code> gives that worker its own transaction.</li>
@@ -998,7 +1213,7 @@ public void createOrder(OrderRequest request) {
 <li><code>-- 2   (the async insert committed on its own worker; row 1 rolled back)</code>: row 2 was committed by the worker's own transaction before the caller failed.</li>
 <li>The demo assumes the two inserts are independent (for example, no foreign key from row 2 to the uncommitted row 1 that could make the worker wait).</li>
 </ul>
-<p class="label">Remember</p>
+<p class="label">Key points for interviews</p>
 <ul>
 <li>Transactions do not cross threads. <code>@Async</code> work runs in a separate transaction.</li>
 <li>A caller rollback cannot undo what an async worker already committed. This can leave items without their order.</li>
@@ -1029,14 +1244,14 @@ order commits</h2>
 </ul>
 <p><strong>Example.</strong> Tell the kitchen after order commit.</p>
 <pre class="java"><code>@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-public void notifyKitchen(OrderCreatedEvent event) {
+public void notifyKitchen(OrderCreated event) {
     System.out.println(&quot;Kitchen notified for &quot; + event.orderId());
 }</code></pre>
 <div class="example">
 <h4 id="example-listener-commit">Example: Which listeners fire when the order commits</h4>
 <p><strong>Question:</strong> Publish the event in a run that commits. Which listeners fire?</p>
 <div class="sim" data-sim="#listener/Commit" data-title="Which listeners fire when the order commits"></div>
-<p class="label">What the code does</p>
+<p class="label">Code explanation</p>
 <ul>
 <li><code>placeOrder()</code> has <code>@Transactional</code>. It inserts row <code>1</code> and then calls <code>events.publishEvent(new OrderCreated(1))</code> (<code>events</code> is the injected <code>ApplicationEventPublisher</code>) inside the transaction.</li>
 <li>In this run, <code>placeOrder()</code> returns normally, so Spring commits.</li>
@@ -1056,7 +1271,7 @@ public void notifyKitchen(OrderCreatedEvent event) {
 <li><code>Completed</code>: AFTER_COMPLETION runs after commit or rollback, so it runs here too.</li>
 <li>No <code>Rolled back</code> line: AFTER_ROLLBACK only fires on rollback. The phase names do not set the order between the AFTER_COMMIT and AFTER_COMPLETION listeners.</li>
 </ul>
-<p class="label">Remember</p>
+<p class="label">Key points for interviews</p>
 <ul>
 <li>Use AFTER_COMMIT for side effects (like telling the kitchen) that must only happen once the data is really saved.</li>
 <li>BEFORE_COMMIT runs inside the transaction and can still stop the commit by throwing.</li>
@@ -1066,7 +1281,7 @@ public void notifyKitchen(OrderCreatedEvent event) {
 <h4 id="example-listener-rollback">Example: Which listeners fire when the order rolls back</h4>
 <p><strong>Question:</strong> Publish the same event, but the method throws. Which listeners fire?</p>
 <div class="sim" data-sim="#listener/Rollback" data-title="Which listeners fire when the order rolls back"></div>
-<p class="label">What the code does</p>
+<p class="label">Code explanation</p>
 <ul>
 <li>Same <code>OrderService</code> and the same four listeners as the commit example.</li>
 <li>The only change: after <code>publishEvent(new OrderCreated(1))</code>, <code>placeOrder()</code> throws <code>IllegalStateException("Force rollback")</code>.</li>
@@ -1085,7 +1300,7 @@ public void notifyKitchen(OrderCreatedEvent event) {
 <li><code>java.lang.IllegalStateException: Force rollback</code>: the original exception still reaches the caller.</li>
 <li>No <code>Before commit</code> and no <code>Committed 1</code>: there was no commit, so the kitchen is never told about the failed order.</li>
 </ul>
-<p class="label">Remember</p>
+<p class="label">Key points for interviews</p>
 <ul>
 <li>AFTER_COMMIT fires only on commit. AFTER_ROLLBACK fires only on rollback. AFTER_COMPLETION fires on either.</li>
 </ul>
@@ -1140,7 +1355,7 @@ undo.</td>
 <pre class="java"><code>@Async(&quot;paymentExecutor&quot;)
 @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 @Transactional(propagation = Propagation.REQUIRES_NEW)
-public void recordPayment(OrderCreatedEvent event) {
+public void recordPayment(OrderCreated event) {
     paymentRepo.save(new Payment(event.orderId()));
 }</code></pre>
 <ul>
@@ -1149,17 +1364,17 @@ public void recordPayment(OrderCreatedEvent event) {
 </ul>
 <p>To see the other callbacks, add these methods to the listener bean, next to <code>afterCommit</code>:</p>
 <pre class="java"><code>@TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
-public void beforeCommit(OrderCreatedEvent event) {
+public void beforeCommit(OrderCreated event) {
     System.out.println(&quot;BEFORE_COMMIT order=&quot; + event.orderId());
 }
 
 @TransactionalEventListener(phase = TransactionPhase.AFTER_ROLLBACK)
-public void afterRollback(OrderCreatedEvent event) {
+public void afterRollback(OrderCreated event) {
     System.out.println(&quot;AFTER_ROLLBACK order=&quot; + event.orderId());
 }
 
 @TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION)
-public void afterCompletion(OrderCreatedEvent event) {
+public void afterCompletion(OrderCreated event) {
     System.out.println(&quot;AFTER_COMPLETION order=&quot; + event.orderId());
 }</code></pre>
 <h3 id="publish-and-observe-the-event">Publish and observe the
@@ -1169,14 +1384,14 @@ event</h3>
 <li>Keep the listener in a Spring-managed bean.</li>
 <li>Use a fresh ID for each case.</li>
 </ul>
-<pre class="java"><code>public record OrderCreatedEvent(String orderId) {}
+<pre class="java"><code>public record OrderCreated(String orderId) {}
 
 // Inside the transactional order service, after the repository save
-publisher.publishEvent(new OrderCreatedEvent(orderId));
+publisher.publishEvent(new OrderCreated(orderId));
 
 // In a separate Spring-managed listener bean
 @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-public void notifyKitchen(OrderCreatedEvent event) {
+public void notifyKitchen(OrderCreated event) {
     System.out.println(&quot;Kitchen notified for &quot; + event.orderId());
 }</code></pre>
 <p><strong>Exercise.</strong></p>

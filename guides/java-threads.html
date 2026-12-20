@@ -422,6 +422,7 @@ Onboarding failed: email done = false</code></pre>
 <li>main keeps a reference to each <code>Step</code>, gives each one its own named thread, and starts all three.</li>
 <li>After 1 second main calls <code>emailThread.interrupt()</code>, then joins all three.</li>
 <li>After the joins, main reads the three <code>done</code> fields and decides.</li>
+<li><code>join()</code> also makes the worker's writes visible to the joining thread, so reading plain <code>done</code> fields after <code>join()</code> is safe (details later: <a href="#example-join-visibility">join() also makes writes visible</a>).</li>
 </ul>
 <p class="label">Why this output</p>
 <ul>
@@ -778,7 +779,7 @@ synchronized: expected 400000, got 400000</code></pre>
 <ul>
 <li><code>204546</code>: about half the plain updates were lost. Both threads often read the same value and write the same result. The number changes on every run.</li>
 <li><code>400000</code>: with the lock, one thread finishes its whole read-add-write before the other may start, so nothing is lost. It is 400,000 on every run.</li>
-<li>In a test run, the plain counter gave <strong>235,340</strong> and the synchronized one <strong>400,000</strong>.</li>
+<li>In this run, the plain counter gave <strong>204,546</strong> (it varies run to run) and the synchronized one <strong>400,000</strong>.</li>
 </ul>
 <p class="label">Step through it: Plain count++</p>
 <div class="sim" data-sim="#race/Plain%20count%2B%2B" data-title="Two threads each add 1 to a plain counter 200,000 times"></div>
@@ -920,7 +921,15 @@ Final balance: 3000</code></pre>
 <li>It can print the right final value and still allow a double withdrawal on another run.</li>
 </ul></li>
 <li>Locking different objects and thinking the data is safe (the example above).</li>
-<li>Forgetting to <code>join()</code> every worker before printing the result.</li>
+<li>Locking on a <code>new Object()</code> created inside the method.<ul>
+<li>Every call makes its own lock object, so no two threads ever share it, and it protects nothing.</li>
+<li>The JVM may even remove such a lock completely.</li>
+<li>Fix: lock on one shared object, such as a <code>static final</code> lock field.</li>
+</ul></li>
+<li>Starting a thread and never joining it.<ul>
+<li>main prints the balance before that thread has finished, so the printed value misses its work.</li>
+<li>Fix: call <code>join()</code> on every thread before reading the result.</li>
+</ul></li>
 </ul>
 
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
@@ -1315,7 +1324,7 @@ plain worker alive after 2 s?    true</code></pre>
 <tr class="header"><th>Version</th><th>Observed</th></tr>
 </thead>
 <tbody>
-<tr class="odd"><td>Plain <code>int</code></td><td><strong>235,340</strong></td></tr>
+<tr class="odd"><td>Plain <code>int</code></td><td><strong>204,546</strong> (varies run to run)</td></tr>
 <tr class="even"><td><code>volatile int</code></td><td><strong>325,923</strong></td></tr>
 <tr class="odd"><td><code>synchronized</code></td><td><strong>400,000</strong></td></tr>
 </tbody>
@@ -1879,9 +1888,11 @@ notifyAll() inside synchronized (lock): ok</code></pre>
 </div>
 <ul>
 <li>In application code you rarely write wait/notify by hand.</li>
-<li>Java has ready-made tools for the same jobs, such as:<ul>
-<li>the <code>CountDownLatch</code> from <a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a></li>
-<li>the work queues inside thread pools (later topics)</li>
+<li>Java has ready-made tools for the same jobs:<ul>
+<li>Producer and consumer: a <code>BlockingQueue</code> (<code>java.util.concurrent</code>). <code>put()</code> waits while the queue is full, and <code>take()</code> waits while it is empty. The waiting and waking is done for you.</li>
+<li>Wait until other threads finish a step: the <code>CountDownLatch</code> from <a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a>.</li>
+<li>Wait for a result and then do the next step: <code>CompletableFuture</code> (covered later: <a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a>).</li>
+<li>The work queues inside thread pools are also blocking queues (next topic).</li>
 </ul></li>
 </ul>
 
@@ -1892,6 +1903,7 @@ notifyAll() inside synchronized (lock): ok</code></pre>
 <li>Always wait in a <code>while</code> loop, to handle spurious wake-ups and competing waiters.</li>
 <li>BLOCKED = waiting for a monitor (not for I/O). WAITING = <code>wait()</code>/<code>join()</code> with no timeout. TIMED_WAITING = sleep or a timed wait.</li>
 <li>wait/notify/notifyAll are methods of <code>Object</code>, and signals are per object.</li>
+<li>Prefer <code>BlockingQueue</code>, <code>CountDownLatch</code> or <code>CompletableFuture</code> over hand-written wait/notify.</li>
 </ul></div>
 <h2 id="executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</h2>
 <ul>
@@ -2280,6 +2292,14 @@ ThreadPoolExecutor notifications = new ThreadPoolExecutor(20, 25, 60, TimeUnit.S
 <li>How much memory does one task (running or queued) hold?</li>
 <li>Can the task be rejected? If so, should the caller wait, retry, or get an error?</li>
 </ul>
+<h3 id="troubleshooting-threads-in-production">Troubleshooting threads in production</h3>
+<ul>
+<li>Take a thread dump: <code>jstack &lt;pid&gt;</code> or <code>jcmd &lt;pid&gt; Thread.print</code> (see <a href="#inspect-a-deadlock-in-a-running-jvm">Inspect a deadlock in a running JVM</a>). Read each thread's state and what it waits for.</li>
+<li>High CPU: many threads are <code>RUNNABLE</code> in the same code. They are busy calculating, so look at that code (a loop, heavy work).</li>
+<li>Low CPU but slow: many threads are <code>BLOCKED</code> or <code>WAITING</code>. They wait for a lock that one thread holds too long, or for a free worker in a full pool.</li>
+<li>Thread-pool starvation: a task waits for another task that is still in the queue of the same full pool. Every worker waits, so nothing runs. Fix: send the inner task to a separate pool, or do not wait on it.</li>
+<li>A shared pool blocked by slow tasks: if slow I/O tasks fill every worker, fast tasks behind them wait too. Give slow work its own pool. The JVM-wide common pool has the same problem (<a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a>, later).</li>
+</ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>A pool reuses a few workers; extra tasks wait in the queue instead of getting new threads.</li>
 <li>ThreadPoolExecutor order: core workers, then queue, then extra workers up to max, then rejection.</li>
@@ -2308,23 +2328,14 @@ ThreadPoolExecutor notifications = new ThreadPoolExecutor(20, 25, 60, TimeUnit.S
 
 public class ExecutorKinds {
 
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) {
         show("newFixedThreadPool(2)", Executors.newFixedThreadPool(2));
         show("newSingleThreadExecutor()", Executors.newSingleThreadExecutor());
         show("newCachedThreadPool()", Executors.newCachedThreadPool());
         show("newScheduledThreadPool(2)", Executors.newScheduledThreadPool(2));
         show("newSingleThreadScheduledExecutor()", Executors.newSingleThreadScheduledExecutor());
-        show("newVirtualThreadPerTaskExecutor()", Executors.newVirtualThreadPerTaskExecutor());
         show("new ThreadPoolExecutor(2, 4, ...)",
                 new ThreadPoolExecutor(2, 4, 30, TimeUnit.SECONDS, new ArrayBlockingQueue&lt;&gt;(10)));
-
-        // The common pool is shared by the whole JVM: it cannot be closed, so wait with a latch.
-        ForkJoinPool common = ForkJoinPool.commonPool();
-        System.out.println("ForkJoinPool.commonPool()");
-        System.out.println("  class:   ForkJoinPool, parallelism=" + common.getParallelism());
-        CountDownLatch done = new CountDownLatch(1);
-        common.execute(() -&gt; { System.out.println("  task on: " + thread()); done.countDown(); });
-        done.await();
     }
 
     static void show(String label, ExecutorService pool) {
@@ -2337,16 +2348,11 @@ public class ExecutorKinds {
                     + ", queue=" + tpe.getQueue().getClass().getSimpleName();
         }
         System.out.println("  class:   " + type);
-        pool.execute(() -&gt; System.out.println("  task on: " + thread()));
+        pool.execute(() -&gt; System.out.println("  task on: " + Thread.currentThread().getName()));
         pool.close();                                  // waits for the task, then shuts down
     }
-
-    static String thread() {
-        Thread t = Thread.currentThread();
-        return t.isVirtual() ? "a virtual thread " + t : t.getName();
-    }
 }</code></pre>
-<p class="label">Output (Java 21, 8 cores)</p>
+<p class="label">Output (Java 21)</p>
 <pre><code>newFixedThreadPool(2)
   class:   ThreadPoolExecutor, core=2, max=2, queue=LinkedBlockingQueue
   task on: pool-1-thread-1
@@ -2362,32 +2368,26 @@ newScheduledThreadPool(2)
 newSingleThreadScheduledExecutor()
   class:   DelegatedScheduledExecutorService
   task on: pool-5-thread-1
-newVirtualThreadPerTaskExecutor()
-  class:   ThreadPerTaskExecutor
-  task on: a virtual thread VirtualThread[#28]/runnable@ForkJoinPool-1-worker-1
 new ThreadPoolExecutor(2, 4, ...)
   class:   ThreadPoolExecutor, core=2, max=4, queue=ArrayBlockingQueue
-  task on: pool-6-thread-1
-ForkJoinPool.commonPool()
-  class:   ForkJoinPool, parallelism=7
-  task on: ForkJoinPool.commonPool-worker-1</code></pre>
+  task on: pool-6-thread-1</code></pre>
 <p class="label">Code explanation</p>
 <ul>
+<li>The example covers the <code>ThreadPoolExecutor</code> family only. The common pool and the virtual-thread executor are in the table below, with links to their own topics.</li>
 <li><code>show()</code> prints the executor's class. For a <code>ThreadPoolExecutor</code> it also prints core size, max size and queue type.</li>
 <li>Each pool runs one task with <code>execute()</code>. The task prints its thread's name.</li>
 <li><code>pool.close()</code> waits for that task, then shuts the pool down.</li>
-<li>The common pool belongs to the whole JVM and cannot be closed. So main waits with a <code>CountDownLatch</code> instead.</li>
 </ul>
 <p class="label">Why this output</p>
 <ul>
 <li><code>newFixedThreadPool(2)</code>: a <code>ThreadPoolExecutor</code> with core 2 and max 2. Its <code>LinkedBlockingQueue</code> has no size limit.</li>
 <li><code>newCachedThreadPool()</code>: core 0, max unlimited, and a <code>SynchronousQueue</code> that holds no task. So every task without an idle thread gets a new thread.</li>
+<li><code>newScheduledThreadPool(2)</code>: a <code>ScheduledThreadPoolExecutor</code>, which is a <code>ThreadPoolExecutor</code> that can also run tasks later.</li>
 <li><code>newSingleThreadExecutor()</code> and <code>newSingleThreadScheduledExecutor()</code> print only a wrapper class. Looking inside them (with reflection) showed:
 <pre><code>AutoShutdownDelegatedExecutorService wraps ThreadPoolExecutor, core=1, max=1, queue=LinkedBlockingQueue
 DelegatedScheduledExecutorService wraps ScheduledThreadPoolExecutor, core=1, max=unlimited, queue=DelayedWorkQueue</code></pre></li>
-<li><code>newVirtualThreadPerTaskExecutor()</code>: <code>ThreadPerTaskExecutor</code>, no pool at all. The task ran on a virtual thread.</li>
-<li><code>ForkJoinPool.commonPool()</code>: parallelism 7 on an 8-core machine (cores minus one).</li>
-<li>Platform pools name their threads <code>pool-N-thread-M</code>: N counts pools, M counts threads in that pool.</li>
+<li><code>new ThreadPoolExecutor(2, 4, ...)</code>: exactly the numbers passed in.</li>
+<li>These pools name their threads <code>pool-N-thread-M</code>: N counts pools, M counts threads in that pool.</li>
 </ul>
 </div>
 
@@ -2836,11 +2836,6 @@ Total = 1060 after 3009 ms</code></pre>
 <li>Forgetting to <code>join()</code> the last stage in <code>main</code>. Common pool workers are daemon threads, so the JVM can exit before the stages run.</li>
 <li>Chaining dependent <code>thenCompose</code> calls and expecting them to overlap. They run one after another.</li>
 </ul>
-<ul>
-<li>Back to <a href="#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a>: in application code you rarely write them by hand.</li>
-<li>A <code>BlockingQueue</code> gives you producer and consumer.</li>
-<li><code>CountDownLatch</code> or <code>CompletableFuture</code> cover most waiting.</li>
-</ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>thenApply transforms a value; thenCompose chains a call that returns a future (avoids nesting); pick by what the lambda returns.</li>
 <li>thenCombine joins two independent results; allOf waits for a group (result is Void).</li>
@@ -2849,7 +2844,6 @@ Total = 1060 after 3009 ms</code></pre>
 <li>A failure skips normal stages until <code>exceptionally</code> or <code>handle</code>; whenComplete passes the result through unchanged.</li>
 <li><code>supplyAsync</code> without an executor uses <code>ForkJoinPool.commonPool()</code> (platform threads): pass your own for blocking work.</li>
 <li>Dependent stages run one after another; only independent stages overlap.</li>
-<li>Prefer <code>BlockingQueue</code>, <code>CountDownLatch</code> or <code>CompletableFuture</code> over hand-written wait/notify.</li>
 </ul></div>
 <h2 id="scheduling-and-cancellation">Scheduling and cancellation</h2>
 <ul>
