@@ -2901,6 +2901,24 @@ public ThreadPoolTaskExecutor paymentExecutorV2() {
     executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
     return executor;
 }</code></pre>
+<p class="label">Output</p>
+<p>Real run: Java 21, Spring Boot 4.0.1 (<code>ThreadPoolTaskExecutor</code>). A <code>main</code> method builds this executor, calls <code>initialize()</code> as Spring would, and calls <code>execute</code> six times. Each task prints its thread and sleeps 5 seconds.</p>
+<pre><code>t= 0.0s task 1 accepted
+t= 0.0s task 2 accepted
+t= 0.0s task 3 accepted
+t= 0.0s task 4 accepted
+t= 0.0s task 5 accepted
+t= 0.0s task 1 starts on payment-v-1 virtual=true
+t= 0.0s task 6 rejected: TaskRejectedException
+t= 5.0s task 1 ends
+t= 5.0s task 2 starts on payment-v-1 virtual=true
+t=10.0s task 2 ends
+t=10.0s task 3 starts on payment-v-1 virtual=true
+t=15.0s task 3 ends
+t=15.0s task 4 starts on payment-v-1 virtual=true
+t=20.0s task 4 ends
+t=20.0s task 5 starts on payment-v-1 virtual=true
+t=25.0s task 5 ends</code></pre>
 <p class="label">Result</p>
 <ul>
 <li>One task runs. Four wait in the queue. The sixth is rejected with <code>TaskRejectedException</code>.</li>
@@ -3020,6 +3038,19 @@ var keycloakPool = new java.util.concurrent.ThreadPoolExecutor(
         }
     }
 }</code></pre>
+<p class="label">Output</p>
+<p>Real run: Java 21, Spring Boot 4.0.1 (<code>ThreadPoolTaskExecutor</code>). For the run, <code>acquire()</code> and <code>shutdownIfIdle()</code> each got one extra print line. A <code>main</code> method submits task A (sleeps 1 second), task B 2 seconds after A ends, and task C 6 seconds after B ends, waiting for each result with <code>get()</code>.</p>
+<pre><code>t= 0.0s new executor created
+t= 1.0s A done on payment-1
+t= 3.0s B done on payment-1
+t= 6.0s idle timer: executor shut down
+t= 9.0s new executor created
+t= 9.0s C done on payment-1
+t=14.0s idle timer: executor shut down</code></pre>
+<ul>
+<li>B reused the open executor. C came after the executor was shut down, so it got a new one.</li>
+<li>The shutdown at 6.0s is the timer A started. It fired only 3 seconds after B finished: the "older timer" case in "Why this result" below.</li>
+</ul>
 <p class="label">Result</p>
 <ul>
 <li>No. Task B either gets the old executor while it is still open, or a brand new one. It never gets an executor that is shutting down.</li>

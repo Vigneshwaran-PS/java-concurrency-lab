@@ -573,6 +573,15 @@ public String createOrder(Order order) {
         throw new OrderException(&quot;Out of stock&quot;, e);
     }
 }</code></pre>
+<p class="label">Output</p>
+<p>Real run: Java 21, Spring Boot 4.0.1, H2 instead of MySQL. Each line calls one version on an empty table and counts the rows afterwards. The last three lines test the checked-exception and repository-exception rules from "Why this result" and "Remember" below. For the last one, the table already holds one row, and the method catches the <code>DataIntegrityViolationException</code> from a <code>saveAndFlush</code> that breaks a unique key. Log timestamps are cut.</p>
+<pre><code>WARN lab.tx.OrderService : Order failed: item out of stock
+Version A: returned "failed", rows 0 -&gt; 1
+Version B: threw OrderException, rows 0 -&gt; 0
+Checked IOException: threw IOException, rows 0 -&gt; 1
+rollbackFor = IOException.class: threw IOException, rows 0 -&gt; 0
+WARN lab.tx.OrderService : Repository failed: DataIntegrityViolationException
+Catch repo exception: threw UnexpectedRollbackException, rows 1 -&gt; 1</code></pre>
 <p class="label">Result</p>
 <ul>
 <li>Version A: the caller gets <code>"failed"</code>, but the order row is committed and stays in the table.</li>

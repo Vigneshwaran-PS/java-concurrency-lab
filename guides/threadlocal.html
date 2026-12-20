@@ -314,7 +314,7 @@ Spring</h3>
 }
 
 @Component
-public class RequestContextFilter extends OncePerRequestFilter {
+public class RequestIdFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request,
             HttpServletResponse response, FilterChain chain)
@@ -331,6 +331,15 @@ public class RequestContextFilter extends OncePerRequestFilter {
         }
     }
 }</code></pre>
+<p class="label">Output</p>
+<p>Real run: Java 21, Spring Boot 4.0.1, embedded Tomcat with <code>server.tomcat.threads.max=1</code>, so both requests use the same thread. A controller logs <code>employee={}</code> with <code>EmployeeContext.get()</code>, and the log pattern prints the MDC value as <code>requestId=</code>. Request 1 sends <code>X-Request-ID: req-101</code> and <code>emp-name: Asha</code>. Request 2 sends no headers.</p>
+<pre><code>Fixed finally:
+[http-nio-18089-exec-1] requestId=req-101 HelloController - handling request, employee=Asha
+[http-nio-18089-exec-1] requestId= HelloController - handling request, employee=null
+
+Buggy finally:
+[http-nio-18089-exec-1] requestId=req-101 HelloController - handling request, employee=Asha
+[http-nio-18089-exec-1] requestId=req-101 HelloController - handling request, employee=null</code></pre>
 <p class="label">Result</p>
 <ul>
 <li>Fixed <code>finally</code>: request 2's logs show no request ID.</li>
@@ -340,6 +349,7 @@ public class RequestContextFilter extends OncePerRequestFilter {
 <ul>
 <li><code>EmployeeContext</code> keeps a private static ThreadLocal and exposes only <code>set</code>, <code>get</code> and <code>clear</code>.</li>
 <li><code>OncePerRequestFilter</code> is Spring's base class for a filter that runs once per request. You put your code in <code>doFilterInternal</code>.</li>
+<li>The class is named <code>RequestIdFilter</code>, not <code>RequestContextFilter</code>. Spring Boot already registers its own bean named <code>requestContextFilter</code>, so a <code>@Component</code> class with that name stops the app at startup with <code>BeanDefinitionOverrideException</code>.</li>
 <li>The filter reads the <code>emp-name</code> header into <code>EmployeeContext</code>, and puts the request ID into MDC only when the header is present.</li>
 <li><code>chain.doFilter(...)</code> runs the rest of the request: the next filters, then the controller and services, all on this same thread.</li>
 <li>The <code>finally</code> block clears both values when the request ends, even if it threw.</li>
@@ -458,6 +468,15 @@ public CompletableFuture&lt;String&gt; inspectContext() {
 public void logContext() {
     log.info(&quot;employee={}&quot;, EmployeeContext.get());
 }</code></pre>
+<p class="label">Output</p>
+<p>Real run: Java 21, Spring Boot 4.0.1, embedded Tomcat, with the filter from the earlier example. One request sends <code>X-Request-ID: req-101</code> and <code>emp-name: Asha</code>. The controller logs <code>EmployeeContext.get()</code>, then calls <code>logContext()</code>. The log pattern prints the MDC value as <code>requestId=</code>.</p>
+<pre><code>With RequestIdTaskDecorator:
+[http-nio-18089-exec-2] requestId=req-101 AsyncController - employee=Asha
+[employee-1] requestId=req-101 ContextService - employee=null
+
+With RequestContextDecorator:
+[http-nio-18089-exec-2] requestId=req-101 AsyncController - employee=Asha
+[employee-1] requestId=req-101 ContextService - employee=Asha</code></pre>
 <p class="label">Result</p>
 <ul>
 <li>With <code>RequestIdTaskDecorator</code>: the worker sees the request ID, but <code>EmployeeContext.get()</code> is <code>null</code>.</li>
