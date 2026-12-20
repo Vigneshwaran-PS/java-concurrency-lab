@@ -1,34 +1,50 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=portal3"><link rel="stylesheet" href="../code-tools.css"><script defer src="../code-tools.js"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Thread basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#cores-os-threads-and-scheduling">Cores and scheduling</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#starting-a-thread-and-waiting-for-it">Start and join</a><a href="#which-thread-state-am-i-actually-seeing">Thread states and monitors</a><a href="#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a></details><details class="unit"><summary>Shared state</summary><a href="#shared-state-visibility-and-atomicity">Visibility and atomicity</a><a href="#compare-and-set-for-a-conditional-update">Compare-and-set</a><a href="#volatile-flags-and-state-in-spring-beans">State in Spring beans</a><a href="#choose-the-lock-scope">Choosing a lock scope</a><a href="#reentrantlock-lock-ownership-and-deadlocks">Locks and deadlocks</a></details><details class="unit"><summary>Executors and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools and backpressure</a><a href="#rejection-policies-and-pool-isolation">Rejection and pool isolation</a><a href="#getting-a-callable-result-with-futureget">Callable and Future</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit"><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads</a><a href="#carriers-and-the-virtual-thread-scheduler">Carriers and the scheduler</a><a href="#limit-resources-not-threads">Limit resources, not threads</a><a href="#async-named-executors-and-virtual-http-handlers">Spring async executors</a><a href="#configure-tomcats-request-threads">Tomcat request threads</a><a href="#size-request-threads-with-littles-law">Little’s law</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Custom Spring thread pool</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=points1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Thread basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#cores-os-threads-and-scheduling">Cores and scheduling</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#starting-a-thread-and-waiting-for-it">Start and join</a><a href="#which-thread-state-am-i-actually-seeing">Thread states and monitors</a><a href="#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a></details><details class="unit"><summary>Shared state</summary><a href="#shared-state-visibility-and-atomicity">Visibility and atomicity</a><a href="#compare-and-set-for-a-conditional-update">Compare-and-set</a><a href="#volatile-flags-and-state-in-spring-beans">State in Spring beans</a><a href="#choose-the-lock-scope">Choosing a lock scope</a><a href="#reentrantlock-lock-ownership-and-deadlocks">Locks and deadlocks</a></details><details class="unit"><summary>Executors and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools and backpressure</a><a href="#rejection-policies-and-pool-isolation">Rejection and pool isolation</a><a href="#getting-a-callable-result-with-futureget">Callable and Future</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit"><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads</a><a href="#carriers-and-the-virtual-thread-scheduler">Carriers and the scheduler</a><a href="#limit-resources-not-threads">Limit resources, not threads</a><a href="#async-named-executors-and-virtual-http-handlers">Spring async executors</a><a href="#configure-tomcats-request-threads">Tomcat request threads</a><a href="#size-request-threads-with-littles-law">Little’s law</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Custom Spring thread pool</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
-<p>I submitted seven tasks to a pool with two core workers, four maximum
-workers, and two queue slots. Task 7 was rejected. Then I switched the
-rejection policy, and an overflow task ran on my submitting thread
-instead. That experiment made a production question concrete: when the
-system gets busy, where does the work wait?</p>
-<p>This article follows the Java concurrency labs I built, from thread
-states and shared counters to scheduled tasks and virtual threads. The
-linked simulations let you predict each outcome before stepping through
-it. Timings and scheduling choices in a simulation are illustrative. My
-measured lab results are identified separately.</p>
+<p>One experiment started this whole guide:</p>
+<ul>
+<li>I submitted seven tasks to a pool with two core workers, four maximum workers and two queue slots.</li>
+<li>Task 7 was rejected.</li>
+<li>I switched the rejection policy. Now an overflow task ran on my submitting thread instead.</li>
+<li>That raised a real production question: when the system gets busy, where does the work wait?</li>
+</ul>
+<p>How to use this guide:</p>
+<ul>
+<li>It follows the Java concurrency labs I built: thread states, shared counters, scheduled tasks and virtual threads.</li>
+<li>The linked simulations let you predict each outcome before stepping through it.</li>
+<li>Timings and scheduling in a simulation are only illustrative.</li>
+<li>My measured lab results are marked separately.</li>
+</ul>
 <h2 id="what-is-a-thread">What is a thread?</h2>
-<p>A thread is an execution path inside a running program. In Java, each
-thread has its own call stack and local variables. Threads in the same
-JVM can share heap objects, which is why two threads can update the same
-account and why those updates may need coordination. The JVM runs your
-<code>main()</code> method on a thread named <code>main</code>.</p>
-<p>A <strong>task</strong> is the work you describe, for example with a
-<code>Runnable</code>. A <strong>thread</strong> executes that work. A
-<strong>thread pool</strong> reuses worker threads to execute submitted
-tasks. This distinction carries through to Spring Boot, where Tomcat
-handles HTTP requests on one executor and application code can submit
-background work to another.</p>
+<p>A thread is an execution path inside a running program.</p>
+<ul>
+<li>In Java, each thread has its own call stack and local variables.</li>
+<li>Threads in the same JVM can share heap objects.</li>
+<li>That is why two threads can update the same account, and why those updates may need coordination.</li>
+<li>The JVM runs your <code>main()</code> method on a thread named <code>main</code>.</li>
+</ul>
+<p>Three words to keep apart:</p>
+<ul>
+<li>A <strong>task</strong> is the work you describe, for example with a <code>Runnable</code>.</li>
+<li>A <strong>thread</strong> executes that work.</li>
+<li>A <strong>thread pool</strong> reuses worker threads to execute submitted tasks.</li>
+<li>Spring Boot uses the same split: Tomcat handles HTTP requests on one executor.</li>
+<li>Your application code can submit background work to another executor.</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li>A thread is an execution path with its own call stack and local variables.</li>
+<li>Threads in one JVM share heap objects, so shared updates may need coordination.</li>
+<li>A task is the work; a thread runs it; a pool reuses threads to run many tasks.</li>
+<li><code>main()</code> runs on a thread named <code>main</code>.</li>
+</ul></div>
 <h2 id="cores-os-threads-and-scheduling">Cores, OS threads, and
 scheduling</h2>
-<p>A <strong>process</strong> is a running program with its own memory,
-such as one JVM. A <strong>thread</strong> is an execution path inside
-that process. A <strong>CPU core</strong> executes instructions. An
-8-core machine can host thousands of threads, but only about eight of
-them execute instructions at the same instant.</p>
+<ul>
+<li>A <strong>process</strong> is a running program with its own memory, such as one JVM.</li>
+<li>A <strong>thread</strong> is an execution path inside that process.</li>
+<li>A <strong>CPU core</strong> executes instructions.</li>
+<li>An 8-core machine can host thousands of threads.</li>
+<li>But only about eight of them execute instructions at the same instant.</li>
+</ul>
 <table>
 <thead>
 <tr class="header">
@@ -57,33 +73,41 @@ has its own native stack.</td>
 </tr>
 </tbody>
 </table>
-<p>The OS scheduler is kernel code, not a thread that runs all the time.
-It runs when a thread blocks, finishes, or uses up its time slice, and
-then picks the next runnable thread. This is <strong>preemptive</strong>
-scheduling: if IntelliJ keeps all eight cores busy, Chrome still gets
-CPU time because the OS switches threads. Everything just gets slower. A
-thread that sleeps, waits for a lock, or waits for disk or network does
-not use a core while it waits. Only runnable threads compete for the
-CPU.</p>
+<p>How the OS scheduler works:</p>
+<ul>
+<li>It is kernel code, not a thread that runs all the time.</li>
+<li>It runs when a thread blocks, finishes or uses up its time slice.</li>
+<li>Then it picks the next runnable thread.</li>
+<li>This is <strong>preemptive</strong> scheduling: the OS can switch threads at any time.</li>
+<li>Example: if IntelliJ keeps all eight cores busy, Chrome still gets CPU time. Everything just gets slower.</li>
+<li>A thread that sleeps, waits for a lock, or waits for disk or network uses no core while it waits.</li>
+<li>Only runnable threads compete for the CPU.</li>
+</ul>
 <p>The layers stack like this: <strong>virtual thread → carrier
-(platform thread) → OS thread → CPU core</strong>. The JVM picks the
-carrier, and the OS picks the core.</p>
+(platform thread) → OS thread → CPU core</strong>.</p>
+<ul>
+<li>The JVM picks the carrier.</li>
+<li>The OS picks the core.</li>
+</ul>
 <h3 id="concurrency-and-parallelism">Concurrency and parallelism</h3>
-<p><strong>Concurrency</strong> is how many tasks are in progress at
-once. <strong>Parallelism</strong> is how many execute at the same
-instant. With 10,000 requests waiting on a remote API on an 8-core
-machine, concurrency is about 10,000 and parallelism is at most 8. More
-threads raise concurrency. Only more cores raise parallelism.</p>
+<ul>
+<li><strong>Concurrency</strong> = how many tasks are in progress at once.</li>
+<li><strong>Parallelism</strong> = how many execute at the same instant.</li>
+<li>Example: 10,000 requests wait on a remote API on an 8-core machine.</li>
+<li>Concurrency is about 10,000. Parallelism is at most 8.</li>
+<li>More threads raise concurrency. Only more cores raise parallelism.</li>
+</ul>
 <pre class="java"><code>System.out.println(Runtime.getRuntime().availableProcessors()); // cores the JVM may use</code></pre>
 <h3 id="what-a-platform-thread-costs">What a platform thread costs</h3>
-<p>Each platform thread reserves a native stack for method frames and
-local variables. About 1 MB is a common default, but it depends on the
-OS, the JVM and its flags (<code>-Xss512k</code> requests 512 KB). The
-reservation is not all committed RAM. Still, 8,000 platform threads
-would reserve roughly 8 GB of stack before heap, metaspace and the OS.
-This is why servers use bounded pools, and why virtual threads, whose
-stacks live in heap-allocated chunks, can be created in much larger
-numbers.</p>
+<ul>
+<li>Each platform thread reserves a native stack for method frames and local variables.</li>
+<li>About 1 MB is a common default. It depends on the OS, the JVM and its flags.</li>
+<li><code>-Xss512k</code> requests a 512 KB stack.</li>
+<li>The reservation is not all committed RAM.</li>
+<li>Still, 8,000 platform threads would reserve roughly 8 GB of stack, before heap, metaspace and the OS.</li>
+<li>That is why servers use bounded pools.</li>
+<li>Virtual threads keep their stacks in heap-allocated chunks, so you can create far more of them.</li>
+</ul>
 <p><strong>Common mistakes.</strong></p>
 <ul>
 <li>Treating core count as the thread limit. Eight cores limit
@@ -93,13 +117,21 @@ time.</li>
 <li>Reading carrier count or RAM as one another. Carrier count follows
 CPU count. RAM limits how many threads and objects fit in memory.</li>
 </ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li>Cores limit how many threads run at the same instant, not how many can exist.</li>
+<li>A platform thread maps 1:1 to an OS thread; a virtual thread runs on a platform carrier thread.</li>
+<li>Scheduling is preemptive; waiting threads (sleep, lock, I/O) use no core.</li>
+<li>Concurrency = tasks in progress; parallelism = tasks executing now (at most the core count).</li>
+<li>A platform thread stack is about 1 MB by default (<code>-Xss</code>), so servers use bounded pools.</li>
+</ul></div>
 <h2 id="thread-runnable-and-callable">Thread, Runnable, and
 Callable</h2>
-<p>A <strong>Thread</strong> is an execution path. A
-<strong>Runnable</strong> is a task whose <code>run()</code> method
-returns nothing. A <strong>Callable<V></strong> is a task whose
-<code>call()</code> method returns a value of type <code>V</code> and
-may throw a checked exception.</p>
+<ul>
+<li>A <strong>Thread</strong> is an execution path.</li>
+<li>A <strong>Runnable</strong> is a task whose <code>run()</code> method returns nothing.</li>
+<li>A <strong>Callable<V></strong> is a task whose <code>call()</code> method returns a value of type <code>V</code>.</li>
+<li><code>call()</code> may also throw a checked exception.</li>
+</ul>
 <table>
 <thead>
 <tr class="header">
@@ -129,10 +161,12 @@ Runnable, or submit it to an executor when you reach pools.</td>
 </tr>
 </tbody>
 </table>
-<p>Calling <code>run()</code> or <code>call()</code> directly runs the
-task on the current thread. Starting a Thread runs its Runnable on the
-new thread. The Thread constructor takes the lambda below as a Runnable.
-Once the worker starts, the Runnable calls the Callable twice.</p>
+<ul>
+<li>Calling <code>run()</code> or <code>call()</code> directly runs the task on the <strong>current</strong> thread.</li>
+<li>Starting a Thread runs its Runnable on the <strong>new</strong> thread.</li>
+<li>Below, the Thread constructor takes the lambda as a Runnable.</li>
+<li>Once the worker starts, the Runnable calls the Callable twice.</li>
+</ul>
 <pre class="java"><code>import java.util.concurrent.Callable;
 
 public class ThreadTaskDemo {
@@ -155,12 +189,21 @@ public class ThreadTaskDemo {
         worker.join();
     }
 }</code></pre>
-<p>Both calls run sequentially on <code>worker</code>. Each result is a
-local variable in that worker. The main thread uses <code>join()</code>
-to wait for the worker to finish. The Callable and Future section shows
-how to retrieve a result from another thread. <a
+<ul>
+<li>Both calls run one after another on <code>worker</code>.</li>
+<li>Each result is a local variable in that worker.</li>
+<li>The main thread uses <code>join()</code> to wait for the worker to finish.</li>
+<li>The Callable and Future section shows how to get a result back from another thread.</li>
+</ul>
+<p><a
 href="../simulator.html#callable/Call%20directly%20on%20a%20Thread">Try direct
 Callable execution</a>.</p>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li><code>Runnable.run()</code> returns nothing and cannot throw checked exceptions.</li>
+<li><code>Callable&lt;V&gt;.call()</code> returns a <code>V</code> and may throw a checked exception.</li>
+<li>Calling <code>run()</code> or <code>call()</code> directly runs on the current thread; <code>start()</code> creates a new execution path.</li>
+<li>Use an executor and a Future to get a Callable's result from another thread.</li>
+</ul></div>
 <h2 id="starting-a-thread-and-waiting-for-it">Starting a thread and
 waiting for it</h2>
 <p><strong>Example.</strong> Employee onboarding and thread states.</p>
@@ -181,22 +224,21 @@ main exits, with and without join()?</a> Use <strong>Next
 step</strong> to reveal what happens.</p>
 <p><img src="../diagrams/lifecycle.png"
 alt="Thread states and monitor ownership during sleep, wait, and notify" /></p>
-<p>Calling <code>start()</code> on a new platform thread lets the JVM
-start it so its <code>run()</code> method can execute on that new
-thread. Calling <code>run()</code> directly is an ordinary method call
-on the current thread. I used named threads in an employee-onboarding
-lab to run independent operations and called <code>join()</code> before
-reading their results. A successful join also provides a happens-before
-relationship: actions in the completed thread become visible to the
-joining thread. A join does not carry a worker exception back to the
-caller, so the caller needs a separate outcome channel such as a Future
-or a result recorded by the worker.</p>
+<ul>
+<li><code>start()</code> on a new platform thread lets the JVM run its <code>run()</code> method on that new thread.</li>
+<li>Calling <code>run()</code> directly is just an ordinary method call on the current thread.</li>
+<li>In my employee-onboarding lab, named threads ran independent operations.</li>
+<li>I called <code>join()</code> before reading their results.</li>
+<li>A successful join gives a <strong>happens-before</strong> relationship: what the finished thread did is visible to the joining thread.</li>
+<li>A join does <strong>not</strong> carry a worker exception back to the caller.</li>
+<li>So the caller needs another way to get the outcome, such as a Future or a result recorded by the worker.</li>
+</ul>
 <h3 id="what-is-a-daemon-thread">What is a daemon thread?</h3>
-<p>A daemon thread can keep doing work while a non-daemon thread is
-alive. Once the JVM has no live non-daemon threads, it can exit before
-daemon work finishes. This matters when a background thread is writing a
-file or completing an onboarding step that the application needs to
-finish.</p>
+<ul>
+<li>A daemon thread can keep working while a non-daemon thread is alive.</li>
+<li>Once the JVM has no live non-daemon threads, it can exit before daemon work finishes.</li>
+<li>This matters when a background thread is writing a file or finishing an onboarding step the app needs.</li>
+</ul>
 <pre class="java"><code>public class DaemonThreadDemo {
     public static void main(String[] args) throws InterruptedException {
         Thread worker = new Thread(() -&gt; {
@@ -216,10 +258,19 @@ finish.</p>
         System.out.println(&quot;Main finished&quot;);
     }
 }</code></pre>
-<p>Without <code>join()</code>, the JVM can exit after main prints. With
-<code>join()</code>, main waits for the worker and prints after it. Call
-<code>setDaemon</code> before starting a platform thread. Virtual
-threads are always daemon threads.</p>
+<ul>
+<li>Without <code>join()</code>, the JVM can exit right after main prints.</li>
+<li>With <code>join()</code>, main waits for the worker and prints after it.</li>
+<li>Call <code>setDaemon</code> before starting a platform thread.</li>
+<li>Virtual threads are always daemon threads.</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li><code>start()</code> runs <code>run()</code> on a new thread; calling <code>run()</code> directly does not.</li>
+<li><code>join()</code> makes the caller wait and gives a happens-before edge from the finished thread.</li>
+<li><code>join()</code> does not pass a worker's exception back; use a Future or a recorded result.</li>
+<li>The JVM can exit while daemon threads are still working.</li>
+<li>Call <code>setDaemon</code> before <code>start()</code>; virtual threads are always daemon.</li>
+</ul></div>
 <h2 id="which-thread-state-am-i-actually-seeing">Which thread state am I
 actually seeing?</h2>
 <p><strong>Example.</strong> A waiter and notifier using the same
@@ -273,11 +324,13 @@ monitor.</p>
 <pre class="text"><code>Waiter state: WAITING
 Notifier: signaling waiters
 Waiter: ready is true</code></pre>
-<p>The waiter releases the monitor when it calls <code>wait()</code>.
-The notifier acquires that monitor, changes <code>ready</code>, and
-signals. The waiter must reacquire the monitor and recheck
-<code>ready</code> before continuing. The <code>while</code> loop
-handles wakeups where the condition is still false.</p>
+<p>What happens, step by step (a <strong>monitor</strong> is the lock behind <code>synchronized</code>):</p>
+<ol>
+<li>The waiter releases the monitor when it calls <code>wait()</code>.</li>
+<li>The notifier acquires that monitor, sets <code>ready</code>, and signals.</li>
+<li>The waiter must reacquire the monitor and recheck <code>ready</code> before continuing.</li>
+<li>The <code>while</code> loop handles wakeups where the condition is still false.</li>
+</ol>
 <p class="try-exercise"><strong>Try it.</strong> <a
 href="../simulator.html#lifecycle/Sleep%20and%20contention">Predict what the second
 thread sees while the first sleeps inside synchronized</a>, then compare
@@ -321,22 +374,24 @@ indefinitely.</td>
 </tr>
 </tbody>
 </table>
-<p>In my monitor demo, one thread slept <strong>inside</strong> a
-synchronized region and another tried to enter it. The sleeper showed
-TIMED_WAITING while retaining the monitor. The contender showed BLOCKED.
-Starting two threads in order gives no guarantee about which one wins
-the monitor. Thread states are snapshots, so a demo can use bounded
-polling to observe a state and join to verify termination.</p>
-<p><code>Object.wait()</code> releases the monitor of the object it is
-called on. After a signal, the waiter must acquire that monitor again
-before returning from wait. Both wait and notify must be called while
-holding that <strong>same</strong> monitor. <code>notify()</code>
-selects one waiter. <code>notifyAll()</code> signals all waiters on that
-object, and they then compete to reacquire it. Use a <code>while</code>
-loop around the condition because a wakeup does not guarantee the
-condition is true. <code>Thread.sleep()</code> and
-<code>CountDownLatch.await()</code> keep locks the thread already
-holds.</p>
+<p>What my monitor demo showed:</p>
+<ul>
+<li>One thread slept <strong>inside</strong> a synchronized region. Another tried to enter it.</li>
+<li>The sleeper showed TIMED_WAITING and still held the monitor.</li>
+<li>The contender showed BLOCKED.</li>
+<li>Starting two threads in order does not guarantee which one wins the monitor.</li>
+<li>Thread states are snapshots. A demo can poll (with a time limit) to see a state, and join to confirm termination.</li>
+</ul>
+<p>How <code>wait()</code> and <code>notify()</code> behave:</p>
+<ul>
+<li><code>Object.wait()</code> releases the monitor of the object it is called on.</li>
+<li>After a signal, the waiter must get that monitor again before <code>wait()</code> returns.</li>
+<li>Both wait and notify must be called while holding that <strong>same</strong> monitor.</li>
+<li><code>notify()</code> picks one waiter.</li>
+<li><code>notifyAll()</code> signals all waiters on that object. They then compete to reacquire it.</li>
+<li>Put the condition in a <code>while</code> loop: a wakeup does not guarantee the condition is true.</li>
+<li><code>Thread.sleep()</code> and <code>CountDownLatch.await()</code> keep any locks the thread already holds.</li>
+</ul>
 <h3 id="producer-and-consumer-with-wait-and-notifyall">Producer and
 consumer with wait() and notifyAll()</h3>
 <pre class="java"><code>public class SharedOrder {
@@ -355,16 +410,19 @@ consumer with wait() and notifyAll()</h3>
         notifyAll();              // waiters wake, then compete for the monitor
     }
 }</code></pre>
-<p>With <code>if</code> and two consumers, both can wake after one
-<code>notifyAll()</code>. The first consumes the order and the second
-continues past the check and reads <code>null</code>. The
-<code>while</code> loop rechecks after every wake-up, including spurious
-ones. Calling <code>wait()</code> or <code>notify()</code> without
-holding that object's monitor throws
-<code>IllegalMonitorStateException</code>. In application code you
-rarely write this by hand: a <code>BlockingQueue</code> gives you
-producer and consumer, and <code>CountDownLatch</code> or
-<code>CompletableFuture</code> cover most waiting.</p>
+<p>Why <code>while</code> and not <code>if</code>:</p>
+<ol>
+<li>With <code>if</code> and two consumers, both can wake after one <code>notifyAll()</code>.</li>
+<li>The first consumes the order.</li>
+<li>The second continues past the check and reads <code>null</code>.</li>
+</ol>
+<ul>
+<li>The <code>while</code> loop rechecks after every wake-up, including <strong>spurious</strong> ones (wake-ups with no signal).</li>
+<li>Calling <code>wait()</code> or <code>notify()</code> without holding that object's monitor throws <code>IllegalMonitorStateException</code>.</li>
+<li>In application code you rarely write this by hand.</li>
+<li>A <code>BlockingQueue</code> gives you producer and consumer.</li>
+<li><code>CountDownLatch</code> or <code>CompletableFuture</code> cover most waiting.</li>
+</ul>
 <p><strong>Common mistakes.</strong></p>
 <ul>
 <li>Reading BLOCKED as "blocked on I/O". BLOCKED only means waiting for
@@ -378,12 +436,21 @@ also block the caller, until a result is ready.</li>
 <li>Calling <code>start()</code> twice. A thread runs once. The second
 call throws <code>IllegalThreadStateException</code>.</li>
 </ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li>States: NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, TERMINATED.</li>
+<li>BLOCKED means waiting for a monitor, not for I/O; a thread waiting on a socket usually shows RUNNABLE.</li>
+<li><code>wait()</code> releases the monitor; <code>sleep()</code> and <code>CountDownLatch.await()</code> keep held locks.</li>
+<li>Call wait/notify while holding the same monitor, else <code>IllegalMonitorStateException</code>.</li>
+<li>Always wait in a <code>while</code> loop to handle spurious wake-ups and competing waiters.</li>
+<li>Prefer <code>BlockingQueue</code>, <code>CountDownLatch</code> or <code>CompletableFuture</code> over hand-written wait/notify.</li>
+</ul></div>
 <h2 id="shared-state-visibility-and-atomicity">Shared state, visibility,
 and atomicity</h2>
-<p><strong>Example.</strong> Two threads increment one shared counter.
-This version uses a volatile field. Adding <code>synchronized</code> to
-<code>increment()</code> makes the entire increment run under the shared
-counter’s lock.</p>
+<p><strong>Example.</strong> Two threads increment one shared counter.</p>
+<ul>
+<li>This version uses a volatile field.</li>
+<li>Adding <code>synchronized</code> to <code>increment()</code> makes the whole increment run under the shared counter’s lock.</li>
+</ul>
 <pre class="java"><code>public class CounterDemo {
     public static void main(String[] args) throws Exception {
         var counter = new Object() {
@@ -408,35 +475,46 @@ What does each write, and how many updates survive?</a> Use <strong>Next
 step</strong> to reveal what happens.</p>
 <p><img src="../diagrams/race.png"
 alt="Two conflicting increments and the atomic result" /></p>
-<p>Two threads each incremented the same counter 200,000 times. One
-unsynchronized run returned <strong>235,340</strong>. A volatile run
-returned <strong>325,923</strong>. The synchronized and AtomicInteger
-versions reached <strong>400,000</strong> in the lab.</p>
-<p>Increment is read, add, and write. Two threads can both read 10,
-compute 11, and store 11. Marking the field static makes it shared per
-class. Volatile gives visibility and ordering guarantees for accesses to
-the field, while the three-step increment can still interleave. A shared
-synchronized critical section or
-<code>AtomicInteger.incrementAndGet()</code> protects the whole
-operation. Calling atomic get and atomic set separately still leaves a
-race between the two calls.</p>
-<p>Instance synchronized methods lock the receiver. Static synchronized
-methods lock the Class object. Separate service instances with separate
-locks can still race on one shared balance. For independent accounts in
-one JVM, an account-specific lock can allow different accounts to
-proceed concurrently, provided all operations for the same account use
-that same lock. An in-process lock has process-local scope. Across
-application instances, correctness needs a shared coordination
-mechanism, such as a database constraint or a correctly scoped
-distributed lock.</p>
+<p>Lab results: two threads each incremented the same counter 200,000 times (expected 400,000).</p>
+<table>
+<thead>
+<tr class="header"><th>Version</th><th>Observed</th></tr>
+</thead>
+<tbody>
+<tr class="odd"><td>Unsynchronized</td><td><strong>235,340</strong></td></tr>
+<tr class="even"><td><code>volatile</code></td><td><strong>325,923</strong></td></tr>
+<tr class="odd"><td><code>synchronized</code> and <code>AtomicInteger</code></td><td><strong>400,000</strong></td></tr>
+</tbody>
+</table>
+<p>Why updates get lost:</p>
+<ul>
+<li><code>value++</code> is three steps: read, add, write.</li>
+<li>Two threads can both read 10, compute 11, and store 11. One update is lost.</li>
+<li>Marking the field <code>static</code> makes it shared per class.</li>
+<li><code>volatile</code> gives visibility and ordering for reads and writes of the field.</li>
+<li>But the three-step increment can still interleave.</li>
+<li>A shared <code>synchronized</code> critical section or <code>AtomicInteger.incrementAndGet()</code> protects the whole operation.</li>
+<li>Calling atomic get and atomic set separately still leaves a race between the two calls.</li>
+</ul>
+<p>Which lock you actually hold:</p>
+<ul>
+<li>Instance <code>synchronized</code> methods lock the receiver (<code>this</code>).</li>
+<li>Static <code>synchronized</code> methods lock the Class object.</li>
+<li>Separate service instances with separate locks can still race on one shared balance.</li>
+<li>For independent accounts in one JVM, a lock per account lets different accounts proceed at the same time.</li>
+<li>That works only if every operation on the same account uses that same lock.</li>
+<li>An in-process lock only works inside one process.</li>
+<li>Across app instances you need shared coordination, such as a database constraint or a correctly scoped distributed lock.</li>
+</ul>
 <h3 id="compare-and-set-for-a-conditional-update">Compare-and-set for a
 conditional update</h3>
-<p>Atomic classes are built on <strong>compare-and-set (CAS)</strong>:
-write the new value only if the current value still equals the expected
-one. If another thread changed it first, the CAS fails and you retry
-with the fresh value. <code>compareAndSet(expected, newValue)</code>
-<em>sets</em> <code>newValue</code>. It does not subtract, so
-<code>compareAndSet(100, -100)</code> leaves -100.</p>
+<p>Atomic classes are built on <strong>compare-and-set (CAS)</strong>.</p>
+<ul>
+<li>CAS writes the new value only if the current value still equals the expected one.</li>
+<li>If another thread changed it first, the CAS fails and you retry with the fresh value.</li>
+<li><code>compareAndSet(expected, newValue)</code> <em>sets</em> <code>newValue</code>. It does not subtract.</li>
+<li>So <code>compareAndSet(100, -100)</code> leaves -100.</li>
+</ul>
 <pre class="java"><code>private final AtomicInteger balance = new AtomicInteger(100);
 
 public boolean withdraw(int amount) {
@@ -447,9 +525,11 @@ public boolean withdraw(int amount) {
         // another thread changed the balance: retry with the new value
     }
 }</code></pre>
-<p><code>addAndGet(-100)</code> is atomic but does not check the
-balance. An atomic operation is not the same as an atomic business rule.
-When a rule spans several fields, use a lock or the database.</p>
+<ul>
+<li><code>addAndGet(-100)</code> is atomic but does not check the balance.</li>
+<li>An atomic operation is not the same as an atomic business rule.</li>
+<li>When a rule spans several fields, use a lock or the database.</li>
+</ul>
 <p><strong>Common mistakes.</strong></p>
 <ul>
 <li>Trusting a correct-looking run. A <code>volatile</code> balance with
@@ -464,9 +544,12 @@ result.</li>
 </ul>
 <h3 id="volatile-flags-and-state-in-spring-beans">Volatile flags and
 state in Spring beans</h3>
-<p><code>volatile</code> applies only to fields. It guarantees that a
-write is visible to later reads, with ordering. It takes no lock, and it
-is not "write straight to RAM". Its typical use is a stop flag:</p>
+<ul>
+<li><code>volatile</code> applies only to fields.</li>
+<li>It guarantees a write is visible to later reads, with ordering.</li>
+<li>It takes no lock, and it is not "write straight to RAM".</li>
+</ul>
+<p>Its typical use is a stop flag:</p>
 <pre class="java"><code>private volatile boolean running = true;
 
 public void work() { while (running) { /* poll */ } }
@@ -508,6 +591,14 @@ this.</p>
 </table>
 <p>A distributed lock coordinates work. The database still has to
 protect the data.</p>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li><code>count++</code> is read-add-write, so concurrent increments can be lost.</li>
+<li><code>volatile</code> gives visibility and ordering, not atomicity, and takes no lock.</li>
+<li>Use <code>synchronized</code> or <code>AtomicInteger</code> (CAS) to make the whole update atomic.</li>
+<li>An atomic operation is not an atomic business rule: check-then-act needs a CAS loop, a lock or the database.</li>
+<li>Spring singletons are shared by all request threads: keep request data in locals, shared state in concurrent types.</li>
+<li>JVM locks protect one process only; across instances, rely on the database (and idempotency).</li>
+</ul></div>
 <h2 id="reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, lock
 ownership, and deadlocks</h2>
 <p><strong>Example.</strong> Two withdrawals compete for ₹1,000.</p>
@@ -547,44 +638,62 @@ lock order</a> and <a href="../simulator.html#locks/Consistent%20order">consiste
 lock order</a>.</p>
 <p><img src="../diagrams/locks.png"
 alt="Shared balance, circular wait, and consistent lock order" /></p>
-<p>In the withdrawal lab, two threads attempted ₹800 against ₹1,000. One
-succeeded and one was rejected. The final balance was ₹200. With
-blocking acquisition, place <code>lock.lock()</code> immediately before
-<code>try</code> and call <code>unlock()</code> in <code>finally</code>.
-With <code>tryLock()</code>, only release after the acquisition attempt
-returns true. <code>isHeldByCurrentThread()</code> checks whether the
-current thread owns the lock, which is useful for checking a helper’s
-precondition. Reentrant ownership alone does not tell you whether a
-particular attempt acquired an additional hold.</p>
-<p>A deadlock can happen when thread 1 holds A and wants B while thread
-2 holds B and wants A. In the lab, a latch let each worker acquire its
-first monitor before attempting the second.
-<code>ThreadMXBean.findDeadlockedThreads()</code> checks for a
-detectable lock cycle. Two BLOCKED snapshots alone can also be ordinary
-contention. The prevention demo acquired A then B in both workers. If a
-start gate waits for both workers, put that gate before acquiring shared
-locks, or a worker may wait for a signal from a thread it is preventing
-from reaching the gate.</p>
+<p>Withdrawal lab result:</p>
+<ul>
+<li>Two threads each tried to withdraw ₹800 from ₹1,000.</li>
+<li>One succeeded and one was rejected. The final balance was ₹200.</li>
+</ul>
+<p>Rules for using the lock safely:</p>
+<ul>
+<li>Blocking acquire: put <code>lock.lock()</code> right before <code>try</code>, and <code>unlock()</code> in <code>finally</code>.</li>
+<li>With <code>tryLock()</code>, release only if the attempt returned true.</li>
+<li><code>isHeldByCurrentThread()</code> checks whether the current thread owns the lock.</li>
+<li>That is useful to check a helper method's precondition.</li>
+<li><strong>Reentrant</strong> means the owner can acquire the lock again.</li>
+<li>So ownership alone does not tell you whether a particular attempt added an extra hold.</li>
+</ul>
+<p>How a deadlock forms:</p>
+<ol>
+<li>Thread 1 holds lock A and wants B.</li>
+<li>Thread 2 holds lock B and wants A.</li>
+<li>Neither can continue.</li>
+</ol>
+<ul>
+<li>In the lab, a latch let each worker acquire its first monitor before trying the second.</li>
+<li><code>ThreadMXBean.findDeadlockedThreads()</code> checks for a detectable lock cycle.</li>
+<li>Two BLOCKED snapshots alone can also be ordinary contention, not a deadlock.</li>
+<li>The prevention demo acquired A then B in <strong>both</strong> workers (consistent lock order).</li>
+<li>If a start gate waits for both workers, put that gate <strong>before</strong> acquiring shared locks.</li>
+<li>Otherwise a worker may wait for a signal from a thread it is blocking from reaching the gate.</li>
+</ul>
 <h3 id="inspect-a-deadlock-in-a-running-jvm">Inspect a deadlock in a
 running JVM</h3>
 <pre class="bash"><code>jps -l
 jstack &lt;pid&gt;</code></pre>
-<p>In Java,
-<code>ManagementFactory.getThreadMXBean().findDeadlockedThreads()</code>
-reports the platform threads in a detected monitor or
-ownable-synchronizer cycle. In the prevention exercise, put the
-coordination latch before either worker acquires the first lock. If one
-worker awaits the latch while holding the lock needed by the other
-worker, the second worker cannot count down. That hang can exist without
-a monitor ownership cycle in the detector's output. For diagnostics,
-keep a deliberately deadlocked demo process available long enough to
-collect the dump.</p>
+<ul>
+<li><code>jps -l</code> lists Java processes. <code>jstack &lt;pid&gt;</code> dumps their threads.</li>
+<li>In code, <code>ManagementFactory.getThreadMXBean().findDeadlockedThreads()</code> reports platform threads in a detected cycle.</li>
+<li>The cycle can be on monitors or on ownable synchronizers (such as <code>ReentrantLock</code>).</li>
+<li>In the prevention exercise, put the coordination latch before either worker takes its first lock.</li>
+<li>If one worker awaits the latch while holding the lock the other needs, the second worker cannot count down.</li>
+<li>That hang can exist without any lock cycle in the detector's output.</li>
+<li>For diagnostics, keep a deliberately deadlocked demo running long enough to collect the dump.</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li>Call <code>lock()</code> just before <code>try</code> and <code>unlock()</code> in <code>finally</code>.</li>
+<li><code>ReentrantLock</code> adds <code>tryLock()</code>, timeouts and interruptible waits over <code>synchronized</code>.</li>
+<li>Deadlock = circular wait: T1 holds A wants B, T2 holds B wants A.</li>
+<li>Prevent it with a consistent lock order (always A then B).</li>
+<li>Diagnose with <code>jstack</code> or <code>ThreadMXBean.findDeadlockedThreads()</code>; BLOCKED alone may be plain contention.</li>
+</ul></div>
 <h2 id="executor-admission-capacity-and-backpressure">Executor
 admission, capacity, and backpressure</h2>
-<p>An executor accepts tasks and arranges for them to run. A fixed
-thread pool reuses a fixed number of workers. In this example, six tasks
-share two workers. The pool closes after the submitted work
-finishes.</p>
+<ul>
+<li>An <strong>executor</strong> accepts tasks and arranges for them to run.</li>
+<li>A fixed thread pool reuses a fixed number of workers.</li>
+<li>In this example, six tasks share two workers.</li>
+<li>The pool closes after the submitted work finishes.</li>
+</ul>
 <pre class="java"><code>import java.util.concurrent.Executors;
 
 public class FixedPoolDemo {
@@ -598,9 +707,10 @@ public class FixedPoolDemo {
         }
     }
 }</code></pre>
-<p>A bounded pool adds a limit on how many tasks can wait. The following
-experiment uses two core workers, four maximum workers, and two queue
-slots.</p>
+<p>A bounded pool also limits how many tasks can wait.</p>
+<ul>
+<li>The next experiment uses two core workers, four maximum workers and two queue slots.</li>
+</ul>
 <p class="try-exercise"><strong>Try it.</strong> <a href="../simulator.html#executor">Open the bounded-pool
 simulator</a> and set core size to 2, maximum size to 4, queue capacity
 to 2, and submitted tasks to 7. Which thread handles task 7?</p>
@@ -610,48 +720,58 @@ alt="Two active workers and eight queued tasks" /></p>
 alt="Four executing tasks, two queued tasks, and one overflow task" /></p>
 <p><img src="../diagrams/executor-decision.png"
 alt="Executor decision flowchart for core workers, queue admission, maximum size, and rejection" /></p>
-<p>For a conventional ThreadPoolExecutor, submission first adds workers
-up to core size. Once that size is reached, it tries the queue. If the
-queue is full, it tries to add workers up to max size. If neither is
-possible, the rejection handler runs. In the fixed two-worker demo, six
-one-second tasks took <strong>3,043 ms</strong>. The same two worker
-names appeared across all six tasks. An effectively unbounded queue
-generally keeps a conventional pool at its core size and can let queue
-latency and memory usage grow under sustained overload.</p>
-<p>With <strong>core 2, max 4, queue 2</strong>, while accepted tasks
-are held open, tasks 1–2 get core workers, 3–4 queue, 5–6 get extra
-workers, and 7 hits the rejection policy. Worker creation and queue
-admission also explain why tasks 5 and 6 can start before tasks 3 and
-4.</p>
+<p>What a conventional <code>ThreadPoolExecutor</code> does with each new task:</p>
+<ol>
+<li>Add a worker, up to <strong>core size</strong>.</li>
+<li>Once core size is reached, try the <strong>queue</strong>.</li>
+<li>If the queue is full, add workers up to <strong>max size</strong>.</li>
+<li>If neither is possible, the <strong>rejection handler</strong> runs.</li>
+</ol>
+<ul>
+<li>In the fixed two-worker demo, six one-second tasks took <strong>3,043 ms</strong>.</li>
+<li>The same two worker names appeared across all six tasks.</li>
+<li>An effectively unbounded queue generally keeps a pool at its core size.</li>
+<li>Under sustained overload, that lets queue latency and memory usage grow.</li>
+</ul>
+<p>With <strong>core 2, max 4, queue 2</strong>, while accepted tasks are held open:</p>
+<ul>
+<li>Tasks 1–2 get core workers.</li>
+<li>Tasks 3–4 go to the queue.</li>
+<li>Tasks 5–6 get extra workers.</li>
+<li>Task 7 hits the rejection policy.</li>
+<li>That is also why tasks 5 and 6 can start before tasks 3 and 4.</li>
+</ul>
 <ul>
 <li><strong>AbortPolicy</strong> reports overload with a rejection
 exception. That lets callers make an explicit decision.</li>
 <li><strong>CallerRunsPolicy</strong> runs overflow work on the
-submitting thread while the executor is running. In my lab, task 7 slept
-on main and delayed the next submission. Pool workers could finish
-concurrently and drain the queue, so later submissions could be accepted
-normally. If many HTTP threads submit at the same time, multiple callers
-can execute overflow work concurrently outside the pool. That matters
-when the pool was intended to protect a downstream service. A task that
-waits for the submitter to release a latch can hang if it runs inline on
-that submitter.</li>
+submitting thread while the executor is running.
+<ul>
+<li>In my lab, task 7 slept on main and delayed the next submission.</li>
+<li>Meanwhile pool workers could finish and drain the queue, so later submissions were accepted normally.</li>
+<li>If many HTTP threads submit at once, several callers can run overflow work at the same time, outside the pool.</li>
+<li>That matters when the pool was meant to protect a downstream service.</li>
+<li>A task that waits for the submitter to release a latch can hang if it runs inline on that submitter.</li>
+</ul></li>
 </ul>
-<p>If 1,150 tasks arrive at a 100-worker pool with 1,000 queue slots,
-the first saturated submission may run on the caller. A single caller
-waits for that task while the pool continues draining. The remaining
-submissions each see capacity at their own submission time. Fifty
-caller-run tasks in a row is a possible timing-dependent outcome, not a
-fixed 500-second penalty. With several submitters, the delays and
-concurrency are distributed across those callers.</p>
-<p><code>shutdown()</code> stops new submissions and lets accepted work
-finish. <code>awaitTermination()</code> waits up to a limit and returns
-false on timeout. The executor can still finish afterward.
-<code>shutdownNow()</code> requests interruption of running tasks and
-returns tasks that never started. It relies on cooperative interruption.
-For a long-lived Spring bean, Spring can own executor lifecycle. An idle
-worker timeout can shrink a pool without requiring a custom scheduler to
-destroy and recreate it, and core timeout requires explicit
-configuration.</p>
+<p>Example: 1,150 tasks arrive at a 100-worker pool with 1,000 queue slots.</p>
+<ul>
+<li>The first submission that finds everything full may run on the caller.</li>
+<li>A single caller waits for that task while the pool keeps draining.</li>
+<li>Each later submission sees whatever capacity exists at its own submission time.</li>
+<li>Fifty caller-run tasks in a row is possible but timing-dependent. It is not a fixed 500-second penalty.</li>
+<li>With several submitters, the delays and concurrency spread across those callers.</li>
+</ul>
+<p>Shutting a pool down:</p>
+<ul>
+<li><code>shutdown()</code> stops new submissions and lets accepted work finish.</li>
+<li><code>awaitTermination()</code> waits up to a limit and returns false on timeout. The executor can still finish afterward.</li>
+<li><code>shutdownNow()</code> requests interruption of running tasks and returns tasks that never started.</li>
+<li><code>shutdownNow()</code> relies on cooperative interruption: tasks must react to it.</li>
+<li>For a long-lived Spring bean, Spring can own the executor lifecycle.</li>
+<li>An idle-worker timeout can shrink a pool. No custom scheduler needs to destroy and recreate it.</li>
+<li>Core-thread timeout needs explicit configuration.</li>
+</ul>
 <h3 id="run-the-complete-bounded-pool-example">Run the complete
 bounded-pool example</h3>
 <p>The latch holds all admitted tasks until the submission loop
@@ -692,25 +812,29 @@ public class BoundedPoolLab {
     }
 }</code></pre>
 <p><strong>Exercise.</strong> Predict the pool and queue sizes after
-tasks 2, 4, 5, and 6. Run the code before changing the settings, then
-replace the queue with <code>new LinkedBlockingQueue&lt;&gt;()</code>
-and repeat. With the bounded queue the snapshots are <strong>2/0, 2/2,
-3/2, 4/2</strong>, and task 7 is rejected. With the effectively
-unbounded queue the pool stays at two workers and all seven submissions
-are accepted. For CallerRunsPolicy, use the <a
-href="../simulator.html#executor">executor simulator</a>. If you adapt the code, give
-the overflow task work that can finish without waiting for the
-submitting thread to open the latch.</p>
+tasks 2, 4, 5, and 6.</p>
+<ol>
+<li>Run the code as is.</li>
+<li>Then replace the queue with <code>new LinkedBlockingQueue&lt;&gt;()</code> and run again.</li>
+</ol>
+<ul>
+<li>Bounded queue: snapshots (workers/queue) are <strong>2/0, 2/2, 3/2, 4/2</strong>, and task 7 is rejected.</li>
+<li>Effectively unbounded queue: the pool stays at two workers and all seven submissions are accepted.</li>
+<li>For CallerRunsPolicy, use the <a
+href="../simulator.html#executor">executor simulator</a>.</li>
+<li>If you adapt the code, give the overflow task work that can finish without waiting for the submitter to open the latch.</li>
+</ul>
 <h3
 id="reproduce-caller-backpressure-from-the-production-example">Reproduce
 caller backpressure from the production example</h3>
-<p>Use a pool with 100 workers and a queue of 1,000. Before any worker
-finishes, a single fast submitter can fill both with 1,100 tasks. The
-next task can run inside the submitter’s call to <code>execute</code>.
-While the submitter is busy for ten seconds, workers keep running and
-can free queue slots. The remaining 49 submissions are evaluated against
-the pool state when they arrive. They do not all have to run on the
-caller.</p>
+<ol>
+<li>Use a pool with 100 workers and a queue of 1,000.</li>
+<li>Before any worker finishes, one fast submitter can fill both with 1,100 tasks.</li>
+<li>The next task can run inside the submitter’s call to <code>execute</code>.</li>
+<li>While the submitter is busy for ten seconds, workers keep running and can free queue slots.</li>
+<li>The remaining 49 submissions are checked against the pool state when they arrive.</li>
+<li>They do not all have to run on the caller.</li>
+</ol>
 <pre class="java"><code>try (var pool = new java.util.concurrent.ThreadPoolExecutor(
         100, 100, 0, java.util.concurrent.TimeUnit.SECONDS,
         new java.util.concurrent.ArrayBlockingQueue&lt;&gt;(1_000),
@@ -729,12 +853,12 @@ caller.</p>
         });
     }
 }</code></pre>
-<p>For a quick local run, scale the workers, queue and load down. With
-multiple request threads, more than one submitter can run an overflow
-task at the same time. In the seven-task exercise, the main thread was
-in <code>TIMED_WAITING</code> during its inline sleep. A latch that only
-main releases after <code>execute</code> returns would keep that
-submission stuck.</p>
+<ul>
+<li>For a quick local run, scale the workers, queue and load down.</li>
+<li>With multiple request threads, more than one submitter can run an overflow task at the same time.</li>
+<li>In the seven-task exercise, main was in <code>TIMED_WAITING</code> during its inline sleep.</li>
+<li>A latch that only main releases after <code>execute</code> returns would keep that submission stuck.</li>
+</ul>
 <h3 id="rejection-policies-and-pool-isolation">Rejection policies and
 pool isolation</h3>
 <table>
@@ -752,27 +876,39 @@ pool isolation</h3>
 <tr class="even"><td><code>DiscardOldestPolicy</code></td><td>Drops the oldest queued task and retries the new one</td><td>Also silent loss. Only when the newest value matters most.</td></tr>
 </tbody>
 </table>
-<p>Capacity is running workers plus queue slots. With core 5, max 10 and
-a queue of 100, 1,000 tasks arriving before any finishes fill 10 workers
-and 100 slots. The other 890 are rejected, not waiting somewhere. Extra
-workers above core retire after <code>keepAliveTime</code>, and
-<code>allowCoreThreadTimeOut(true)</code> lets core workers retire
-too.</p>
-<p>Separate pools isolate workloads. If payments and notifications have
-their own executors, slow notifications fill only their own queue. In
-Spring that is two named <code>ThreadPoolTaskExecutor</code> beans and
-<code>@Async("paymentExecutor")</code> or
-<code>@Async("notificationExecutor")</code>. The pools still share the
-same CPU and memory, and 40 threads across two pools are not 40 running
-at once on 8 cores.</p>
+<p>Capacity = running workers + queue slots.</p>
+<ul>
+<li>Example: core 5, max 10, queue 100.</li>
+<li>1,000 tasks arrive before any finishes. They fill 10 workers and 100 slots.</li>
+<li>The other 890 are <strong>rejected</strong>, not waiting somewhere.</li>
+<li>Extra workers above core retire after <code>keepAliveTime</code>.</li>
+<li><code>allowCoreThreadTimeOut(true)</code> lets core workers retire too.</li>
+</ul>
+<p>Separate pools isolate workloads.</p>
+<ul>
+<li>If payments and notifications have their own executors, slow notifications fill only their own queue.</li>
+<li>In Spring: two named <code>ThreadPoolTaskExecutor</code> beans, and <code>@Async("paymentExecutor")</code> or <code>@Async("notificationExecutor")</code>.</li>
+<li>The pools still share the same CPU and memory.</li>
+<li>40 threads across two pools are not 40 running at once on 8 cores.</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li>ThreadPoolExecutor order: core workers, then queue, then extra workers up to max, then rejection.</li>
+<li>Capacity = max workers + queue slots; anything beyond is rejected, not waiting.</li>
+<li>An unbounded queue keeps the pool at core size and lets latency and memory grow under overload.</li>
+<li>AbortPolicy (default) throws <code>RejectedExecutionException</code>; CallerRunsPolicy runs the task on the submitter, slowing it down (backpressure).</li>
+<li>DiscardPolicy and DiscardOldestPolicy lose work silently: never for payments or orders.</li>
+<li><code>shutdown()</code> lets accepted work finish; <code>shutdownNow()</code> interrupts and returns unstarted tasks.</li>
+<li>Use separate pools to isolate workloads; they still share CPU and memory.</li>
+</ul></div>
 <h2 id="getting-a-callable-result-with-futureget">Getting a Callable
 result with Future.get()</h2>
-<p>A <code>Future&lt;V&gt;</code> is a handle to a task’s eventual
-result. For a manually started thread, <code>FutureTask&lt;V&gt;</code>
-can wrap a Callable. It implements Runnable so the thread can execute
-it, and another thread can call its <code>get()</code> method to
-retrieve the result. With a pool, <code>submit(callable)</code> gives
-you a Future directly.</p>
+<p>A <code>Future&lt;V&gt;</code> is a handle to a task’s eventual result.</p>
+<ul>
+<li>For a manually started thread, <code>FutureTask&lt;V&gt;</code> can wrap a Callable.</li>
+<li>It implements Runnable, so the thread can execute it.</li>
+<li>Another thread calls its <code>get()</code> method to retrieve the result.</li>
+<li>With a pool, <code>submit(callable)</code> gives you a Future directly.</li>
+</ul>
 <p><strong>Example.</strong> Calculate tax and service charge.</p>
 <pre class="java"><code>Future&lt;Integer&gt; tax = pool.submit(() -&gt; calculateTax());
 Future&lt;Integer&gt; fee = pool.submit(() -&gt; calculateFee());
@@ -784,17 +920,21 @@ href="../simulator.html#callable/Get%20before%20second%20submission">waiting bef
 submitting the second task</a>.</p>
 <p><img src="../diagrams/callable.png"
 alt="Parallel and sequential Future.get timelines for a bill" /></p>
-<p>Runnable represents work without a result. Callable returns a typed
-result and can throw a checked exception. <code>submit(callable)</code>
-returns a Future. <code>get()</code> waits, can be interrupted, and
-reports computation failure through ExecutionException. A timed get
-limits the caller’s wait. It does not cancel the task by itself.</p>
-<p>My bill lab returned <strong>₹1,150</strong> from a ₹1,000 base, ₹50
-tax, and ₹100 service charge. The simulator adds artificial delays.
-Submitting both independent calculations first takes about three
-seconds. Waiting for the two-second tax calculation before even
-submitting the three-second fee takes about five seconds. Those are
-modeled timings, not measurements from my original bill run.</p>
+<ul>
+<li>Runnable represents work without a result.</li>
+<li>Callable returns a typed result and can throw a checked exception.</li>
+<li><code>submit(callable)</code> returns a Future.</li>
+<li><code>get()</code> waits, can be interrupted, and reports a failure through <code>ExecutionException</code>.</li>
+<li>A timed get limits the caller’s wait. It does <strong>not</strong> cancel the task by itself.</li>
+</ul>
+<p>Bill lab:</p>
+<ul>
+<li>It returned <strong>₹1,150</strong>: ₹1,000 base + ₹50 tax + ₹100 service charge.</li>
+<li>The simulator adds artificial delays (tax 2 s, fee 3 s).</li>
+<li>Submitting both independent calculations first takes about three seconds.</li>
+<li>Waiting for the tax result before even submitting the fee takes about five seconds.</li>
+<li>These are modeled timings, not measurements from my original bill run.</li>
+</ul>
 <h3 id="run-the-complete-bill-example">Run the complete bill
 example</h3>
 <pre class="java"><code>import java.util.concurrent.*;
@@ -827,31 +967,43 @@ public class BillFutureLab {
     }
 }</code></pre>
 <p><strong>Exercise.</strong> Before running, predict which line waits
-in each mode. Both successful runs give 1150. The parallel run takes
-roughly three seconds and the serial run takes roughly five. In fail
-mode, get exposes ExecutionException with the tax error as its cause.
-Executor close still waits for any accepted task that is running. In an
-interview, explain how submitting both tasks before the first get makes
-overlap possible. <a href="../simulator.html#callable/Submit%20both%20first">Replay
+in each mode.</p>
+<ul>
+<li>Both successful runs give 1150.</li>
+<li>The parallel run takes roughly three seconds. The serial run takes roughly five.</li>
+<li>In fail mode, get throws <code>ExecutionException</code> with the tax error as its cause.</li>
+<li>Executor close still waits for any accepted task that is running.</li>
+<li>In an interview, explain how submitting both tasks before the first get makes overlap possible.</li>
+</ul>
+<p><a href="../simulator.html#callable/Submit%20both%20first">Replay
 the Callable timeline</a></p>
 <h3 id="wait-for-a-group-with-invokeall">Wait for a group with
 invokeAll</h3>
 <pre class="java"><code>List&lt;Future&lt;Integer&gt;&gt; results = executor.invokeAll(List.of(tax, tip, discount));
 int taxValue = results.get(0).get(); // already done</code></pre>
-<p><code>invokeAll</code> blocks until every Callable finishes and
-returns futures in submission order, not completion order.
-<code>CompletableFuture.allOf(...)</code> does the same job without
-blocking until you call <code>join()</code>. <code>get()</code> throws
-the checked <code>ExecutionException</code>, while <code>join()</code>
-throws the unchecked <code>CompletionException</code>. Block once on the
-group, then read each result.</p>
+<ul>
+<li><code>invokeAll</code> blocks until every Callable finishes.</li>
+<li>It returns futures in <strong>submission</strong> order, not completion order.</li>
+<li><code>CompletableFuture.allOf(...)</code> does the same job without blocking until you call <code>join()</code>.</li>
+<li><code>get()</code> throws the checked <code>ExecutionException</code>.</li>
+<li><code>join()</code> throws the unchecked <code>CompletionException</code>.</li>
+<li>Block once on the group, then read each result.</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li><code>submit(callable)</code> returns a <code>Future</code>; <code>get()</code> blocks until the result is ready.</li>
+<li>Failures arrive as <code>ExecutionException</code>; the real error is its cause.</li>
+<li>A timed <code>get()</code> limits the wait but does not cancel the task.</li>
+<li>Submit all independent tasks before the first <code>get()</code> so they overlap (about 3 s instead of 5 s here).</li>
+<li><code>invokeAll</code> returns futures in submission order; <code>join()</code> throws unchecked <code>CompletionException</code>.</li>
+</ul></div>
 <h2
 id="completablefuture-for-independent-and-dependent-work">CompletableFuture
 for independent and dependent work</h2>
-<p>A <code>CompletableFuture&lt;T&gt;</code> represents a result that
-can complete later. It also lets you attach stages that use the result
-or handle a failure. This example uses <code>supplyAsync</code> to start
-the work on a supplied executor.</p>
+<ul>
+<li>A <code>CompletableFuture&lt;T&gt;</code> represents a result that can complete later.</li>
+<li>You can attach <strong>stages</strong> that use the result or handle a failure.</li>
+<li>This example uses <code>supplyAsync</code> to start the work on a supplied executor.</li>
+</ul>
 <p><strong>Example.</strong> Fetch the order, then its payment.</p>
 <pre class="java"><code>import java.util.concurrent.*;
 
@@ -922,14 +1074,21 @@ generally reported as an unchecked CompletionException.</td>
 </tr>
 </tbody>
 </table>
-<p>The choice between thenApply and thenCompose depends on the
-callback’s return type. If a payment lookup returns a String directly,
-thenApply fits and the callback performs the work on whichever thread
-invokes it. If the lookup returns CompletableFuture<String>, thenCompose
-follows that future to completion. Using thenApply with that same async
-lookup yields a nested future. Both callbacks depend on the preceding
-stage completing successfully. Neither method selects a new executor by
-itself.</p>
+<p>thenApply or thenCompose? Look at what the callback returns.</p>
+<table>
+<thead>
+<tr class="header"><th>Callback returns</th><th>Use</th><th>What happens</th></tr>
+</thead>
+<tbody>
+<tr class="odd"><td>A plain value, such as <code>String</code></td><td>thenApply</td><td>The callback runs on whichever thread invokes it.</td></tr>
+<tr class="even"><td><code>CompletableFuture&lt;String&gt;</code></td><td>thenCompose</td><td>It follows that inner future to completion.</td></tr>
+</tbody>
+</table>
+<ul>
+<li>Using thenApply with an async lookup gives a nested future.</li>
+<li>Both callbacks run only if the previous stage completed successfully.</li>
+<li>Neither method picks a new executor by itself.</li>
+</ul>
 <h3 id="more-stages-and-which-thread-runs-them">More stages, and which
 thread runs them</h3>
 <table>
@@ -946,16 +1105,19 @@ thread runs them</h3>
 <tr class="even"><td>whenComplete</td><td>Side effects such as metrics. The result, or the failure, passes through unchanged.</td></tr>
 </tbody>
 </table>
-<p><code>supplyAsync</code> without an executor runs on
-<code>ForkJoinPool.commonPool()</code>. Its workers are platform
-threads. They are not virtual thread carriers, even though the virtual
-thread scheduler is also a ForkJoinPool. Pass your own executor for
-blocking work so it does not starve the common pool. Thread names help
-you tell them apart: <code>main</code>, <code>pool-1-thread-1</code> (a
-ThreadPoolExecutor worker),
-<code>ForkJoinPool.commonPool-worker-1</code> and
-<code>http-nio-8080-exec-1</code> (a Tomcat worker) are all platform
-threads.</p>
+<ul>
+<li><code>supplyAsync</code> without an executor runs on <code>ForkJoinPool.commonPool()</code>.</li>
+<li>Its workers are platform threads.</li>
+<li>They are not virtual thread carriers, even though the virtual thread scheduler is also a ForkJoinPool.</li>
+<li>Pass your own executor for blocking work, so it does not starve the common pool.</li>
+</ul>
+<p>Thread names help you tell them apart. All of these are platform threads:</p>
+<ul>
+<li><code>main</code></li>
+<li><code>pool-1-thread-1</code>: a ThreadPoolExecutor worker</li>
+<li><code>ForkJoinPool.commonPool-worker-1</code>: a common-pool worker</li>
+<li><code>http-nio-8080-exec-1</code>: a Tomcat worker</li>
+</ul>
 <p><strong>Common mistakes.</strong></p>
 <ul>
 <li>Integer division in a percentage: <code>total * (5 / 100)</code> is
@@ -965,10 +1127,18 @@ threads.</p>
 <li>Chaining three dependent <code>thenCompose</code> calls and
 expecting them to overlap. Dependent stages run one after another.</li>
 </ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li>thenApply transforms a value; thenCompose chains a call that returns a future (avoids nesting).</li>
+<li>thenCombine joins two independent results; allOf waits for a group (result is Void).</li>
+<li>exceptionally and handle recover from failure; whenComplete passes the result through unchanged.</li>
+<li><code>supplyAsync</code> without an executor uses <code>ForkJoinPool.commonPool()</code>: pass your own for blocking work.</li>
+<li>Dependent stages run one after another; only independent stages overlap.</li>
+</ul></div>
 <h2 id="scheduling-and-cancellation">Scheduling and cancellation</h2>
-<p>A <code>ScheduledExecutorService</code> can schedule one-time or
-repeating work. The first example schedules a single reminder and
-cancels it when a payment arrives.</p>
+<ul>
+<li>A <code>ScheduledExecutorService</code> can schedule one-time or repeating work.</li>
+<li>The first example schedules a single reminder and cancels it when a payment arrives.</li>
+</ul>
 <p><strong>Example.</strong> Remind a customer about an unpaid
 order.</p>
 <pre class="java"><code>import java.util.concurrent.*;
@@ -991,22 +1161,36 @@ then compare <a href="../simulator.html#scheduling/Fixed%20rate">fixed rate</a> 
 alt="Fixed rate and fixed delay start times with a cancellation example" /></p>
 <p><img src="../diagrams/cancel-running.png"
 alt="Separate timelines for Future cancellation and a task that continues to set the token" /></p>
-<p><code>schedule()</code> makes a task eligible after the given delay.
-<code>scheduleAtFixedRate()</code> targets a cadence based on the
-original schedule. <code>scheduleWithFixedDelay()</code> counts its
-delay from the previous finish. With 500 ms of work and a one-second
-setting, fixed-rate starts target 0, 1,000 and 2,000 ms. Fixed-delay
-starts target 0, 1,500 and 3,000 ms. If a fixed-rate execution overruns,
-the next execution can start late, and successive executions of the same
-periodic task do not overlap.</p>
-<p>I scheduled an unpaid-order reminder and canceled it when a simulated
-payment arrived first. The cancellation returned true and the reminder
-did not print. A second run without payment printed the reminder. A
-latch initialized to 3 can let main wait for three completed periodic
-runs, with each run decrementing it once. The latch reaches zero, then
-main cancels the future. An uncaught exception in a periodic task
-suppresses later executions, so production jobs need a deliberate
-failure-handling policy.</p>
+<table>
+<thead>
+<tr class="header"><th>Method</th><th>Timing rule</th><th>Starts with 500 ms work, 1 s setting</th></tr>
+</thead>
+<tbody>
+<tr class="odd"><td><code>schedule()</code></td><td>Task becomes eligible after the given delay</td><td>Once</td></tr>
+<tr class="even"><td><code>scheduleAtFixedRate()</code></td><td>Cadence based on the original schedule</td><td>0, 1,000, 2,000 ms</td></tr>
+<tr class="odd"><td><code>scheduleWithFixedDelay()</code></td><td>Delay counted from the previous finish</td><td>0, 1,500, 3,000 ms</td></tr>
+</tbody>
+</table>
+<ul>
+<li>If a fixed-rate run overruns, the next run can start late.</li>
+<li>Runs of the same periodic task never overlap.</li>
+</ul>
+<p>What the reminder lab showed:</p>
+<ul>
+<li>I scheduled an unpaid-order reminder and canceled it when a simulated payment arrived first.</li>
+<li>The cancellation returned true and the reminder did not print.</li>
+<li>A second run without payment printed the reminder.</li>
+</ul>
+<p>Waiting for three periodic runs:</p>
+<ol>
+<li>A latch starts at 3.</li>
+<li>Each completed run decrements it once.</li>
+<li>The latch reaches zero, then main cancels the future.</li>
+</ol>
+<ul>
+<li><strong>Warning:</strong> an uncaught exception in a periodic task suppresses all later runs.</li>
+<li>So production jobs need a deliberate failure-handling policy.</li>
+</ul>
 <h3 id="compare-fixed-rate-fixed-delay-and-a-canceled-future">Compare
 fixed rate, fixed delay, and a canceled Future</h3>
 <pre class="java"><code>scheduler.scheduleAtFixedRate(this::check, 0, 1, TimeUnit.SECONDS);
@@ -1015,12 +1199,15 @@ scheduler.scheduleWithFixedDelay(this::check, 0, 1, TimeUnit.SECONDS);</code></p
 the start times before opening <strong>Fixed rate</strong> or
 <strong>Fixed delay</strong>.</p>
 <p>Now try the <a href="../simulator.html#scheduling/Cancel%20while%20running">Cancel
-while running lab</a>. The task starts at 2 seconds and cancellation
-succeeds at 4 seconds. The Future is canceled and done, so get throws
-CancellationException. Because the call was cancel(false), the worker is
-allowed to continue. At 12 seconds it can still perform its side effect,
-such as setting token to 1001. This is a different experiment from
-canceling the pending payment reminder before it starts.</p>
+while running lab</a>:</p>
+<ol>
+<li>The task starts at 2 seconds.</li>
+<li>Cancellation succeeds at 4 seconds.</li>
+<li>The Future is canceled and done, so get throws <code>CancellationException</code>.</li>
+<li>The call was <code>cancel(false)</code>, so the worker is allowed to continue.</li>
+<li>At 12 seconds it can still perform its side effect, such as setting token to 1001.</li>
+</ol>
+<p>This differs from canceling the pending payment reminder before it starts.</p>
 <h3 id="run-periodic-scheduling-and-cancel-after-three-completions">Run
 periodic scheduling and cancel after three completions</h3>
 <pre class="java"><code>import java.util.concurrent.CountDownLatch;
@@ -1054,10 +1241,11 @@ public class PeriodicLab {
         }
     }
 }</code></pre>
-<p>The default mode uses fixed rate. The <code>delay</code> mode uses
-fixed delay. A 1,200 ms task overruns a one-second period. Count the
-latch down after a successful execution so the main thread counts
-completed work.</p>
+<ul>
+<li>The default mode uses fixed rate. The <code>delay</code> mode uses fixed delay.</li>
+<li>A 1,200 ms task overruns a one-second period.</li>
+<li>Count the latch down after a successful run, so main counts completed work.</li>
+</ul>
 <h3 id="cancel-a-task-that-has-already-started">Cancel a task that has
 already started</h3>
 <pre class="java"><code>var started = new java.util.concurrent.CountDownLatch(1);
@@ -1078,17 +1266,26 @@ try (var scheduler = java.util.concurrent.Executors.newSingleThreadScheduledExec
     }
 }
 System.out.println(&quot;Token after executor closes: &quot; + token.get());</code></pre>
-<p>This shorter run has the same sequence as the simulator. Change to
-<code>cancel(true)</code> to request interruption. A sleeping worker can
-respond immediately with <code>InterruptedException</code>. Task code
-that ignores interruption can continue.</p>
+<ul>
+<li>This shorter run has the same sequence as the simulator.</li>
+<li>Change to <code>cancel(true)</code> to request interruption.</li>
+<li>A sleeping worker can respond immediately with <code>InterruptedException</code>.</li>
+<li>Task code that ignores interruption can continue.</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li>Fixed rate keeps the original cadence; fixed delay waits after each finish.</li>
+<li>Runs of one periodic task never overlap; an overrun just delays the next run.</li>
+<li>An uncaught exception silently stops all later runs of a periodic task.</li>
+<li><code>cancel(false)</code> lets a running task continue; <code>cancel(true)</code> requests interruption.</li>
+<li>After cancel, <code>get()</code> throws <code>CancellationException</code>, but side effects may still happen.</li>
+</ul></div>
 <h2 id="virtual-threads-and-scarce-resources">Virtual threads and scarce
 resources</h2>
-<p>A virtual thread is a Java thread scheduled by the JVM onto a
-platform thread called a carrier. The JVM can unmount a virtual thread
-during many blocking operations and reuse its carrier. Start by
-comparing six sleeping tasks on six virtual threads with the earlier
-two-worker pool.</p>
+<ul>
+<li>A <strong>virtual thread</strong> is a Java thread the JVM schedules onto a platform thread called a <strong>carrier</strong>.</li>
+<li>During many blocking operations, the JVM can <strong>unmount</strong> it (take it off the carrier) and reuse that carrier.</li>
+<li>Start by comparing six sleeping tasks on six virtual threads with the earlier two-worker pool.</li>
+</ul>
 <p><strong>Example.</strong> Six sleeping tasks on virtual threads. The
 semaphore experiment below adds a downstream limit.</p>
 <pre class="java"><code>import java.util.concurrent.*;
@@ -1120,37 +1317,49 @@ href="../simulator.html#virtual/Six%20calls%2C%20two%20semaphore%20permits">limi
 concurrency to two permits</a>.</p>
 <p><img src="../diagrams/virtual.png"
 alt="Carrier behavior and two-permit semaphore groups" /></p>
-<p>Virtual threads help workloads with many concurrent waiting
-operations. A virtual thread often unmounts when it waits, allowing its
-platform-thread carrier to run other work. CPU-bound work still depends
-on available CPU. My six one-second tasks took about <strong>1,041
-ms</strong> with virtual threads and <strong>3,023 ms</strong> with a
-fixed two-worker pool in the reported runs. That comparison measures
-overlap in a sleep-based lab.</p>
-<p>On Java 21 I restricted the scheduler to one carrier and saw
-<code>reason:MONITOR</code> while sleeping in a synchronized region. A
-pinned virtual thread kept that carrier occupied while it slept. Java 24
-removed the monitor-related source of pinning. Monitor mutual exclusion
-still applies. A shared monitor can serialize work even when pinning is
-absent. For a controlled test, use distinct monitor objects so
-shared-lock contention cannot explain the timing difference.</p>
-<p>I also used six virtual threads with a <strong>two-permit
-semaphore</strong>. They finished in three groups. The executor chose
-the thread-per-task model while the semaphore controlled provider
-concurrency. Acquire before entering the try/finally that releases the
-permit. An interrupted acquisition has no permit to return. In a Spring
-MVC lab, all four HTTP handlers logged <code>isVirtual() == true</code>.
-Two logged successful provider calls. The HTTP statuses of the other two
-were not captured in my log excerpt.</p>
+<p>When virtual threads help:</p>
+<ul>
+<li>They help workloads with many concurrent <strong>waiting</strong> operations.</li>
+<li>A virtual thread often unmounts when it waits, so its carrier can run other work.</li>
+<li>CPU-bound work still depends on available CPU.</li>
+</ul>
+<table>
+<thead>
+<tr class="header"><th>Six one-second tasks (reported runs)</th><th>Time</th></tr>
+</thead>
+<tbody>
+<tr class="odd"><td>Virtual threads</td><td>about <strong>1,041 ms</strong></td></tr>
+<tr class="even"><td>Fixed two-worker pool</td><td><strong>3,023 ms</strong></td></tr>
+</tbody>
+</table>
+<p>That comparison measures overlap in a sleep-based lab.</p>
+<p><strong>Pinning</strong> means a virtual thread cannot unmount, so it keeps its carrier busy.</p>
+<ul>
+<li>On Java 21 I limited the scheduler to one carrier.</li>
+<li>Sleeping inside a synchronized region showed <code>reason:MONITOR</code>.</li>
+<li>The pinned virtual thread kept that carrier occupied while it slept.</li>
+<li>Java 24 removed the monitor-related source of pinning.</li>
+<li>Monitor mutual exclusion still applies: a shared monitor can serialize work even without pinning.</li>
+<li>For a controlled test, use distinct monitor objects, so lock contention cannot explain the timing.</li>
+</ul>
+<p>Six virtual threads with a <strong>two-permit semaphore</strong>:</p>
+<ul>
+<li>They finished in three groups.</li>
+<li>The executor chose thread-per-task. The semaphore controlled provider concurrency.</li>
+<li>Acquire the permit <strong>before</strong> entering the try/finally that releases it.</li>
+<li>An interrupted acquisition has no permit to return.</li>
+<li>In a Spring MVC lab, all four HTTP handlers logged <code>isVirtual() == true</code>.</li>
+<li>Two logged successful provider calls. The HTTP statuses of the other two were not captured in my log excerpt.</li>
+</ul>
 <h3 id="carriers-and-the-virtual-thread-scheduler">Carriers and the
 virtual thread scheduler</h3>
-<p>The JVM schedules virtual threads on a small work-stealing
-<code>ForkJoinPool</code> of platform threads called
-<strong>carriers</strong>. By default there are about as many carriers
-as available processors, so an 8-core VM gets about 8 carriers whatever
-its RAM. Every carrier is a platform thread, but a Tomcat worker or a
-pool worker is not a carrier. Carriers exist only to run virtual
-threads.</p>
+<ul>
+<li>The JVM schedules virtual threads on a small work-stealing <code>ForkJoinPool</code> of platform threads called <strong>carriers</strong>.</li>
+<li>By default there are about as many carriers as available processors.</li>
+<li>So an 8-core VM gets about 8 carriers, whatever its RAM.</li>
+<li>Every carrier is a platform thread. But a Tomcat worker or a pool worker is not a carrier.</li>
+<li>Carriers exist only to run virtual threads.</li>
+</ul>
 <p>Take 8 carriers and 10,000 virtual threads that each call an API
 taking 2 seconds:</p>
 <ol>
@@ -1189,13 +1398,13 @@ connections.</td>
 </tr>
 </tbody>
 </table>
-<p>You can change the carrier count with
-<code>-Djdk.virtualThreadScheduler.parallelism=16</code> (target
-carriers) and <code>-Djdk.virtualThreadScheduler.maxPoolSize</code>
-(the most the scheduler may add while carriers are pinned or blocked).
-Sixteen carriers on eight cores still give at most eight-way
-parallelism. More carriers only help when carriers are stuck in
-operations that cannot unmount.</p>
+<p>Changing the carrier count:</p>
+<ul>
+<li><code>-Djdk.virtualThreadScheduler.parallelism=16</code> sets the target number of carriers.</li>
+<li><code>-Djdk.virtualThreadScheduler.maxPoolSize</code> is the most the scheduler may add while carriers are pinned or blocked.</li>
+<li>Sixteen carriers on eight cores still give at most eight-way parallelism.</li>
+<li>More carriers only help when carriers are stuck in operations that cannot unmount.</li>
+</ul>
 <p><strong>Common mistakes.</strong></p>
 <ul>
 <li>Expecting virtual threads to make CPU-bound code faster.</li>
@@ -1216,20 +1425,27 @@ still pin.</li>
 </ul>
 <h3 id="how-a-parked-call-gets-its-result">How a parked call gets its
 result</h3>
-<p>When <code>res = client.invoke()</code> parks for 15 seconds, the
-scheduler does not track the request. The HTTP client and the OS
-(for example <code>epoll</code> on Linux) track the socket. When data
-arrives, the virtual thread becomes runnable. The scheduler mounts it on
-a free carrier and it continues inside <code>invoke()</code>, which then
-returns into <code>res</code>. The method does not start again.</p>
-<p>Virtual threads are lighter, not free. The thread object and its
-stack chunks live on the heap, and a mounted virtual thread still runs
-on an OS thread. What it does not have is a dedicated OS thread and
-native stack for its whole life.</p>
+<p>Say <code>res = client.invoke()</code> parks for 15 seconds:</p>
+<ol>
+<li>The scheduler does not track the request.</li>
+<li>The HTTP client and the OS (for example <code>epoll</code> on Linux) track the socket.</li>
+<li>When data arrives, the virtual thread becomes runnable.</li>
+<li>The scheduler mounts it on a free carrier.</li>
+<li>It continues inside <code>invoke()</code>, which then returns into <code>res</code>.</li>
+<li>The method does not start again.</li>
+</ol>
+<p>Virtual threads are lighter, not free:</p>
+<ul>
+<li>The thread object and its stack chunks live on the heap.</li>
+<li>A mounted virtual thread still runs on an OS thread.</li>
+<li>What it lacks is a dedicated OS thread and native stack for its whole life.</li>
+</ul>
 <h3 id="limit-resources-not-threads">Limit resources, not threads</h3>
-<p>With platform threads, the worker count limits load. With virtual
-threads, every request gets a thread, so limit the scarce resource
-directly. This filter returns 503 when 200 requests are already being
+<ul>
+<li>With platform threads, the worker count limits load.</li>
+<li>With virtual threads, every request gets a thread, so limit the scarce resource directly.</li>
+</ul>
+<p>This filter returns 503 when 200 requests are already being
 processed on this instance:</p>
 <pre class="java"><code>@Component
 public class RequestLimitFilter implements Filter {
@@ -1249,11 +1465,11 @@ public class RequestLimitFilter implements Filter {
         }
     }
 }</code></pre>
-<p>The limit is per instance: three instances allow 600. It suits
-synchronous handlers only, because async or streaming responses finish
-after <code>doFilter</code> returns. Other layers keep their own limits:
-the gateway's rate limits, Tomcat's connection limits, Hikari's pool and
-per-API semaphores.</p>
+<ul>
+<li>The limit is per instance: three instances allow 600.</li>
+<li>It suits synchronous handlers only. Async or streaming responses finish after <code>doFilter</code> returns.</li>
+<li>Other layers keep their own limits: the gateway's rate limits, Tomcat's connection limits, Hikari's pool and per-API semaphores.</li>
+</ul>
 <table>
 <thead>
 <tr class="header">
@@ -1272,19 +1488,27 @@ concurrency and the carrier experiment</h3>
 <pre class="java"><code>System.out.println(&quot;Processors available to JVM: &quot; +
         Runtime.getRuntime().availableProcessors());
 System.out.println(&quot;Virtual: &quot; + Thread.currentThread().isVirtual());</code></pre>
-<p>A JVM can have thousands of concurrent threads and far fewer
-processors. The OS schedules runnable platform threads on the available
-CPUs. For virtual threads, the JVM schedules them onto platform
-carriers. When supported blocking I/O unmounts a virtual thread, its
-execution state survives and can resume on a different carrier. In the
-10,000-request example, the number waiting can be much higher than the
-number running CPU instructions. The remote API and connection limits
-still determine how much I/O can overlap.</p>
+<ul>
+<li>A JVM can have thousands of concurrent threads and far fewer processors.</li>
+<li>The OS schedules runnable platform threads on the available CPUs.</li>
+<li>The JVM schedules virtual threads onto platform carriers.</li>
+<li>When supported blocking I/O unmounts a virtual thread, its state survives. It can resume on a different carrier.</li>
+<li>In the 10,000-request example, far more threads can be waiting than running CPU instructions.</li>
+<li>The remote API and connection limits still decide how much I/O can overlap.</li>
+</ul>
 <p>For the Java 21 pinning lab, pass these flags to the JVM before the
 class name.</p>
 <pre class="bash"><code>java -Djdk.virtualThreadScheduler.parallelism=1 \
   -Djdk.virtualThreadScheduler.maxPoolSize=1 \
   -Djdk.tracePinnedThreads=full -cp out project1.VirtualThreadPinningDemo</code></pre>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li>Virtual threads help I/O-heavy waiting work, not CPU-bound work.</li>
+<li>Carriers default to about one per processor; a parked virtual thread can resume on any free carrier.</li>
+<li>Do not pool virtual threads: use <code>newVirtualThreadPerTaskExecutor()</code> and limit the scarce resource (semaphore, connection pool).</li>
+<li>Pinning keeps a carrier busy; on Java 21 blocking in <code>synchronized</code> pins, Java 24 (JEP 491) removed that case.</li>
+<li>Spring Boot needs Java 21+, Boot 3.2+ and <code>spring.threads.virtual.enabled=true</code>.</li>
+<li>Virtual threads are daemon threads with no name by default.</li>
+</ul></div>
 <h2 id="async-named-executors-and-virtual-http-handlers">@Async, named
 executors, and virtual HTTP handlers</h2>
 <p><strong>Example.</strong> Follow the request across three
@@ -1301,12 +1525,12 @@ supplyAsync supplier?</a> Use <strong>Next step</strong> to reveal what
 happens.</p>
 <p><img src="../diagrams/routing.png"
 alt="Tomcat, the named async pool, and CompletableFuture executor choices" /></p>
-<p>With Spring’s default proxy-based async support, calling an annotated
-method through another Spring bean reaches the async proxy. A direct
-call from one method to another on the same object normally bypasses
-that proxy. Choose a named executor with
-<code>@Async("employeeExecutor")</code> when that workload has its own
-thread count, queue, rejection behavior, or context decorator.</p>
+<ul>
+<li>Spring's default async support uses a <strong>proxy</strong> (a wrapper object around your bean).</li>
+<li>Calling an <code>@Async</code> method from another Spring bean goes through that proxy.</li>
+<li>A direct call between methods on the same object normally bypasses the proxy, so it is not async.</li>
+<li>Use a named executor, <code>@Async("employeeExecutor")</code>, when that workload needs its own thread count, queue, rejection behavior or context decorator.</li>
+</ul>
 <table>
 <thead>
 <tr class="header">
@@ -1340,22 +1564,28 @@ pool from the lab</td>
 </tr>
 </tbody>
 </table>
-<p>I verified virtual HTTP handlers by logging
-<code>Thread.currentThread().isVirtual()</code> inside the payment
-service. The HTTP flag does not change an existing custom executor bean
-configured with platform threads. The future’s type also does not choose
-an executor. If an async service already performs work on the selected
-executor, it can return
-<code>CompletableFuture.completedFuture(result)</code> after completing
-that work. Starting another supplyAsync inside it adds another
-submission with its own executor and context behavior.</p>
-<p>On the custom Spring executor, I configured a bounded queue and
-AbortPolicy. The version I pushed submitted through an injected executor
-directly. I skipped the graduation exercise that would have saturated
-the named pool through seven proxy calls. Under saturation, a calling
-layer can catch Spring’s task rejection and choose its response. A
-pool’s queue, Tomcat connections and a payment provider semaphore
-describe different limits.</p>
+<ul>
+<li>I verified virtual HTTP handlers by logging <code>Thread.currentThread().isVirtual()</code> inside the payment service.</li>
+<li>The HTTP virtual-thread flag does not change an existing custom executor bean built with platform threads.</li>
+<li>The future’s type does not choose an executor either.</li>
+<li>If an async service already runs on the selected executor, it can return <code>CompletableFuture.completedFuture(result)</code> when done.</li>
+<li>Starting another supplyAsync inside it adds another submission, with its own executor and context behavior.</li>
+</ul>
+<p>My custom Spring executor:</p>
+<ul>
+<li>I configured a bounded queue and AbortPolicy.</li>
+<li>The version I pushed submitted through an injected executor directly.</li>
+<li>I skipped the graduation exercise that would have saturated the named pool through seven proxy calls.</li>
+<li>Under saturation, a calling layer can catch Spring’s task rejection and choose its response.</li>
+<li>A pool’s queue, Tomcat connections and a payment provider semaphore are different limits.</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li><code>@Async</code> works through a proxy: self-calls on the same object bypass it and run synchronously.</li>
+<li>Use named executors (<code>@Async("employeeExecutor")</code>) to give a workload its own threads, queue and rejection policy.</li>
+<li><code>spring.threads.virtual.enabled</code> does not change a custom platform-thread executor bean.</li>
+<li><code>supplyAsync</code> without an executor uses the common ForkJoinPool, not Spring's executor.</li>
+<li>An <code>@Async</code> method already on its executor can return <code>CompletableFuture.completedFuture(result)</code>; another supplyAsync adds a second submission.</li>
+</ul></div>
 <h2 id="configure-tomcats-request-threads">Configure Tomcat’s request
 threads</h2>
 <p>The earlier example showed virtual request threads in the logs. These
@@ -1395,44 +1625,62 @@ limit is reached. The OS can apply its own limit.</td>
 </tr>
 </tbody>
 </table>
-<p>Run a slow controller on a local server and make concurrent requests.
-First lower <code>threads.max</code> and observe request processing.
-Then change the connection settings and observe connection behavior
-separately. These limits control different resources. With
-<code>spring.threads.virtual.enabled=true</code>, the platform worker
-thread sizing settings do not govern the virtual request executor.
-Hikari connections and the custom executor below retain their own
-limits.</p>
-<p>Spring Boot versions that expose
-<code>server.tomcat.threads.max-queue-capacity</code> also let you
-configure the platform worker queue directly. Check the property list
-for your Boot version before adding it. The worker queue holds work for
-the executor. The accept backlog holds incoming connections.</p>
+<p>Try it on a local server with a slow controller and concurrent requests:</p>
+<ol>
+<li>First lower <code>threads.max</code> and observe request processing.</li>
+<li>Then change the connection settings and observe connection behavior separately.</li>
+</ol>
+<ul>
+<li>These limits control different resources.</li>
+<li>With <code>spring.threads.virtual.enabled=true</code>, the platform worker sizing settings do not govern the virtual request executor.</li>
+<li>Hikari connections and the custom executor below keep their own limits.</li>
+</ul>
+<p>The worker queue:</p>
+<ul>
+<li>Some Spring Boot versions expose <code>server.tomcat.threads.max-queue-capacity</code> to set the platform worker queue directly.</li>
+<li>Check the property list for your Boot version before adding it.</li>
+<li>The worker queue holds work for the executor.</li>
+<li>The accept backlog holds incoming connections.</li>
+</ul>
 <pre class="properties"><code>server.tomcat.threads.max-queue-capacity=50</code></pre>
 <p><a
 href="https://docs.spring.io/spring-boot/appendix/application-properties/index.html">Spring
 Boot common application properties</a></p>
 <h3 id="size-request-threads-with-littles-law">Size request threads
 with Little’s law</h3>
-<p>Little’s law gives the number of requests in flight:
-<strong>L = λ × W</strong>, the arrival rate times the time each request
-takes. At 8,000 requests per second and 2 seconds each, about 16,000
-requests are in progress at once. The reverse view gives a ceiling: 200
-platform request threads that each wait 5 seconds can finish at most
-200 / 5 = 40 requests per second. If 10,000 arrive per second, the
-backlog grows until connections queue, time out or are refused. Most of
-those threads are waiting, not using a core.</p>
-<p>Your options are to cut the time each request holds a thread (faster
-downstream calls, timeouts), to make waiting cheap with virtual threads,
-to add instances behind a load balancer, or to shed load with rate
-limits. Whichever you choose, the database pool and downstream APIs
-still set their own limits.</p>
+<p>Little’s law gives the number of requests in flight: <strong>L = λ × W</strong>.</p>
+<ul>
+<li>λ is the arrival rate. W is the time each request takes.</li>
+<li>At 8,000 requests per second and 2 seconds each, about 16,000 requests are in progress at once.</li>
+<li>Reverse it to get a ceiling: 200 platform request threads that each wait 5 seconds.</li>
+<li>They can finish at most 200 / 5 = 40 requests per second.</li>
+<li>If 10,000 arrive per second, the backlog grows until connections queue, time out or are refused.</li>
+<li>Most of those threads are waiting, not using a core.</li>
+</ul>
+<p>Your options:</p>
+<ul>
+<li>Cut the time each request holds a thread (faster downstream calls, timeouts).</li>
+<li>Make waiting cheap with virtual threads.</li>
+<li>Add instances behind a load balancer.</li>
+<li>Shed load with rate limits.</li>
+<li>Whichever you choose, the database pool and downstream APIs still set their own limits.</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li><code>threads.max</code> caps request worker threads; <code>max-connections</code> caps open connections; <code>accept-count</code> is the OS backlog after that.</li>
+<li><code>min-spare</code> is a minimum pool size, not a reserve of idle workers.</li>
+<li>With virtual threads enabled, Tomcat's thread sizing settings no longer apply.</li>
+<li>Little’s law: L = λ × W (in-flight = arrival rate × time per request).</li>
+<li>200 threads × 5 s wait = at most 40 requests per second; fix it by shortening W, virtual threads, more instances or rate limits.</li>
+</ul></div>
 <h2 id="build-and-saturate-a-custom-spring-thread-pool">Build and
 saturate a custom Spring thread pool</h2>
-<p>This Spring MVC example uses a named executor dedicated to payment
-work. Two core workers start first, two tasks can queue, and two extra
-workers can start when the queue is full. The controller returns 503 for
-work rejected at submission.</p>
+<p>This Spring MVC example uses a named executor just for payment work.</p>
+<ul>
+<li>Two core workers start first.</li>
+<li>Two tasks can queue.</li>
+<li>Two extra workers can start when the queue is full.</li>
+<li>The controller returns 503 for work rejected at submission.</li>
+</ul>
 <pre class="java"><code>import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -1522,31 +1770,47 @@ sleep 1
 curl -sS http://localhost:8080/lab/payment-pool
 wait</code></pre>
 <p><strong>Expected result.</strong> If all seven submissions arrive
-before any task finishes, four run, two queue, and one receives 503. The
-rejected ID and the completion order can vary. The metrics endpoint
-shows a snapshot. The Spring bean owns executor startup and shutdown, so
-the application does not need a static executor or lazy initialization
-for this design. Keep-alive retires surplus idle workers. It does not
-shut down the executor.</p>
+before any task finishes:</p>
+<ul>
+<li>Four run, two queue, and one receives 503.</li>
+<li>The rejected ID and the completion order can vary.</li>
+<li>The metrics endpoint shows a snapshot.</li>
+<li>The Spring bean owns executor startup and shutdown.</li>
+<li>So this design needs no static executor or lazy initialization.</li>
+<li>Keep-alive retires surplus idle workers. It does not shut down the executor.</li>
+</ul>
 <h3 id="revisit-the-keycloak-executor-manager">Revisit the Keycloak
 executor manager</h3>
-<p>The earlier Keycloak exercise used 16 workers, a 300-entry queue,
-custom thread names, and a scheduled 30-second idle check. The Java
-configuration below captures that part of the exercise.</p>
+<p>The earlier Keycloak exercise used:</p>
+<ul>
+<li>16 workers and a 300-entry queue.</li>
+<li>Custom thread names.</li>
+<li>A scheduled 30-second idle check.</li>
+</ul>
+<p>The Java configuration below captures that part of the exercise.</p>
 <pre class="java"><code>var sequence = new java.util.concurrent.atomic.AtomicInteger();
 var keycloakPool = new java.util.concurrent.ThreadPoolExecutor(
         16, 16, 0, java.util.concurrent.TimeUnit.SECONDS,
         new java.util.concurrent.ArrayBlockingQueue&lt;&gt;(300),
         task -&gt; new Thread(task, &quot;keycloak-thread-&quot; + sequence.incrementAndGet()),
         new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());</code></pre>
-<p>Idle shutdown and worker keep-alive solve different problems. A
-shutdown executor cannot accept new work. If a manager recreates its
-executor on demand, submission and idle retirement must coordinate so a
-caller cannot pick an executor as the monitor closes it. Checking queue
-size and active count separately is insufficient for that handoff. Also
-account for inline work under CallerRunsPolicy. This Spring
-implementation uses the simpler application-lifetime bean and leaves the
-30-second retirement policy as a separate exercise.</p>
+<p>Idle shutdown and worker keep-alive solve different problems.</p>
+<ul>
+<li>A shut-down executor cannot accept new work.</li>
+<li>If a manager recreates its executor on demand, submission and idle retirement must coordinate.</li>
+<li>Otherwise a caller can pick an executor just as the monitor closes it.</li>
+<li>Checking queue size and active count separately is not enough for that handoff.</li>
+<li>Also account for inline work under CallerRunsPolicy.</li>
+<li>This Spring version uses the simpler application-lifetime bean.</li>
+<li>The 30-second retirement policy is left as a separate exercise.</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li>Use a named <code>ThreadPoolTaskExecutor</code> bean with a bounded queue for one workload, such as payments.</li>
+<li>Core 2, queue 2, max 4: seven simultaneous submissions give four running, two queued, one rejected.</li>
+<li>Catch the rejection and return 503 instead of letting work pile up.</li>
+<li>Let Spring own the executor lifecycle; keep-alive retires idle workers but does not shut the pool down.</li>
+<li>Recreating executors on demand needs careful coordination between submission and shutdown.</li>
+</ul></div>
 <h2 id="more-experiments">More experiments</h2>
 <table>
 <thead>

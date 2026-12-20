@@ -1,12 +1,11 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Database pools and transactions · Learning Lab</title><link rel="stylesheet" href="guides.css?v=portal3"><link rel="stylesheet" href="../code-tools.css"><script defer src="../code-tools.js"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="database" open><summary>Database pools and transactions</summary><details class="unit" open><summary>Connections</summary><a href="#what-does-a-transaction-hold">What a transaction holds</a><a href="#reading-hikaricp-under-load">HikariCP under load</a><a href="#a-connection-pool-is-not-a-thread-pool">Connection pool vs thread pool</a><a href="#size-the-pool-against-the-database">Sizing the pool</a><a href="#match-app-pool-metrics-to-mysql-activity">MySQL diagnostics</a></details><details class="unit"><summary>Transactions</summary><a href="#acid-and-the-difference-between-flush-and-commit">ACID, flush, and commit</a><a href="#isolation-with-concrete-reads">Isolation levels</a><a href="#transaction-propagation">Propagation</a><a href="#when-async-writes-survive-a-caller-rollback">Async writes and rollback</a><a href="#send-an-event-after-the-order-commits">Transaction events</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="spring-boot-database-transactions-and-connection-pools">Spring
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Database pools and transactions · Learning Lab</title><link rel="stylesheet" href="guides.css?v=points1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="database" open><summary>Database pools and transactions</summary><details class="unit" open><summary>Connections</summary><a href="#what-does-a-transaction-hold">What a transaction holds</a><a href="#reading-hikaricp-under-load">HikariCP under load</a><a href="#a-connection-pool-is-not-a-thread-pool">Connection pool vs thread pool</a><a href="#size-the-pool-against-the-database">Sizing the pool</a><a href="#match-app-pool-metrics-to-mysql-activity">MySQL diagnostics</a></details><details class="unit"><summary>Transactions</summary><a href="#acid-and-the-difference-between-flush-and-commit">ACID, flush, and commit</a><a href="#isolation-with-concrete-reads">Isolation levels</a><a href="#transaction-propagation">Propagation</a><a href="#when-async-writes-survive-a-caller-rollback">Async writes and rollback</a><a href="#send-an-event-after-the-order-commits">Transaction events</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="spring-boot-database-transactions-and-connection-pools">Spring
 Boot database transactions and connection pools</h1>
-<p>My HikariCP lab showed
-<code>total=2/2, idle=0/2, active=2, waiting=1</code>. Both database
-connections were checked out. A third operation was waiting even though
-the application still had threads available. In a separate lab, my order
-endpoint returned HTTP 500 while async order-item rows survived. Both
-results become easier to explain once you can point to the connection
-and transaction boundaries.</p>
+<p>Two lab results that look strange until you know where connections and transactions start and end:</p>
+<ul>
+<li>HikariCP showed <code>total=2/2, idle=0/2, active=2, waiting=1</code>.</li>
+<li>Both connections were checked out, and a third operation waited, even though the app still had free threads.</li>
+<li>In another lab, the order endpoint returned HTTP 500, but async order-item rows survived.</li>
+</ul>
 <h2 id="what-does-a-transaction-hold">What does a transaction hold?</h2>
 <p><strong>Example.</strong> Two connections and one waiting
 request.</p>
@@ -17,20 +16,22 @@ both connections for three seconds. When can the third request run
 SQL?</a> Use <strong>Next step</strong> to reveal what happens.</p>
 <p><img src="../diagrams/hikari.png"
 alt="Two occupied connections and a third request waiting" /></p>
-<p>A JDBC connection is an application handle to a database session. A
-connection pool creates and reuses a bounded set of physical
-connections. In a typical single-database Spring transaction, once a
-physical connection is acquired, Spring keeps it checked out for that
-transaction until commit or rollback. Depending on the configuration, it
-may be acquired lazily when the first SQL operation needs it. Calling
-close on a pooled logical handle normally returns the connection to the
-pool for reuse.</p>
-<p>One physical connection normally executes one local transaction at a
-time. It can execute many transactions <strong>sequentially</strong>,
-and one transaction can include many SQL statements. The connection
-stays checked out while the Java code is doing work between statements.
-When I queried the database and slept inside the transactional service,
-the sleeping request still occupied a pool slot.</p>
+<p>What a connection is, and how Spring uses it:</p>
+<ul>
+<li>A JDBC connection is your app's handle to one database session.</li>
+<li>A connection pool creates a bounded set of physical connections and reuses them.</li>
+<li>In a typical single-database Spring transaction, the connection stays checked out until commit or rollback.</li>
+<li>Depending on configuration, Spring may get it lazily, when the first SQL statement needs it.</li>
+<li>Calling <code>close</code> on a pooled handle normally returns the connection to the pool, it does not really close it.</li>
+</ul>
+<ul>
+<li>One physical connection normally runs one local transaction at a time.</li>
+<li>It can run many transactions <strong>sequentially</strong>, one after another.</li>
+<li>One transaction can contain many SQL statements.</li>
+<li>The connection stays checked out while Java code runs between statements.</li>
+<li>In my lab, a request that queried and then slept inside the transactional service still held a pool slot.</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>Spring keeps one connection checked out for the whole transaction, until commit or rollback.</li><li>Java work between statements (or a sleep) inside a transaction still holds a pool slot.</li><li>One physical connection runs one local transaction at a time, but many transactions one after another.</li><li>Calling close on a pooled connection returns it to the pool.</li></ul></div>
 <h2 id="reading-hikaricp-under-load">Reading HikariCP under load</h2>
 <table>
 <thead>
@@ -68,36 +69,47 @@ statements.</td>
 </tr>
 </tbody>
 </table>
-<p>In the simulator, two connections are occupied for three seconds. A
-third request with a one-second acquisition timeout fails before it can
-run SQL. The timeout governs <strong>getting</strong> a connection.
-Query timeouts and transaction timeouts govern different points. If the
-third request arrives late enough, one connection may be returned before
-its deadline and it can proceed.</p>
-<p>My two-connection log confirmed saturation and one waiter. That
-excerpt did not contain an acquisition timeout. In the earlier lab, the
-five-connection setup produced a Hikari timeout during a request burst,
-and the ten-connection run completed that test workload. That result
-describes the lab settings rather than a general sizing rule.</p>
-<p>A Hikari timeout exception can include total, active, idle, and
-waiting counts at the point it is created. A count of zero waiting can
-appear once timed-out callers have left the wait set. Enable Hikari pool
-DEBUG logs for periodic snapshots, and use Actuator's Hikari metrics to
-see short-lived spikes if sampling catches them. The Hikari timeout
-identifies the acquisition problem. A Hibernate SQL exception log can
-surface the same underlying failure at the ORM layer, so correlate the
-timestamps and exception causes before counting separate incidents.</p>
-<p>A leak-detection threshold reports a connection checked out for
-longer than the configured threshold. It can flag an intentional long
-transaction as well as a genuine leak. Max lifetime controls retirement
-of physical connections. Hikari lets an in-use connection finish before
-retiring it. Idle timeout concerns available connections and depends on
-the pool configuration. These are separate from the acquisition timeout.</p>
-<p>Tomcat request threads, Hikari connections, and an outbound HTTP
-client’s connection pool serve different resources. Virtual threads can
-let more request handlers wait without tying up the same number of
-platform threads. They do not increase the number of Hikari connections
-or the rate at which MySQL can finish work.</p>
+<p>What the simulator shows:</p>
+<ol>
+<li>Two connections are busy for three seconds.</li>
+<li>A third request has a one-second acquisition timeout.</li>
+<li>It fails before it can run any SQL.</li>
+<li>If the third request arrives later, a connection may come back before its deadline, so it proceeds.</li>
+</ol>
+<ul>
+<li>The acquisition timeout covers <strong>getting</strong> a connection only.</li>
+<li>Query timeouts and transaction timeouts cover different points.</li>
+</ul>
+<ul>
+<li>My two-connection log showed a full pool and one waiter, but no acquisition timeout in that excerpt.</li>
+<li>In an earlier lab, five connections produced a Hikari timeout during a request burst.</li>
+<li>Ten connections completed the same test workload.</li>
+<li>That describes the lab settings only. It is not a general sizing rule.</li>
+</ul>
+<p>Reading a Hikari timeout:</p>
+<ul>
+<li>The exception can include total, active, idle and waiting counts at the moment it was created.</li>
+<li>Waiting can show zero once timed-out callers have already left the wait set.</li>
+<li>Turn on Hikari pool DEBUG logs for periodic snapshots.</li>
+<li>Use Actuator's Hikari metrics to see short spikes, if sampling catches them.</li>
+<li>The Hikari timeout names the real problem: getting a connection.</li>
+<li>A Hibernate SQL exception log can show the same failure at the ORM layer.</li>
+<li>Match timestamps and exception causes before counting them as separate incidents.</li>
+</ul>
+<p>Other Hikari settings, all separate from the acquisition timeout:</p>
+<ul>
+<li><strong>Leak-detection threshold:</strong> reports a connection checked out longer than the threshold.</li>
+<li>It can flag an intentional long transaction as well as a real leak.</li>
+<li><strong>Max lifetime:</strong> controls when physical connections are retired.</li>
+<li>Hikari lets an in-use connection finish before retiring it.</li>
+<li><strong>Idle timeout:</strong> applies to available connections and depends on the pool configuration.</li>
+</ul>
+<ul>
+<li>Tomcat request threads, Hikari connections and an outbound HTTP client's pool are different resources.</li>
+<li>Virtual threads let more request handlers wait without tying up as many platform threads.</li>
+<li>They do <strong>not</strong> add Hikari connections.</li>
+<li>They do <strong>not</strong> make MySQL finish work faster.</li>
+</ul>
 <h3 id="a-connection-pool-is-not-a-thread-pool">A connection pool is not a
 thread pool</h3>
 <table>
@@ -114,28 +126,34 @@ thread pool</h3>
 <tr class="even"><td>Task queue and rejection policy</td><td>None. Borrowers wait up to <code>connectionTimeout</code>, then get an exception.</td></tr>
 </tbody>
 </table>
-<p>Thread exhaustion and connection exhaustion are different problems.
-Tomcat can have 200 idle request threads while all 5 connections are
-busy, and a staging reading of active 20, pending 15 means 15 threads
-waiting for a connection, not a lack of Java threads. When a borrower
-times out, the chain is
+<p>Thread exhaustion and connection exhaustion are different problems:</p>
+<ul>
+<li>Tomcat can have 200 idle request threads while all 5 connections are busy.</li>
+<li>A staging reading of active 20, pending 15 means 15 threads wait for a connection.</li>
+<li>That is not a lack of Java threads.</li>
+<li>When a borrower times out, the chain is
 <code>SQLTransientConnectionException</code> →
 <code>CannotCreateTransactionException: Could not open JPA EntityManager
-for transaction</code> → HTTP 500.</p>
+for transaction</code> → HTTP 500.</li>
+</ul>
 <h3 id="size-the-pool-against-the-database">Size the pool against the
 database</h3>
-<p><code>spring.datasource.hikari.maximum-pool-size=20</code> means at
-most 20 connections <em>per pool, per application instance</em>. It is
-not 20 requests per second or 20 threads. All request threads in that
-instance share the pool, borrow a connection for a transaction and
-return it. If 100 requests need the database at once, 20 borrow and 80
-wait. With 10,000 virtual threads, 9,980 wait.</p>
-<p>The database sees the sum of every pool. Three instances with 20
-each can open 60 connections. Add other services, Workbench, Metabase,
-batch jobs and admin sessions. Each pool can look reasonable on its own
-while the total passes MySQL's <code>max_connections</code> (151 by
-default). Treat pool size as a database-wide budget and keep a
-reserve.</p>
+<p>What <code>spring.datasource.hikari.maximum-pool-size=20</code> really means:</p>
+<ul>
+<li>At most 20 connections <em>per pool, per application instance</em>.</li>
+<li>It is not 20 requests per second, and not 20 threads.</li>
+<li>All request threads in that instance share the pool.</li>
+<li>Each borrows a connection for a transaction and then returns it.</li>
+<li>If 100 requests need the database at once, 20 borrow and 80 wait.</li>
+<li>With 10,000 virtual threads, 9,980 wait.</li>
+</ul>
+<p>The database sees the sum of every pool:</p>
+<ul>
+<li>Three instances with 20 each can open 60 connections.</li>
+<li>Add other services, Workbench, Metabase, batch jobs and admin sessions.</li>
+<li>Each pool can look fine alone while the total passes MySQL's <code>max_connections</code> (151 by default).</li>
+<li>Treat pool size as a database-wide budget and keep a reserve.</li>
+</ul>
 <table>
 <thead>
 <tr class="header">
@@ -178,35 +196,45 @@ SHOW STATUS LIKE 'Threads_running';    -- executing right now
 SHOW FULL PROCESSLIST;                 -- Sleep = idle pooled connection</code></pre>
 <pre class="bash"><code>curl -s localhost:8080/actuator/metrics/hikaricp.connections.active
 curl -s localhost:8080/actuator/metrics/hikaricp.connections.pending</code></pre>
-<p>Compare the app’s active and pending counts with MySQL’s running
-queries. A <code>Sleep</code> row is a pooled connection kept for reuse,
-not waste. <code>SET GLOBAL max_connections = 200</code> lasts until a
-restart, and <code>SET PERSIST</code> survives it. A Hibernate log
-identifier such as HHH000247 needs its adjacent message and cause to
-identify the underlying failure.</p>
-<p>Before raising the maximum, find out why connections are held: slow
-queries, long transactions (especially an external API call or sleep
-inside <code>@Transactional</code>), leaks, or an overloaded database.
-A larger pool against a struggling database adds concurrent queries and
-can make it slower. The five-versus-ten connection experiment changed how
-many lab requests could enter at once. It did not establish that ten is
-a production optimum.</p>
-<p>Other clients manage connections differently. Redis through Lettuce
-usually shares a few connections, with optional pooling. RabbitMQ keeps
-long-lived connections and Spring caches channels. NATS uses one
-long-lived multiplexed connection. HTTP clients for Keycloak, FCM or
-other REST APIs keep their own HTTP connection pools.</p>
+<ul>
+<li>Compare the app's active and pending counts with MySQL's running queries.</li>
+<li>A <code>Sleep</code> row is a pooled connection kept for reuse, not waste.</li>
+<li><code>SET GLOBAL max_connections = 200</code> lasts only until a restart.</li>
+<li><code>SET PERSIST</code> survives a restart.</li>
+<li>A Hibernate log ID such as HHH000247 needs its nearby message and cause to identify the real failure.</li>
+</ul>
+<p>Before raising the maximum, find out why connections are held:</p>
+<ul>
+<li>Slow queries.</li>
+<li>Long transactions, especially an external API call or sleep inside <code>@Transactional</code>.</li>
+<li>Leaks.</li>
+<li>An overloaded database.</li>
+</ul>
+<ul>
+<li>A bigger pool against a struggling database adds concurrent queries and can make it slower.</li>
+<li>The five-versus-ten lab changed how many requests could enter at once.</li>
+<li>It did not prove that ten is a production optimum.</li>
+</ul>
+<p>Other clients manage connections differently:</p>
+<ul>
+<li><strong>Redis (Lettuce):</strong> usually shares a few connections, with optional pooling.</li>
+<li><strong>RabbitMQ:</strong> keeps long-lived connections, and Spring caches channels.</li>
+<li><strong>NATS:</strong> uses one long-lived multiplexed connection.</li>
+<li><strong>HTTP clients</strong> for Keycloak, FCM or other REST APIs keep their own HTTP connection pools.</li>
+</ul>
 <p>Example production-style settings from the lab:</p>
 <pre class="properties"><code>spring.datasource.hikari.maximum-pool-size=20
 spring.datasource.hikari.connection-timeout=10000
 spring.datasource.hikari.idle-timeout=300000
 spring.datasource.hikari.max-lifetime=1500000
 spring.datasource.hikari.leak-detection-threshold=30000</code></pre>
-<p>These were example lab values. The 30-second threshold tracks time
-borrowed by a caller. The 25-minute lifetime tracks the connection's
-age. Hikari retires an in-use connection after it is returned, and idle
-timeout affects eligible idle connections above the minimum idle
-target.</p>
+<p>These are example lab values, not recommendations:</p>
+<ul>
+<li>The 30-second leak threshold tracks how long a caller has borrowed a connection.</li>
+<li>The 25-minute max lifetime tracks the connection's age.</li>
+<li>Hikari retires an in-use connection only after it is returned.</li>
+<li>Idle timeout affects eligible idle connections above the minimum idle target.</li>
+</ul>
 <h3 id="run-the-connection-hold-example">Run the connection hold
 example</h3>
 <p>Use a Spring Boot application with JDBC, HikariCP, MySQL, and
@@ -237,31 +265,42 @@ public class PoolLabService {
         return &quot;Done&quot;;
     }
 }</code></pre>
-<p><strong>Exercise.</strong> Map a local GET endpoint to the service.
-Send four concurrent requests. Poll
-<code>/actuator/metrics/hikaricp.connections.pending</code> during the
-first second. If all four requests overlap and the first two hold
-connections for the full delay, expect two successful requests and two
-acquisition timeouts. Increase only the acquisition timeout to 4,000 ms.
-The waiting pair can now borrow connections when the first pair returns
-them. <a href="../simulator.html#hikari">Change the pool settings in the
+<p><strong>Exercise.</strong></p>
+<ol>
+<li>Map a local GET endpoint to the service.</li>
+<li>Send four concurrent requests.</li>
+<li>Poll <code>/actuator/metrics/hikaricp.connections.pending</code> during the first second.</li>
+<li>If all four overlap and the first two hold connections for the full delay, expect two successes and two acquisition timeouts.</li>
+<li>Raise only the acquisition timeout to 4,000 ms.</li>
+<li>Now the waiting pair can borrow connections when the first pair returns them.</li>
+</ol>
+<p><a href="../simulator.html#hikari">Change the pool settings in the
 simulator</a></p>
-<p>Then remove <code>@Transactional</code> and repeat. The repository
-call now runs in its own short transaction and returns the connection as
-soon as the query ends, so the sleep blocks only the request thread. All
-four requests succeed and each still takes about three seconds. The
-duration of an HTTP request and the time it holds a connection are
-different numbers. Keep slow work, external calls and sleeps outside the
-transaction.</p>
-<p><code>minimumIdle</code> is the number of idle connections Hikari
-tries to keep, not a guarantee. With max 10 and min 10 the pool is
-effectively fixed. With max 10 and min 2 it grows under load and shrinks
-back after <code>idleTimeout</code>. With min 0 the next request after a
-quiet period pays the cost of opening a connection. Hikari defaults:
-<code>maximumPoolSize</code> 10, <code>minimumIdle</code> equal to the
-maximum, <code>connectionTimeout</code> 30 s, <code>idleTimeout</code>
-10 min, <code>maxLifetime</code> 30 min, <code>keepaliveTime</code>
-2 min.</p>
+<p>Then remove <code>@Transactional</code> and repeat:</p>
+<ul>
+<li>The repository call now runs in its own short transaction.</li>
+<li>It returns the connection as soon as the query ends.</li>
+<li>The sleep now blocks only the request thread.</li>
+<li>All four requests succeed, and each still takes about three seconds.</li>
+<li>Lesson: HTTP request time and connection hold time are different numbers.</li>
+<li>Keep slow work, external calls and sleeps outside the transaction.</li>
+</ul>
+<p><code>minimumIdle</code> is the number of idle connections Hikari tries to keep. It is not a guarantee.</p>
+<ul>
+<li>Max 10, min 10: the pool is effectively fixed.</li>
+<li>Max 10, min 2: it grows under load and shrinks back after <code>idleTimeout</code>.</li>
+<li>Min 0: the next request after a quiet period pays the cost of opening a connection.</li>
+</ul>
+<p>Hikari defaults:</p>
+<ul>
+<li><code>maximumPoolSize</code>: 10</li>
+<li><code>minimumIdle</code>: equal to the maximum</li>
+<li><code>connectionTimeout</code>: 30 s</li>
+<li><code>idleTimeout</code>: 10 min</li>
+<li><code>maxLifetime</code>: 30 min</li>
+<li><code>keepaliveTime</code>: 2 min</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>Acquisition timeout (<code>connectionTimeout</code>) covers only getting a connection, not query or transaction time.</li><li>Pool size is per pool, per app instance; the database sees the sum of all pools against <code>max_connections</code> (151 by default in MySQL).</li><li>Thread exhaustion and connection exhaustion are different: many idle threads can wait on a few busy connections.</li><li>Virtual threads do not add connections or make MySQL faster.</li><li>"Connection is not available" comes from Hikari; "Too many connections" comes from MySQL.</li><li>Before growing the pool, look for slow queries, long transactions, leaks or an overloaded database; keep external calls outside <code>@Transactional</code>.</li></ul></div>
 <h2 id="acid-and-the-difference-between-flush-and-commit">ACID and the
 difference between flush and commit</h2>
 <p><strong>Example.</strong> Flush an order insert and force
@@ -289,17 +328,28 @@ transactions a transaction can observe.</li>
 <li><strong>Durability</strong> means a committed change survives
 failures within the database's durability guarantees.</li>
 </ul>
-<p>JPA tracks managed entities inside a persistence context. A loaded
-entity can be dirty-checked, so Hibernate can detect and flush changes
-even without an explicit second save call. An entity returned by an
-entity-mapped native query can also be managed when it is loaded into
-the active persistence context. A projection or detached object has
-different lifecycle behavior.</p>
-<p>Flush sends pending SQL to the database. Commit makes the
-transaction’s changes final. A transaction can flush and subsequently
-roll back. In my event-listener commit run, BEFORE_COMMIT appeared
-before Hibernate printed the INSERT, illustrating that the earlier save
-call had not yet caused that insert to be flushed.</p>
+<p>How JPA knows what to write:</p>
+<ul>
+<li>JPA tracks managed entities inside a persistence context (its in-memory set of loaded entities).</li>
+<li>A loaded entity is dirty-checked, so Hibernate finds and flushes changes without a second save call.</li>
+<li>An entity returned by an entity-mapped native query can also be managed, once loaded into the active persistence context.</li>
+<li>A projection or a detached object behaves differently.</li>
+</ul>
+<table>
+<thead>
+<tr class="header"><th>Flush</th><th>Commit</th></tr>
+</thead>
+<tbody>
+<tr class="odd"><td>Sends pending SQL to the database.</td><td>Makes the transaction's changes final.</td></tr>
+<tr class="even"><td>Can still be rolled back later.</td><td>After it, the changes are final.</td></tr>
+</tbody>
+</table>
+<ul>
+<li>A transaction can flush and then roll back.</li>
+<li>In my event-listener commit run, BEFORE_COMMIT printed before Hibernate printed the INSERT.</li>
+<li>That shows the earlier save call had not yet flushed the insert.</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>ACID: atomicity, consistency, isolation, durability.</li><li>Flush sends SQL to the database; commit makes it final.</li><li>A flushed INSERT can still be rolled back, so seeing INSERT in the log does not prove a commit.</li><li>Managed entities are dirty-checked, so changes can flush without an explicit second save.</li></ul></div>
 <h2 id="isolation-with-concrete-reads">Isolation with concrete
 reads</h2>
 <p><strong>Example.</strong> Two sessions read the same price.</p>
@@ -313,11 +363,13 @@ sees 100 or 120 under each isolation level.</a> Use <strong>Next
 step</strong> to reveal what happens.</p>
 <p><img src="../diagrams/isolation.png"
 alt="Two price reads across two isolation levels" /></p>
-<p>A dirty read observes an uncommitted change. A nonrepeatable read
-occurs when a later read of the same row sees a different committed
-value. A phantom is a change in the rows matching a repeated query
-predicate. Database implementations can be stronger than the minimum
-guarantees associated with an isolation level.</p>
+<p>Three read problems to know:</p>
+<ul>
+<li><strong>Dirty read:</strong> you see another transaction's uncommitted change.</li>
+<li><strong>Nonrepeatable read:</strong> reading the same row again shows a different committed value.</li>
+<li><strong>Phantom:</strong> repeating a query with the same condition returns a different set of rows.</li>
+<li>A real database can give stronger guarantees than the minimum for an isolation level.</li>
+</ul>
 <table>
 <thead>
 <tr class="header">
@@ -351,11 +403,18 @@ abort conflicting transactions to preserve a serializable result.</td>
 </tr>
 </tbody>
 </table>
-<p>In the simulator, transaction A reads 100, transaction B updates to
-120 and commits, and A reads again. Under READ COMMITTED the second read
-can show 120. Under the modeled REPEATABLE READ snapshot read it still
-shows 100. Always name the database and the query type when discussing
-its exact behavior.</p>
+<p>What the simulator shows:</p>
+<ol>
+<li>Transaction A reads 100.</li>
+<li>Transaction B updates the price to 120 and commits.</li>
+<li>A reads again.</li>
+</ol>
+<ul>
+<li>Under READ COMMITTED, the second read can show 120.</li>
+<li>Under the modeled REPEATABLE READ snapshot read, it still shows 100.</li>
+<li>Always name the database and the query type when you describe exact behavior.</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>Dirty read: sees uncommitted data. Nonrepeatable read: same row, new committed value. Phantom: different set of matching rows.</li><li>READ_COMMITTED: a later statement can see another transaction's commit (A reads 120).</li><li>REPEATABLE_READ snapshot read: A still reads 100.</li><li>SERIALIZABLE is strongest; the engine may block or abort conflicting transactions.</li><li>Always name the database and query type, since engines can be stronger than the minimum.</li></ul></div>
 <h2 id="transaction-propagation">Transaction propagation</h2>
 <p><strong>Example.</strong> An order and a separately committed audit
 record.</p>
@@ -418,28 +477,31 @@ supported</td>
 </tr>
 </tbody>
 </table>
-<p>For the audit example, REQUIRED shares the outer transaction and
-connection. REQUIRES_NEW can use connection B while the suspended outer
-transaction keeps A checked out. If the audit commits and the outer
-transaction subsequently rolls back, the audit survives. If the audit
-itself throws and that exception reaches the outer method, the outer
-transaction can roll back under its own rollback rules. A nested
-savepoint can undo part of the work, but an eventual outer rollback
-still rolls back work done after the savepoint. NESTED support depends
-on the transaction manager.</p>
-<p>If both service methods lack a transaction annotation, an existing
-transaction on the same thread can still encompass their database
-operations. If no transaction exists, Spring Data JPA repository methods
-such as save and saveAll can establish their own transactions. A service
-exception thrown after those repository calls return cannot undo their
-already committed writes.</p>
+<p>For the audit example:</p>
+<ul>
+<li><strong>REQUIRED</strong> shares the outer transaction and its connection.</li>
+<li><strong>REQUIRES_NEW</strong> can use connection B while the suspended outer transaction keeps connection A checked out.</li>
+<li>If the audit commits and the outer transaction then rolls back, the audit survives.</li>
+<li>If the audit throws and the exception reaches the outer method, the outer transaction can roll back under its own rollback rules.</li>
+<li><strong>NESTED:</strong> a savepoint can undo part of the work.</li>
+<li>But a later outer rollback still undoes work done after the savepoint.</li>
+<li>NESTED support depends on the transaction manager.</li>
+</ul>
+<p>When the service methods have no <code>@Transactional</code>:</p>
+<ul>
+<li>An existing transaction on the same thread can still cover their database operations.</li>
+<li>If no transaction exists, Spring Data JPA methods such as <code>save</code> and <code>saveAll</code> can start their own.</li>
+<li>A service exception thrown after those calls return cannot undo their already committed writes.</li>
+</ul>
 <h3 id="try-the-two-bean-audit-lab">Try the two-bean audit lab</h3>
-<p>Assume an audit table with no foreign key to the order row. Use
-Spring’s
-<code>org.springframework.transaction.annotation.Transactional</code>
-annotation. The methods below belong in <strong>separate injected
-service beans</strong>, and both use an injected JdbcTemplate. Adapt
-table names to a disposable test database.</p>
+<p>Setup:</p>
+<ul>
+<li>Assume an audit table with no foreign key to the order row.</li>
+<li>Use Spring's <code>org.springframework.transaction.annotation.Transactional</code> annotation.</li>
+<li>Put the methods below in <strong>separate injected service beans</strong>.</li>
+<li>Both use an injected JdbcTemplate.</li>
+<li>Adapt table names to a disposable test database.</li>
+</ul>
 <pre class="java"><code>// OrderService
 @Transactional
 public void createAndFail(String orderId) {
@@ -453,13 +515,20 @@ public void createAndFail(String orderId) {
 public void insertAudit(String orderId) {
     jdbc.update(&quot;INSERT INTO lab_audit (order_id) VALUES (?)&quot;, orderId);
 }</code></pre>
-<p><strong>Exercise.</strong> Run with REQUIRED and then REQUIRES_NEW,
-using a fresh order ID for each attempt. Query both tables after the
-outer exception. REQUIRED rolls both rows back. REQUIRES_NEW can commit
-the audit independently, so only that row survives. With Hikari limited
-to one connection, the REQUIRES_NEW case can time out because the
-suspended outer transaction already holds the only connection. <a
+<p><strong>Exercise.</strong></p>
+<ol>
+<li>Run with REQUIRED, then with REQUIRES_NEW, using a fresh order ID each time.</li>
+<li>Query both tables after the outer exception.</li>
+</ol>
+<ul>
+<li>REQUIRED rolls both rows back.</li>
+<li>REQUIRES_NEW can commit the audit on its own, so only the audit row survives.</li>
+<li>With Hikari limited to one connection, REQUIRES_NEW can time out.</li>
+<li>Why: the suspended outer transaction already holds the only connection.</li>
+</ul>
+<p><a
 href="../simulator.html#propagation">Step through propagation</a></p>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>REQUIRED joins the caller's transaction or starts one; REQUIRES_NEW suspends it and starts an independent one.</li><li>A REQUIRES_NEW audit that commits survives a later outer rollback.</li><li>REQUIRES_NEW needs a second connection, so with a one-connection pool it can time out.</li><li>NESTED uses a savepoint where supported; an outer rollback still undoes it.</li><li>Without a transaction, Spring Data <code>save</code>/<code>saveAll</code> commit on their own and a later exception cannot undo them.</li></ul></div>
 <h2 id="when-async-writes-survive-a-caller-rollback">When async writes
 survive a caller rollback</h2>
 <p><strong>Example.</strong> Order rolls back while items remain.</p>
@@ -476,14 +545,20 @@ when the item repository uses its own worker transaction.</a> Choose
 what happens.</p>
 <p><img src="../diagrams/async-writes.png"
 alt="Order rollback and separate worker commit" /></p>
-<p>In my order experiment, the caller transaction saved the order and
-then threw. The worker ran saveAll on the items, and that repository
-method used a transaction on the worker thread. I observed HTTP 500, an
-empty orders table, and item rows for the order ID. The void async
-method allowed either thread to finish first. Waiting for the async
-result with join would coordinate completion, while the two transaction
-boundaries would still be independent. To make order and item writes
-atomic, save both inside the same transaction.</p>
+<p>What happened in my order experiment:</p>
+<ol>
+<li>The caller transaction saved the order, then threw.</li>
+<li>The worker ran <code>saveAll</code> on the items.</li>
+<li>That repository method used its own transaction on the worker thread.</li>
+<li>Result: HTTP 500, an empty orders table, and item rows for the order ID.</li>
+</ol>
+<ul>
+<li>The void async method let either thread finish first.</li>
+<li>Waiting for the async result with <code>join</code> coordinates completion.</li>
+<li>But the two transaction boundaries stay independent.</li>
+<li>To make order and item writes atomic, save both inside the same transaction.</li>
+</ul>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>The async worker used its own transaction on the worker thread.</li><li>So the caller can roll back while the worker's writes commit (HTTP 500, but item rows remain).</li><li><code>join</code> coordinates completion but does not merge transactions.</li><li>For atomic writes, save everything inside the same transaction.</li></ul></div>
 <h2 id="send-an-event-after-the-order-commits">Send an event after the
 order commits</h2>
 <p><strong>Example.</strong> Tell the kitchen after order commit.</p>
@@ -497,12 +572,12 @@ same event in commit and rollback runs. Which listeners fire?</a> Choose
 happens.</p>
 <p><img src="../diagrams/listener.png"
 alt="Transaction listener phases on commit and rollback" /></p>
-<p>A plain synchronous EventListener can run when the event is
-published. A TransactionalEventListener registers against the
-surrounding transaction and runs at the selected phase. In my commit
-run, I observed BEFORE_COMMIT and both successful completion callbacks.
-I skipped the separate rollback run. Its behavior below is a documented
-scenario.</p>
+<ul>
+<li>A plain synchronous <code>EventListener</code> can run as soon as the event is published.</li>
+<li>A <code>TransactionalEventListener</code> registers with the surrounding transaction and runs at the chosen phase.</li>
+<li>In my commit run, I saw BEFORE_COMMIT and both successful completion callbacks.</li>
+<li>I skipped the separate rollback run. Its behavior below is a documented scenario.</li>
+</ul>
 <table>
 <thead>
 <tr class="header">
@@ -530,12 +605,12 @@ undo.</td>
 </tr>
 </tbody>
 </table>
-<p>AFTER_COMMIT and AFTER_COMPLETION can log in either order without
-explicit ordering among listeners. A database write performed from an
-after-commit callback should have a suitable new transaction. An
-in-process callback also has process-local delivery guarantees. When a
-follow-up must survive application failure between commit and delivery,
-an outbox is a different design with persistent handoff.</p>
+<ul>
+<li>AFTER_COMMIT and AFTER_COMPLETION can log in either order unless you order the listeners.</li>
+<li>A database write from an after-commit callback needs a suitable new transaction.</li>
+<li>An in-process callback has only process-local delivery guarantees.</li>
+<li>If the follow-up must survive an app crash between commit and delivery, use an outbox: a different design with persistent handoff.</li>
+</ul>
 <p>Add these methods to the same listener bean alongside the existing
 <code>afterCommit</code> method to see the other callbacks.</p>
 <pre class="java"><code>@TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
@@ -566,13 +641,19 @@ publisher.publishEvent(new OrderCreatedEvent(orderId));
 public void notifyKitchen(OrderCreatedEvent event) {
     System.out.println(&quot;Kitchen notified for &quot; + event.orderId());
 }</code></pre>
-<p><strong>Exercise.</strong> Run once with a commit and once with a
-deliberate exception after publishing. Add BEFORE_COMMIT,
-AFTER_ROLLBACK, and AFTER_COMPLETION logging methods and predict the
-phase set before each run. A plain synchronous EventListener can print
-during publication in both runs. The AFTER_COMMIT kitchen log is
-expected only on commit. <a href="../simulator.html#listener">Replay the event
+<p><strong>Exercise.</strong></p>
+<ol>
+<li>Run once with a commit, and once with a deliberate exception after publishing.</li>
+<li>Add BEFORE_COMMIT, AFTER_ROLLBACK and AFTER_COMPLETION logging methods.</li>
+<li>Predict the set of phases before each run.</li>
+</ol>
+<ul>
+<li>A plain synchronous EventListener can print during publication in both runs.</li>
+<li>The AFTER_COMMIT kitchen log is expected only on commit.</li>
+</ul>
+<p><a href="../simulator.html#listener">Replay the event
 timelines</a></p>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>A plain EventListener runs at publish time; a TransactionalEventListener runs at its transaction phase.</li><li>AFTER_COMMIT fires only on commit; AFTER_ROLLBACK only on rollback; AFTER_COMPLETION on either.</li><li>BEFORE_COMMIT can still stop the commit by throwing.</li><li>Database writes from an after-commit callback need a new transaction.</li><li>In-process events are lost if the app crashes after commit; use an outbox for guaranteed delivery.</li></ul></div>
 <h2 id="more-experiments">More experiments</h2>
 <table>
 <thead>

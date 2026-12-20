@@ -8,3 +8,6 @@
 .snippet-light{background:#f6fafb;color:#172b37;border-color:#b1c8d0;color-scheme:light}
 .snippet-light .snippet-toolbar{border-bottom-color:#b1c8d0}
 .snippet-light .snippet-toolbar button{border-color:#9ab8c3;background:#e5eff3;color:#172b37}
+.snippet pre,.snippet pre.code,article .snippet pre{font:14px/1.75 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:16px 18px;tab-size:4}
+.tok-k{color:#ff9f7a;font-weight:600}.tok-t{color:#7fd4ff}.tok-s{color:#a8e28a}.tok-c{color:#8fa3ad;font-style:italic}.tok-n{color:#f5c76b}.tok-a{color:#e8a6ff}.tok-p{color:#9fd8c9}
+.snippet-light .tok-k{color:#b4380e}.snippet-light .tok-t{color:#0b5f8a}.snippet-light .tok-s{color:#2f7a12}.snippet-light .tok-c{color:#66777f}.snippet-light .tok-n{color:#9a5b00}.snippet-light .tok-a{color:#8a2bb0}.snippet-light .tok-p{color:#1d6b58}
