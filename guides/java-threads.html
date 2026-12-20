@@ -1,12 +1,26 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=simple1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
-<p>This guide follows the order I learned threads in, from basic to advanced: what a thread is, starting one, its lifecycle, then shared data and locks, then thread pools and results, then virtual threads and Spring.</p>
-<p>Every topic has the same shape: a short explanation, an easy diagram, an example with real output, the code explained, and key points for interviews. Each topic uses only what earlier topics taught.</p>
+<ul>
+<li>This guide follows the order I learned threads in, from basic to advanced:<ul>
+<li>what a thread is, starting one, its lifecycle</li>
+<li>then shared data and locks</li>
+<li>then thread pools and results</li>
+<li>then virtual threads and Spring</li>
+</ul></li>
+<li>Every topic has the same shape:<ul>
+<li>a short explanation and an easy diagram</li>
+<li>an example with real output, and the code explained</li>
+<li>key points for interviews</li>
+</ul></li>
+<li>Each topic uses only what earlier topics taught.</li>
+</ul>
 <h2 id="what-is-a-thread">What is a thread?</h2>
 <ul>
 <li>A <strong>process</strong> is a running program with its own memory. One JVM running your app is one process.</li>
 <li>A <strong>thread</strong> is one path of execution inside that process. One process can run many threads at the same time.</li>
-<li>Each thread has its own call stack and local variables, but all threads in one JVM share the heap (the memory where objects made with <code>new</code> live). That sharing is why threads are useful, and why shared updates need care later.</li>
+<li>Each thread has its own call stack and local variables.</li>
+<li>But all threads in one JVM share the heap (the memory where objects made with <code>new</code> live).</li>
+<li>That sharing is why threads are useful, and why shared updates need care later.</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 326" role="img" aria-labelledby="t01-proc-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t01-proc-t">Four processes on one OS: your Spring Boot app and IntelliJ are JVM processes, plus Chrome and MySQL. Each has its own memory shared by its threads; JVMs also run GC and JIT threads</title><rect x="0" y="0" width="800" height="300" rx="14" fill="#ffffff" stroke="#b9cfd3" stroke-width="1.5"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >Your laptop (one operating system) runs many processes at once</text><rect x="12" y="40" width="184" height="248" rx="12" fill="#f3f8f8" stroke="#b9cfd3" stroke-width="1"/><text x="104.0" y="62" font-size="13.5" font-weight="700" fill="#17323b" text-anchor="middle" >Your Spring Boot app</text><text x="104.0" y="78" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >a JVM process</text><rect x="22" y="88" width="164" height="38" rx="8" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="104.0" y="104" font-size="11.5" font-weight="700" fill="#1d4580" text-anchor="middle" >Own memory</text><text x="104.0" y="119" font-size="10.5" font-weight="400" fill="#1d4580" text-anchor="middle" >heap: shared by its threads</text><text x="24" y="146" font-size="11.5" font-weight="700" fill="#17323b" text-anchor="start" >Threads</text><rect x="22" y="154" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="104.0" y="169" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >main</text><rect x="22" y="180" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="104.0" y="195" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >http-nio-exec-1</text><rect x="22" y="206" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="104.0" y="221" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >pool-1-thread-1</text><rect x="22" y="232" width="164" height="22" rx="11" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="104.0" y="247" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >GC thread</text><rect x="22" y="258" width="164" height="22" rx="11" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="104.0" y="273" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >JIT compiler</text><rect x="208" y="40" width="184" height="248" rx="12" fill="#f3f8f8" stroke="#b9cfd3" stroke-width="1"/><text x="300.0" y="62" font-size="13.5" font-weight="700" fill="#17323b" text-anchor="middle" >IntelliJ</text><text x="300.0" y="78" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >also a JVM process</text><rect x="218" y="88" width="164" height="38" rx="8" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="300.0" y="104" font-size="11.5" font-weight="700" fill="#1d4580" text-anchor="middle" >Own memory</text><text x="300.0" y="119" font-size="10.5" font-weight="400" fill="#1d4580" text-anchor="middle" >heap: shared by its threads</text><text x="220" y="146" font-size="11.5" font-weight="700" fill="#17323b" text-anchor="start" >Threads</text><rect x="218" y="154" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="300.0" y="169" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >UI (EDT)</text><rect x="218" y="180" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="300.0" y="195" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >indexing</text><rect x="218" y="206" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="300.0" y="221" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >code analysis</text><rect x="218" y="232" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="300.0" y="247" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >git</text><rect x="218" y="258" width="164" height="22" rx="11" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="300.0" y="273" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >GC thread</text><rect x="404" y="40" width="184" height="248" rx="12" fill="#f3f8f8" stroke="#b9cfd3" stroke-width="1"/><text x="496.0" y="62" font-size="13.5" font-weight="700" fill="#17323b" text-anchor="middle" >Chrome</text><text x="496.0" y="78" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >one process per tab</text><rect x="414" y="88" width="164" height="38" rx="8" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="496.0" y="104" font-size="11.5" font-weight="700" fill="#1d4580" text-anchor="middle" >Own memory</text><text x="496.0" y="119" font-size="10.5" font-weight="400" fill="#1d4580" text-anchor="middle" >heap: shared by its threads</text><text x="416" y="146" font-size="11.5" font-weight="700" fill="#17323b" text-anchor="start" >Threads</text><rect x="414" y="154" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="496.0" y="169" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >tab: main</text><rect x="414" y="180" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="496.0" y="195" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >renderer</text><rect x="414" y="206" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="496.0" y="221" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >network</text><rect x="414" y="232" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="496.0" y="247" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >GPU</text><rect x="600" y="40" width="184" height="248" rx="12" fill="#f3f8f8" stroke="#b9cfd3" stroke-width="1"/><text x="692.0" y="62" font-size="13.5" font-weight="700" fill="#17323b" text-anchor="middle" >MySQL</text><text x="692.0" y="78" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >database server process</text><rect x="610" y="88" width="164" height="38" rx="8" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="692.0" y="104" font-size="11.5" font-weight="700" fill="#1d4580" text-anchor="middle" >Own memory</text><text x="692.0" y="119" font-size="10.5" font-weight="400" fill="#1d4580" text-anchor="middle" >heap: shared by its threads</text><text x="612" y="146" font-size="11.5" font-weight="700" fill="#17323b" text-anchor="start" >Threads</text><rect x="610" y="154" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="692.0" y="169" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >connection 1</text><rect x="610" y="180" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="692.0" y="195" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >connection 2</text><rect x="610" y="206" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="692.0" y="221" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >I/O thread</text><rect x="610" y="232" width="164" height="22" rx="11" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="692.0" y="247" font-size="11" font-weight="500" fill="#17323b" text-anchor="middle" >purge</text><rect x="16" y="306" width="14" height="12" rx="3" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="36" y="316" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start" >= the JVM's own threads (it runs them for you)</text><text x="786" y="316" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="end" >Processes do not share memory. Threads inside one process do.</text></svg><figcaption>Each app is a process with its own memory. Inside it, many threads share that memory. A JVM also runs its own threads (GC, JIT).</figcaption></figure>
 <div class="example">
@@ -43,7 +57,10 @@ Java threads alive right now:
 </ul>
 <p class="label">Why this output</p>
 <ul>
-<li>Even a program that starts no threads has six. The JVM starts helper threads for you: cleaning up unused objects (Reference Handler, Finalizer, Common-Cleaner) and handling OS signals such as Ctrl+C (Signal Dispatcher).</li>
+<li>Even a program that starts no threads has six. The JVM starts helper threads for you:<ul>
+<li>cleaning up unused objects (Reference Handler, Finalizer, Common-Cleaner)</li>
+<li>handling OS signals such as Ctrl+C (Signal Dispatcher)</li>
+</ul></li>
 <li>The garbage-collector and JIT-compiler threads also exist, but the JVM keeps them internal, so this list does not show them.</li>
 <li>The order of the names can change from run to run.</li>
 </ul>
@@ -52,26 +69,43 @@ Java threads alive right now:
 <ul>
 <li>A <strong>CPU core</strong> executes instructions. One core runs one thread at any instant.</li>
 <li>So an 8-core machine runs at most about 8 threads at the same instant, but it can hold thousands of threads.</li>
-<li>Core counts vary: a MacBook Air M2 has 8 (4 fast performance cores and 4 slower efficiency cores), a large server CPU can have 256, and the largest supercomputers have millions. There is no fixed maximum.</li>
+<li>Core counts vary. There is no fixed maximum.<ul>
+<li>A MacBook Air M2 has 8 (4 fast performance cores and 4 slower efficiency cores).</li>
+<li>A large server CPU can have 256.</li>
+<li>The largest supercomputers have millions.</li>
+</ul></li>
 <li>Cores limit how many threads <strong>execute at once</strong>, not how many threads can <strong>exist</strong>. That is why a tool can show 1,000+ threads on an 8-core laptop.</li>
-<li>Every app runs many threads. IntelliJ has threads for the UI, indexing, code analysis, compilation, completion and git. A JVM adds garbage-collector threads (they free memory of unused objects) and JIT-compiler threads (they turn often-run code into fast machine code).</li>
-<li>Most of those threads are sleeping or waiting. A thread that sleeps, waits for another thread, or waits for disk or network uses <strong>no core</strong> while it waits. Only threads that are ready to run compete for a core.</li>
+<li>Every app runs many threads.<ul>
+<li>IntelliJ has threads for the UI, indexing, code analysis, compilation, completion and git.</li>
+<li>A JVM adds garbage-collector threads (they free memory of unused objects).</li>
+<li>It also adds JIT-compiler threads (they turn often-run code into fast machine code).</li>
+</ul></li>
+<li>Most of those threads are sleeping or waiting.</li>
+<li>A thread that sleeps, waits for another thread, or waits for disk or network uses <strong>no core</strong> while it waits.</li>
+<li>Only threads that are ready to run compete for a core.</li>
 </ul>
 <p>The operating system (OS) does the sharing:</p>
 <ul>
-<li>The OS runs its own threads too: scheduling, memory management, disk I/O, networking, device drivers, system services and graphics. Some are kernel threads (inside the core of the OS); others belong to background system programs. They share the same cores as your JVM.</li>
+<li>The OS runs its own threads too: scheduling, memory management, disk I/O, networking, device drivers, system services and graphics.</li>
+<li>Some are kernel threads (inside the core of the OS). Others belong to background system programs.</li>
+<li>They share the same cores as your JVM.</li>
 <li>The <strong>OS scheduler</strong> decides which ready thread gets a core. It is code in the kernel, not a thread that runs all the time.</li>
 <li>It runs when a thread starts waiting, finishes, or uses up its <strong>time slice</strong> (the short turn on the CPU it was given). Then it picks the next ready thread.</li>
 <li>This is <strong>preemptive</strong> scheduling: the OS can take the core away from a thread at any time. No thread "owns" a core.</li>
 <li>Example: if IntelliJ keeps all 8 cores busy, you can still open Chrome. The OS gives Chrome turns too. Everything just gets slower (and a fanless MacBook Air gets warmer).</li>
-<li><strong>Context switch</strong>: when the OS swaps threads on a core, it saves one thread's state (its working values in the CPU and its next instruction) and loads another's. Each switch costs a little time.</li>
+<li><strong>Context switch</strong>: the OS swaps threads on a core.<ul>
+<li>It saves one thread's state (its working values in the CPU and its next instruction).</li>
+<li>Then it loads another thread's state.</li>
+<li>Each switch costs a little time.</li>
+</ul></li>
 </ul>
 <p>Who manages what:</p>
 <ul>
 <li>The CPU does not manage threads. It only executes instructions.</li>
 <li>The JVM manages Java <code>Thread</code> objects.</li>
 <li>The OS (macOS, Linux, Windows) schedules OS threads onto cores.</li>
-<li>A normal Java thread is a <strong>platform thread</strong>: it is backed 1:1 by exactly one OS thread. So the OS, not the JVM, decides when your Java thread gets a core.</li>
+<li>A normal Java thread is a <strong>platform thread</strong>: it is backed 1:1 by exactly one OS thread.</li>
+<li>So the OS, not the JVM, decides when your Java thread gets a core.</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 500" role="img" aria-labelledby="t01-arch-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t01-arch-t">Apps and their threads, each backed by one OS thread; the OS scheduler puts ready threads on 8 CPU cores; waiting threads use no core</title><defs><marker id="t01-arch-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="140" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="24" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >1. Apps (each is a process) and their threads</text><text x="786" y="24" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="end" >green = ready / running    grey = waiting</text><rect x="12" y="36" width="184" height="92" rx="10" fill="#ffffff" stroke="#b9cfd3" stroke-width="1"/><text x="104" y="58" font-size="13" font-weight="650" fill="#17323b" text-anchor="middle" >Your Java app (JVM)</text><rect x="22" y="74" width="50" height="26" rx="13" fill="#23816d" stroke="none" stroke-width="1"/><text x="47" y="92" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >main</text><rect x="80" y="74" width="50" height="26" rx="13" fill="#23816d" stroke="none" stroke-width="1"/><text x="105" y="92" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >exec-1</text><rect x="138" y="74" width="50" height="26" rx="13" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="163" y="92" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle" >pool-1</text><rect x="208" y="36" width="184" height="92" rx="10" fill="#ffffff" stroke="#b9cfd3" stroke-width="1"/><text x="300" y="58" font-size="13" font-weight="650" fill="#17323b" text-anchor="middle" >IntelliJ</text><rect x="218" y="74" width="50" height="26" rx="13" fill="#23816d" stroke="none" stroke-width="1"/><text x="243" y="92" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >UI</text><rect x="276" y="74" width="50" height="26" rx="13" fill="#23816d" stroke="none" stroke-width="1"/><text x="301" y="92" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >index</text><rect x="334" y="74" width="50" height="26" rx="13" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="359" y="92" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle" >git</text><rect x="404" y="36" width="184" height="92" rx="10" fill="#ffffff" stroke="#b9cfd3" stroke-width="1"/><text x="496" y="58" font-size="13" font-weight="650" fill="#17323b" text-anchor="middle" >Chrome</text><rect x="414" y="74" width="50" height="26" rx="13" fill="#23816d" stroke="none" stroke-width="1"/><text x="439" y="92" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >tab 1</text><rect x="472" y="74" width="50" height="26" rx="13" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="497" y="92" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle" >tab 2</text><rect x="530" y="74" width="50" height="26" rx="13" fill="#23816d" stroke="none" stroke-width="1"/><text x="555" y="92" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >net</text><rect x="600" y="36" width="184" height="92" rx="10" fill="#ffffff" stroke="#b9cfd3" stroke-width="1"/><text x="692" y="58" font-size="13" font-weight="650" fill="#17323b" text-anchor="middle" >MySQL</text><rect x="610" y="74" width="50" height="26" rx="13" fill="#23816d" stroke="none" stroke-width="1"/><text x="635" y="92" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >conn 1</text><rect x="668" y="74" width="50" height="26" rx="13" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="693" y="92" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle" >conn 2</text><rect x="726" y="74" width="50" height="26" rx="13" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="751" y="92" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle" >io</text><rect x="0" y="160" width="800" height="78" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="230" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start" >2. OS threads: each app thread above is backed by exactly one OS thread (1:1). Java threads here are platform threads.</text><line x1="47" y1="100" x2="47" y2="183" stroke="#23816d" stroke-width="1.5"/><circle cx="47" cy="196" r="11" fill="#23816d" stroke="#23816d"/><line x1="105" y1="100" x2="105" y2="183" stroke="#23816d" stroke-width="1.5"/><circle cx="105" cy="196" r="11" fill="#23816d" stroke="#23816d"/><line x1="163" y1="100" x2="163" y2="183" stroke="#c4cfd2" stroke-width="1.5"/><circle cx="163" cy="196" r="11" fill="#e9eef0" stroke="#c4cfd2"/><line x1="243" y1="100" x2="243" y2="183" stroke="#23816d" stroke-width="1.5"/><circle cx="243" cy="196" r="11" fill="#23816d" stroke="#23816d"/><line x1="301" y1="100" x2="301" y2="183" stroke="#23816d" stroke-width="1.5"/><circle cx="301" cy="196" r="11" fill="#23816d" stroke="#23816d"/><line x1="359" y1="100" x2="359" y2="183" stroke="#c4cfd2" stroke-width="1.5"/><circle cx="359" cy="196" r="11" fill="#e9eef0" stroke="#c4cfd2"/><line x1="439" y1="100" x2="439" y2="183" stroke="#23816d" stroke-width="1.5"/><circle cx="439" cy="196" r="11" fill="#23816d" stroke="#23816d"/><line x1="497" y1="100" x2="497" y2="183" stroke="#c4cfd2" stroke-width="1.5"/><circle cx="497" cy="196" r="11" fill="#e9eef0" stroke="#c4cfd2"/><line x1="555" y1="100" x2="555" y2="183" stroke="#23816d" stroke-width="1.5"/><circle cx="555" cy="196" r="11" fill="#23816d" stroke="#23816d"/><line x1="635" y1="100" x2="635" y2="183" stroke="#23816d" stroke-width="1.5"/><circle cx="635" cy="196" r="11" fill="#23816d" stroke="#23816d"/><line x1="693" y1="100" x2="693" y2="183" stroke="#c4cfd2" stroke-width="1.5"/><circle cx="693" cy="196" r="11" fill="#e9eef0" stroke="#c4cfd2"/><line x1="751" y1="100" x2="751" y2="183" stroke="#c4cfd2" stroke-width="1.5"/><circle cx="751" cy="196" r="11" fill="#e9eef0" stroke="#c4cfd2"/><line x1="400.0" y1="240" x2="400.0" y2="262" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t01-arch-ah)"/><rect x="60" y="264" width="680" height="46" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="400.0" y="284" font-size="14" font-weight="700" fill="#6b4a00" text-anchor="middle" >3. OS scheduler (kernel code)</text><text x="400.0" y="302" font-size="11.5" font-weight="400" fill="#6b4a00" text-anchor="middle" >gives each READY thread a short turn (time slice) on a core, then switches: a context switch</text><rect x="0" y="330" width="800" height="112" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="432" font-size="13.5" font-weight="700" fill="#17323b" text-anchor="start" >4. CPU with 8 cores: each core runs ONE thread's instructions at this instant</text><line x1="400.0" y1="310" x2="58" y2="342" stroke="#5a6f76" stroke-width="1" marker-end="url(#t01-arch-ah)"/><rect x="14" y="344" width="88" height="64" rx="8" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="58" y="364" font-size="11.5" font-weight="600" fill="#9fb4bb" text-anchor="middle" >Core 1</text><rect x="24" y="374" width="68" height="24" rx="12" fill="#23816d" stroke="none" stroke-width="1"/><text x="58" y="390" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >main</text><line x1="400.0" y1="310" x2="156" y2="342" stroke="#5a6f76" stroke-width="1" marker-end="url(#t01-arch-ah)"/><rect x="112" y="344" width="88" height="64" rx="8" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="156" y="364" font-size="11.5" font-weight="600" fill="#9fb4bb" text-anchor="middle" >Core 2</text><rect x="122" y="374" width="68" height="24" rx="12" fill="#23816d" stroke="none" stroke-width="1"/><text x="156" y="390" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >UI</text><line x1="400.0" y1="310" x2="254" y2="342" stroke="#5a6f76" stroke-width="1" marker-end="url(#t01-arch-ah)"/><rect x="210" y="344" width="88" height="64" rx="8" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="254" y="364" font-size="11.5" font-weight="600" fill="#9fb4bb" text-anchor="middle" >Core 3</text><rect x="220" y="374" width="68" height="24" rx="12" fill="#23816d" stroke="none" stroke-width="1"/><text x="254" y="390" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >tab 1</text><line x1="400.0" y1="310" x2="352" y2="342" stroke="#5a6f76" stroke-width="1" marker-end="url(#t01-arch-ah)"/><rect x="308" y="344" width="88" height="64" rx="8" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="352" y="364" font-size="11.5" font-weight="600" fill="#9fb4bb" text-anchor="middle" >Core 4</text><rect x="318" y="374" width="68" height="24" rx="12" fill="#23816d" stroke="none" stroke-width="1"/><text x="352" y="390" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >conn 1</text><line x1="400.0" y1="310" x2="450" y2="342" stroke="#5a6f76" stroke-width="1" marker-end="url(#t01-arch-ah)"/><rect x="406" y="344" width="88" height="64" rx="8" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="450" y="364" font-size="11.5" font-weight="600" fill="#9fb4bb" text-anchor="middle" >Core 5</text><rect x="416" y="374" width="68" height="24" rx="12" fill="#23816d" stroke="none" stroke-width="1"/><text x="450" y="390" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >exec-1</text><line x1="400.0" y1="310" x2="548" y2="342" stroke="#5a6f76" stroke-width="1" marker-end="url(#t01-arch-ah)"/><rect x="504" y="344" width="88" height="64" rx="8" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="548" y="364" font-size="11.5" font-weight="600" fill="#9fb4bb" text-anchor="middle" >Core 6</text><rect x="514" y="374" width="68" height="24" rx="12" fill="#23816d" stroke="none" stroke-width="1"/><text x="548" y="390" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >net</text><line x1="400.0" y1="310" x2="646" y2="342" stroke="#5a6f76" stroke-width="1" marker-end="url(#t01-arch-ah)"/><rect x="602" y="344" width="88" height="64" rx="8" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="646" y="364" font-size="11.5" font-weight="600" fill="#9fb4bb" text-anchor="middle" >Core 7</text><rect x="612" y="374" width="68" height="24" rx="12" fill="#23816d" stroke="none" stroke-width="1"/><text x="646" y="390" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >index</text><line x1="400.0" y1="310" x2="744" y2="342" stroke="#5a6f76" stroke-width="1" marker-end="url(#t01-arch-ah)"/><rect x="700" y="344" width="88" height="64" rx="8" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="744" y="364" font-size="11.5" font-weight="600" fill="#9fb4bb" text-anchor="middle" >Core 8</text><rect x="710" y="374" width="68" height="24" rx="12" fill="#3a4a52" stroke="none" stroke-width="1"/><text x="744" y="390" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >idle</text><rect x="0" y="452" width="800" height="46" rx="12" fill="#ffffff" stroke="#c4cfd2" stroke-width="1" stroke-dasharray="5 4"/><text x="400.0" y="472" font-size="12.5" font-weight="600" fill="#17323b" text-anchor="middle" >Not on any core right now: pool-1, git, tab 2, conn 2, io</text><text x="400.0" y="489" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >they are sleeping, waiting for another thread, disk or network (they use no core), or waiting for their turn</text></svg><figcaption>The whole picture: app threads → one OS thread each → the OS scheduler → 8 cores. Only threads that are ready can get a core.</figcaption></figure>
 <h3 id="concurrency-and-parallelism">Concurrency and parallelism</h3>
@@ -88,7 +122,11 @@ Java threads alive right now:
 <ul>
 <li>Each platform thread reserves its own native stack, for method frames and local variables.</li>
 <li>About 1 MB per thread is a common default. It depends on the OS, the JVM and its flags. <code>-Xss512k</code> asks for a 512 KB stack.</li>
-<li>The reservation is not all real RAM in use, but it adds up: 1,000 threads reserve about 1 GB, and 8,000 threads about 8 GB of stack, before the heap, metaspace (memory for class data) and the OS.</li>
+<li>The reservation is not all real RAM in use, but it adds up:<ul>
+<li>1,000 threads reserve about 1 GB of stack.</li>
+<li>8,000 threads reserve about 8 GB of stack.</li>
+<li>That is before the heap, metaspace (memory for class data) and the OS.</li>
+</ul></li>
 <li>So creating thousands of platform threads is expensive. Later topics show how to reuse a few threads instead.</li>
 </ul>
 <h3 id="thread-basics-common-mistakes">Common mistakes</h3>
@@ -144,7 +182,9 @@ worker-1 finished, main ends</code></pre>
 </ul>
 <p class="label">Why this output</p>
 <ul>
-<li>After <code>start()</code>, main and worker-1 run at the same time, so the first two lines can come in either order. In one of my three runs, "Task runs on worker-1" printed first.</li>
+<li>After <code>start()</code>, main and worker-1 run at the same time.</li>
+<li>So the first two lines can come in either order.</li>
+<li>In one of my three runs, "Task runs on worker-1" printed first.</li>
 <li>"worker-1 finished, main ends" is always last, because main prints it only after <code>join()</code> returns.</li>
 </ul>
 <p class="label">Step through it: Start and join</p>
@@ -259,7 +299,9 @@ Onboarding finished in 5006 ms</code></pre>
 </div>
 <figure class="diagram"><svg viewBox="0 0 800 330" role="img" aria-labelledby="t02-onb-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t02-onb-t">Three steps of 3, 5 and 2 seconds on three threads finish in about 5 seconds; one after another they take about 10 seconds</title><defs><marker id="t02-onb-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="330" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >Three threads: start all, then join all</text><text x="16" y="59" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >employee</text><rect x="150" y="42" width="178" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="239.0" y="59" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >Employee record 3 s</text><text x="16" y="91" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >email</text><rect x="150" y="74" width="298" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="299.0" y="91" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >Email account 5 s</text><text x="16" y="123" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >access</text><rect x="150" y="106" width="118" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="209.0" y="123" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >App access 2 s</text><line x1="450" y1="38" x2="450" y2="142" stroke="#e0a83d" stroke-width="2"/><text x="458" y="138" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start" >all done at about 5 s</text><text x="16" y="180" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >One after another (join right after each start)</text><text x="16" y="213" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >one by one</text><rect x="150" y="196" width="178" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="239.0" y="213" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >Employee 3 s</text><rect x="330" y="196" width="298" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="479.0" y="213" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >Email 5 s</text><rect x="630" y="196" width="118" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="689.0" y="213" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >Access 2 s</text><line x1="750" y1="190" x2="750" y2="232" stroke="#e0a83d" stroke-width="2"/><text x="744" y="250" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="end" >about 10 s</text><line x1="150" y1="280" x2="760" y2="280" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#t02-onb-ah)"/><line x1="150" y1="276" x2="150" y2="284" stroke="#5a6f76" stroke-width="1"/><text x="150" y="300" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >0 s</text><line x1="210" y1="276" x2="210" y2="284" stroke="#5a6f76" stroke-width="1"/><text x="210" y="300" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >1 s</text><line x1="270" y1="276" x2="270" y2="284" stroke="#5a6f76" stroke-width="1"/><text x="270" y="300" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >2 s</text><line x1="330" y1="276" x2="330" y2="284" stroke="#5a6f76" stroke-width="1"/><text x="330" y="300" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >3 s</text><line x1="390" y1="276" x2="390" y2="284" stroke="#5a6f76" stroke-width="1"/><text x="390" y="300" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >4 s</text><line x1="450" y1="276" x2="450" y2="284" stroke="#5a6f76" stroke-width="1"/><text x="450" y="300" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >5 s</text><line x1="510" y1="276" x2="510" y2="284" stroke="#5a6f76" stroke-width="1"/><text x="510" y="300" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >6 s</text><line x1="570" y1="276" x2="570" y2="284" stroke="#5a6f76" stroke-width="1"/><text x="570" y="300" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >7 s</text><line x1="630" y1="276" x2="630" y2="284" stroke="#5a6f76" stroke-width="1"/><text x="630" y="300" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >8 s</text><line x1="690" y1="276" x2="690" y2="284" stroke="#5a6f76" stroke-width="1"/><text x="690" y="300" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >9 s</text><line x1="750" y1="276" x2="750" y2="284" stroke="#5a6f76" stroke-width="1"/><text x="750" y="300" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >10 s</text><text x="16" y="300" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start" >time</text><text x="16" y="322" font-size="12" font-weight="400" fill="#5a6f76" text-anchor="start" >Waits on separate threads overlap, so the total is the slowest step, not the sum.</text></svg><figcaption>Start every thread first, then join them: about 5 s. Joining right after each start makes the steps run one after another: about 10 s.</figcaption></figure>
 <ul>
-<li>Pass each step its own time. In my first lab version a helper had the sleep hard-coded to 3,000 ms, so every step took 3 s and the total was 3,008 ms instead of about 5 s.</li>
+<li>Pass each step its own time.</li>
+<li>In my first lab version a helper had the sleep hard-coded to 3,000 ms.</li>
+<li>So every step took 3 s, and the total was 3,008 ms instead of about 5 s.</li>
 </ul>
 <h3 id="when-a-worker-throws-an-exception">When a worker throws an exception</h3>
 <ul>
@@ -382,13 +424,16 @@ Onboarding failed: email done = false</code></pre>
 <ul>
 <li>"Email account interrupted" comes first: the interrupt arrives at 1 s, before any step can finish.</li>
 <li>No exception reached main. The email thread caught it, so main learns about the failure only from <code>email.done</code>.</li>
-<li>The other two steps still finish (2 s and 3 s): interrupting one thread does not stop the others. In my lab the failed run ended at about 3 s (3,006 ms), the slowest remaining step.</li>
+<li>The other two steps still finish (2 s and 3 s).</li>
+<li>Interrupting one thread does not stop the others.</li>
+<li>In my lab the failed run ended at about 3 s (3,006 ms), the slowest remaining step.</li>
 </ul>
 </div>
 <h3 id="what-is-a-daemon-thread">What is a daemon thread?</h3>
 <ul>
 <li>Every thread is either a normal (non-daemon) thread or a <strong>daemon</strong> (background) thread. New threads are non-daemon by default, and main is non-daemon.</li>
-<li>The JVM keeps running while at least one non-daemon thread is alive. When only daemon threads are left, the JVM exits and cuts them off, even in the middle of their work.</li>
+<li>The JVM keeps running while at least one non-daemon thread is alive.</li>
+<li>When only daemon threads are left, the JVM exits and cuts them off, even in the middle of their work.</li>
 <li><code>worker.setDaemon(true)</code> makes a thread a daemon. Call it before <code>start()</code>; after start it throws <code>IllegalThreadStateException</code>. For two workers, call it on each one.</li>
 <li>You can still <code>join()</code> a daemon thread if you want to wait for it.</li>
 <li>Do not use a daemon thread for work that must finish, such as writing a file or saving an onboarding step.</li>
@@ -491,7 +536,11 @@ After join(): TERMINATED</code></pre>
 <li><code>getState()</code> shows one moment. Look at the wrong time and you miss a waiting state.</li>
 <li>Right after <code>start()</code> you usually see RUNNABLE, but the worker may already be sleeping. The result depends on timing.</li>
 <li>To catch a state reliably, check it again and again in a loop (poll), for example every 10 to 100 ms, with a time limit.</li>
-<li>My lab: a worker slept 2 s while main checked every 100 ms. main saw <code>TIMED_WAITING</code> 10 times in a row. After waking, the worker printed its own state as <code>RUNNABLE</code>, and after <code>join()</code> it was <code>TERMINATED</code>.</li>
+<li>My lab: a worker slept 2 s while main checked every 100 ms.<ul>
+<li>main saw <code>TIMED_WAITING</code> 10 times in a row.</li>
+<li>After waking, the worker printed its own state as <code>RUNNABLE</code>.</li>
+<li>After <code>join()</code> it was <code>TERMINATED</code>.</li>
+</ul></li>
 </ul>
 <div class="example">
 <h4 id="example-main-waiting-in-join">Example: What state is main in while it waits in join()?</h4>
@@ -564,7 +613,9 @@ slow is TERMINATED</code></pre>
 <h2 id="shared-state-visibility-and-atomicity">Race conditions and synchronized</h2>
 <ul>
 <li>A <strong>race condition</strong> is a bug where the result depends on which thread happens to run first. It appears when two threads change the same data at the same time.</li>
-<li><code>count++</code> looks like one step, but it is three: read the value, add 1, write it back. Two threads can both read 10 and both write 11, so one update disappears (a <strong>lost update</strong>).</li>
+<li><code>count++</code> looks like one step, but it is three: read the value, add 1, write it back.</li>
+<li>Two threads can both read 10 and both write 11.</li>
+<li>So one update disappears (a <strong>lost update</strong>).</li>
 <li><code>synchronized</code> puts a <strong>lock</strong> around code: only one thread at a time may run it, and the others wait their turn. That makes read-add-write safe.</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 346" role="img" aria-labelledby="t05-race-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t05-race-t">Two threads both read 10 and both write 11, losing one increment; with synchronized they take turns and get 12</title><defs><marker id="t05-race-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker><marker id="t05-race-as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="190" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="24" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">Plain count++: read, add 1, write can interleave</text><text x="16" y="59" font-size="12" font-weight="700" fill="#17323b" text-anchor="start">t1</text><text x="16" y="97" font-size="12" font-weight="700" fill="#17323b" text-anchor="start">t2</text><text x="16" y="133" font-size="12" font-weight="600" fill="#5a6f76" text-anchor="start">count</text><rect x="90" y="40" width="105" height="28" rx="5" fill="#23816d" stroke="none" stroke-width="1"/><text x="142.5" y="58.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">read 10</text><rect x="320" y="40" width="105" height="28" rx="5" fill="#23816d" stroke="none" stroke-width="1"/><text x="372.5" y="58.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">add 1 → 11</text><rect x="550" y="40" width="105" height="28" rx="5" fill="#23816d" stroke="none" stroke-width="1"/><text x="602.5" y="58.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">write 11</text><rect x="205" y="78" width="105" height="28" rx="5" fill="#4586ed" stroke="none" stroke-width="1"/><text x="257.5" y="96.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">read 10</text><rect x="435" y="78" width="105" height="28" rx="5" fill="#4586ed" stroke="none" stroke-width="1"/><text x="487.5" y="96.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">add 1 → 11</text><rect x="665" y="78" width="105" height="28" rx="5" fill="#4586ed" stroke="none" stroke-width="1"/><text x="717.5" y="96.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">write 11</text><text x="142" y="133" font-size="12.5" font-weight="600" fill="#17323b" text-anchor="middle">10</text><text x="257" y="133" font-size="12.5" font-weight="600" fill="#17323b" text-anchor="middle">10</text><text x="372" y="133" font-size="12.5" font-weight="600" fill="#17323b" text-anchor="middle">10</text><text x="487" y="133" font-size="12.5" font-weight="600" fill="#17323b" text-anchor="middle">10</text><text x="602" y="133" font-size="12.5" font-weight="600" fill="#17323b" text-anchor="middle">11</text><rect x="667" y="116" width="101" height="24" rx="12" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="717.5" y="132.32" font-size="12" font-weight="700" fill="#6b4a00" text-anchor="middle">11, not 12</text><line x1="90" y1="154" x2="770" y2="154" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#t05-race-ah)"/><text x="430" y="174" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle">time  →  one increment is lost</text><rect x="0" y="204" width="800" height="140" rx="12" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="16" y="228" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">With synchronized: only one thread at a time runs read-add-write</text><text x="16" y="261" font-size="12" font-weight="700" fill="#17323b" text-anchor="start">t1</text><text x="16" y="299" font-size="12" font-weight="700" fill="#17323b" text-anchor="start">t2</text><rect x="90" y="242" width="335" height="28" rx="5" fill="#23816d" stroke="none" stroke-width="1"/><text x="257.5" y="260.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">holds lock: read 10, add 1, write 11</text><rect x="435" y="280" width="335" height="28" rx="5" fill="#4586ed" stroke="none" stroke-width="1"/><text x="602.5" y="298.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">gets lock: read 11, add 1, write 12</text><text x="435" y="261" font-size="12" font-weight="600" fill="#5a6f76" text-anchor="start">t2 waits for the lock</text><text x="16" y="334" font-size="12" font-weight="700" fill="#17323b" text-anchor="start">Result 12: no update lost.</text></svg><figcaption>count++ is three steps, so two threads can both read 10 and both write 11. With synchronized they take turns and reach 12.</figcaption></figure>
@@ -731,7 +782,12 @@ Final balance: 3000</code></pre>
 
 <ul>
 <li>A static field is <strong>not</strong> protected just because it is static. Only threads that use the <strong>same lock</strong> take turns.</li>
-<li>Mixing forms also fails. An instance synchronized method (locks <code>this</code>) and a static synchronized method (locks <code>A.class</code>) that update the same static balance hold different locks. Make both use <code>synchronized (A.class)</code> or the same lock object.</li>
+<li>Mixing forms also fails.<ul>
+<li>An instance synchronized method locks <code>this</code>.</li>
+<li>A static synchronized method locks <code>A.class</code>.</li>
+<li>If both update the same static balance, they hold different locks.</li>
+<li>Fix: make both use <code>synchronized (A.class)</code> or the same lock object.</li>
+</ul></li>
 <li>For independent accounts, a lock per account lets different accounts proceed at the same time. That works only if every operation on one account uses that account's lock.</li>
 <li>A static lock (<code>A.class</code>) is one per class inside one running JVM. It is not shared with another server running the same app.</li>
 </ul>
@@ -747,14 +803,19 @@ Final balance: 3000</code></pre>
 
 <h3 id="lock-size-per-step-or-whole-loop">Lock size: per step or the whole loop</h3>
 <ul>
-<li>In my counter lab, <code>static synchronized increment()</code> held only <code>counter++</code>, and the loop was outside. Each thread took and released the lock once per increment, so the two threads took turns many times.</li>
+<li>In my counter lab, <code>static synchronized increment()</code> held only <code>counter++</code>. The loop was outside.</li>
+<li>Each thread took and released the lock once per increment.</li>
+<li>So the two threads took turns many times.</li>
 <li>Putting the whole loop inside one synchronized method makes one thread hold the lock for all 200,000 increments. The other thread waits until it finishes.</li>
 <li>Both give 400,000. A bigger lock just makes more of the work run one thread at a time.</li>
 </ul>
 
 <h3 id="race-common-mistakes">Common mistakes</h3>
 <ul>
-<li>Trusting one correct-looking run. A check-then-act like <code>if (balance &gt;= amount) balance -= amount;</code> without a lock can print the right final value and still allow a double withdrawal on another run.</li>
+<li>Trusting one correct-looking run.<ul>
+<li>Take a check-then-act like <code>if (balance &gt;= amount) balance -= amount;</code> without a lock.</li>
+<li>It can print the right final value and still allow a double withdrawal on another run.</li>
+</ul></li>
 <li>Locking different objects and thinking the data is safe (the example above).</li>
 <li>Forgetting to <code>join()</code> every worker before printing the result.</li>
 </ul>
@@ -782,7 +843,9 @@ Final balance: 3000</code></pre>
 <div class="sim" data-sim="#locks/Withdrawal" data-title="Two ₹800 withdrawals from ₹1,000"></div>
 <p class="label">Code explanation</p>
 <ul>
-<li><code>static int balance = 1_000</code> is the shared balance, and <code>static final ReentrantLock lock</code> is the one lock that guards it. Both are <code>static</code>, so both threads use the same balance and the same lock.</li>
+<li><code>static int balance = 1_000</code> is the shared balance.</li>
+<li><code>static final ReentrantLock lock</code> is the one lock that guards it.</li>
+<li>Both are <code>static</code>, so both threads use the same balance and the same lock.</li>
 <li><code>withdraw()</code> calls <code>lock.lock()</code>, checks <code>if (balance &lt; amount) return false;</code>, then subtracts and returns <code>true</code>.</li>
 <li>The check and the update are inside the same lock, so no other thread can withdraw between them.</li>
 <li><code>lock.unlock()</code> is in <code>finally</code>, so the lock is released even on the early <code>return false</code> or an exception.</li>
@@ -792,7 +855,9 @@ Final balance: 3000</code></pre>
 <ul>
 <li>One thread gets the lock first, sees ₹1,000 and withdraws ₹800. It releases the lock in <code>finally</code>; the balance is ₹200.</li>
 <li>The other thread then gets the lock, sees ₹200 &lt; ₹800 and returns <code>false</code>.</li>
-<li>So one line says <code>true</code>, one says <code>false</code>, and <code>Balance: 200</code>. Which thread wins can change between runs. My lab gave the same: one success, one rejection, ₹200 left.</li>
+<li>So one line says <code>true</code>, one says <code>false</code>, and <code>Balance: 200</code>.</li>
+<li>Which thread wins can change between runs.</li>
+<li>My lab gave the same: one success, one rejection, ₹200 left.</li>
 </ul>
 </div>
 
@@ -1104,7 +1169,9 @@ plain worker alive after 2 s?    true</code></pre>
 <ul>
 <li><code>volatile worker stopped</code>: its next read saw <code>false</code>.</li>
 <li><code>plain worker alive after 2 s? true</code>: it never saw the write. It would loop forever. The same result came on every run.</li>
-<li>The reason: with no <code>volatile</code> and no lock, the JIT (the compiler that optimizes hot code while the program runs) may read <code>plainRunning</code> once and reuse that value, as if the loop were <code>while (true)</code>.</li>
+<li>The reason: there is no <code>volatile</code> and no lock.</li>
+<li>So the JIT (the compiler that optimizes hot code while the program runs) may read <code>plainRunning</code> once and reuse that value.</li>
+<li>The loop then acts as if it were <code>while (true)</code>.</li>
 </ul>
 <p class="label">Step through it: Without volatile</p>
 <div class="sim" data-sim="#volatile/Without%20volatile" data-title="A worker loops while a plain boolean running is true"></div>
@@ -1183,14 +1250,18 @@ main: emailOk = true</code></pre>
 <p class="label">Why this output</p>
 <ul>
 <li>A finished <code>join()</code> creates a <strong>happens-before</strong> link: everything the worker did is visible to the thread that joined it.</li>
-<li>So a plain flag is enough when main reads it only after <code>join()</code>. This is how the onboarding workers (topic 02) can report success: each sets its own flag, and main decides after joining.</li>
+<li>So a plain flag is enough when main reads it only after <code>join()</code>.</li>
+<li>This is how the onboarding workers (topic 02) can report success.</li>
+<li>Each sets its own flag, and main decides after joining.</li>
 </ul>
 </div>
 
 <h3 id="volatile-flags-and-state-in-spring-beans">Volatile flags in real code and Spring beans</h3>
 <ul>
 <li><code>volatile</code> is for any simple flag one thread publishes to others, not only stop flags: <code>running</code>, <code>ready</code>/<code>initialized</code>, <code>shutdownRequested</code>, <code>configurationUpdated</code>.</li>
-<li>A real case: a <code>BackgroundWorker</code> bean loops <code>while (running)</code> with <code>private volatile boolean running</code>. An admin endpoint calls <code>stopWork()</code>, which sets <code>running = false</code> from the thread handling that HTTP request.</li>
+<li>A real case: a <code>BackgroundWorker</code> bean loops <code>while (running)</code> with <code>private volatile boolean running</code>.</li>
+<li>An admin endpoint calls <code>stopWork()</code>.</li>
+<li>That sets <code>running = false</code> from the thread handling that HTTP request.</li>
 <li>A Spring <code>@Service</code> is one shared object (a singleton) used by every request thread, so a flag field in it is shared state.</li>
 <li>You rarely write <code>volatile</code> in everyday Spring code. The web server, Spring and the database driver already coordinate their own threads.</li>
 <li>You meet it when you write your own background mechanism, such as a polling loop.</li>
@@ -1200,7 +1271,12 @@ main: emailOk = true</code></pre>
 public void work() { while (running) { /* poll */ } }
 public void stop() { running = false; } // without volatile the worker may never see this</code></pre>
 <ul>
-<li>Common mistake: a <code>volatile</code> balance with <code>if (balance &gt;= amount) balance -= amount;</code>. In my lab, 5 threads withdrawing ₹1,000 from a volatile ₹1,000 printed one success and a final 0, which looked right. It is still unsafe: two threads can pass the check before either subtracts. The fix was a shared lock (<code>static synchronized withdraw</code>).</li>
+<li>Common mistake: a <code>volatile</code> balance with <code>if (balance &gt;= amount) balance -= amount;</code>.<ul>
+<li>In my lab, 5 threads withdrew ₹1,000 from a volatile ₹1,000.</li>
+<li>It printed one success and a final 0, which looked right.</li>
+<li>It is still unsafe: two threads can pass the check before either subtracts.</li>
+<li>The fix was a shared lock (<code>static synchronized withdraw</code>).</li>
+</ul></li>
 </ul>
 
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
@@ -1281,7 +1357,12 @@ AtomicInteger: 400000</code></pre>
 <ul>
 <li>CAS has three parts: the <strong>expected</strong> value (what you read), the <strong>new</strong> value, and the <strong>actual</strong> value in memory now.</li>
 <li>If actual equals expected, it writes the new value and returns <code>true</code>. If not, it changes nothing and returns <code>false</code>.</li>
-<li>Walk-through: two threads both read 0. A does CAS(0 → 1) and succeeds. B does CAS(0 → 1) and fails, because the value is now 1. B reads again (1) and does CAS(1 → 2), which succeeds. No update lost.</li>
+<li>Walk-through: two threads both read 0.<ul>
+<li>A does CAS(0 → 1) and succeeds.</li>
+<li>B does CAS(0 → 1) and fails, because the value is now 1.</li>
+<li>B reads again (1) and does CAS(1 → 2), which succeeds.</li>
+<li>No update lost.</li>
+</ul></li>
 <li>That read-try-retry loop is called a <strong>CAS loop</strong>. It is <strong>lock-free</strong>: no thread ever waits for a lock; a thread that loses simply tries again.</li>
 <li>It is not always better than a lock. When many threads fight over one value they retry a lot, and a CAS covers only one variable.</li>
 </ul>
@@ -1410,7 +1491,10 @@ get()+set() counter: expected 400000, got 221837</code></pre>
 <ul>
 <li>An <code>AtomicInteger</code> field does not need <code>volatile</code>. Declare it <code>private final</code> (or <code>private static final</code>). <code>volatile</code> would matter only if you replaced the whole object.</li>
 <li>When a rule spans several fields, or several steps must happen together, use a lock (<code>synchronized</code>/<code>ReentrantLock</code>) or the database.</li>
-<li>Choose an atomic because several threads change the value at once, not because of code structure. A field reached through nested calls (A → B → C) needs an atomic only if threads share it, such as a field in a singleton Spring service. A per-request counter is a plain local variable.</li>
+<li>Choose an atomic because several threads change the value at once, not because of code structure.</li>
+<li>A field reached through nested calls (A → B → C) needs an atomic only if threads share it.</li>
+<li>Example that needs one: a field in a singleton Spring service.</li>
+<li>A per-request counter is a plain local variable.</li>
 <li>A success flag set by a worker and read by main can be an <code>AtomicBoolean</code>: <code>emailOk.set(true)</code> in the worker, <code>emailOk.get()</code> in main.</li>
 </ul>
 <table>
@@ -1424,10 +1508,19 @@ get()+set() counter: expected 400000, got 221837</code></pre>
 <tr class="even"><td><code>ReentrantLock</code></td><td>Yes</td><td>Yes, between lock and unlock</td><td>Yes</td></tr>
 </tbody>
 </table>
-<p>To remember: <code>volatile</code> = visibility; <code>synchronized</code> = one-at-a-time + visibility + ordering; <code>Atomic*</code> = atomic operations on one variable.</p>
+<p>To remember:</p>
+<ul>
+<li><code>volatile</code> = visibility</li>
+<li><code>synchronized</code> = one-at-a-time + visibility + ordering</li>
+<li><code>Atomic*</code> = atomic operations on one variable</li>
+</ul>
 
 <h3 id="where-to-keep-state-in-a-spring-singleton">Where to keep state in a Spring singleton</h3>
-<p>A Spring <code>@Service</code> is one object shared by every request thread, so where you keep state decides whether you need any of this. Keep services stateless when you can.</p>
+<ul>
+<li>A Spring <code>@Service</code> is one object shared by every request thread.</li>
+<li>So where you keep state decides whether you need any of this.</li>
+<li>Keep services stateless when you can.</li>
+</ul>
 <table>
 <thead>
 <tr class="header"><th>State</th><th>Where to keep it</th></tr>
@@ -1499,7 +1592,7 @@ get()+set() counter: expected 400000, got 221837</code></pre>
 <li><code>Contender acquired the monitor</code> comes only after the owner leaves. <code>TERMINATED</code> is printed after <code>owner.join()</code>.</li>
 </ul>
 </div>
-<p>What my own monitor demo showed (two workers on one <code>static synchronized</code> method that sleeps inside):</p>
+<p>My monitor demo (two workers, one <code>static synchronized</code> method that sleeps inside) showed:</p>
 <ul>
 <li>The sleeper showed <code>TIMED_WAITING</code> and still held the monitor. The other showed <code>BLOCKED</code>.</li>
 <li>In my withdraw version (balance 100, two <code>withdraw(100)</code>), t1 took the balance to 0; t2 then entered and printed "Insufficient balance".</li>
@@ -1682,7 +1775,11 @@ notifyAll() inside synchronized (lock): ok</code></pre>
 <div class="sim" data-sim="#waitnotify/notify%20outside%20synchronized" data-title="main calls notifyAll() without holding the lock"></div>
 </div>
 <ul>
-<li>In application code you rarely write wait/notify by hand. Java has ready-made tools for the same jobs, such as the <code>CountDownLatch</code> from topic 09 and the work queues inside thread pools (later topics).</li>
+<li>In application code you rarely write wait/notify by hand.</li>
+<li>Java has ready-made tools for the same jobs, such as:<ul>
+<li>the <code>CountDownLatch</code> from topic 09</li>
+<li>the work queues inside thread pools (later topics)</li>
+</ul></li>
 </ul>
 
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
@@ -1695,9 +1792,15 @@ notifyAll() inside synchronized (lock): ok</code></pre>
 </ul></div>
 <h2 id="executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</h2>
 <ul>
-<li>A <strong>thread pool</strong> is a small group of threads that are created once and kept ready. You give it tasks, and a free thread runs the next one. No new thread per task.</li>
+<li>A <strong>thread pool</strong> is a small group of threads that are created once and kept ready.</li>
+<li>You give it tasks, and a free thread runs the next one.</li>
+<li>No new thread per task.</li>
 <li>Each thread in the pool is a <strong>worker</strong>. A task that arrives while every worker is busy waits in the pool's <strong>queue</strong>.</li>
-<li>Why bother: creating a platform thread for every task costs time and stack memory, and too many threads add context switches. A pool reuses a few workers and caps how many tasks run at once.</li>
+<li>Why bother:<ul>
+<li>Creating a platform thread for every task costs time and stack memory.</li>
+<li>Too many threads add context switches.</li>
+<li>A pool reuses a few workers and caps how many tasks run at once.</li>
+</ul></li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 230" role="img" aria-labelledby="t10-fixed-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t10-fixed-t">A fixed pool of two workers: tasks 3 to 6 wait in the queue and the same two threads run all six tasks</title><defs><marker id="t10-fixed-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="230" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">newFixedThreadPool(2): 6 tasks, 2 workers</text><text x="16" y="62" font-size="13" font-weight="700" fill="#17323b" text-anchor="start">main</text><text x="16" y="80" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">hands over tasks</text><line x1="130" y1="70" x2="178" y2="70" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t10-fixed-ah)"/><rect x="184" y="40" width="300" height="150" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="334" y="62" font-size="13" font-weight="700" fill="#17323b" text-anchor="middle">Queue (waiting tasks)</text><rect x="200" y="80" width="58" height="32" rx="6" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="229.0" y="100" font-size="12.5" font-weight="650" fill="#17323b" text-anchor="middle">T3</text><rect x="270" y="80" width="58" height="32" rx="6" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="299.0" y="100" font-size="12.5" font-weight="650" fill="#17323b" text-anchor="middle">T4</text><rect x="340" y="80" width="58" height="32" rx="6" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="369.0" y="100" font-size="12.5" font-weight="650" fill="#17323b" text-anchor="middle">T5</text><rect x="410" y="80" width="58" height="32" rx="6" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="439.0" y="100" font-size="12.5" font-weight="650" fill="#17323b" text-anchor="middle">T6</text><text x="334" y="140" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle">a free worker takes the next task</text><text x="334" y="158" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle">no new thread is created for T3..T6</text><line x1="490" y1="100" x2="548" y2="78" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t10-fixed-ah)"/><line x1="490" y1="120" x2="548" y2="150" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t10-fixed-ah)"/><rect x="554" y="48" width="230" height="56" rx="10" fill="#23816d" stroke="none" stroke-width="1"/><text x="669" y="72" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">pool-1-thread-1</text><text x="669" y="91" font-size="12" font-weight="500" fill="#e6f4f0" text-anchor="middle">runs T1, T3, T5</text><rect x="554" y="120" width="230" height="56" rx="10" fill="#23816d" stroke="none" stroke-width="1"/><text x="669" y="144" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">pool-1-thread-2</text><text x="669" y="163" font-size="12" font-weight="500" fill="#e6f4f0" text-anchor="middle">runs T2, T4, T6</text><text x="400" y="216" font-size="12.5" font-weight="600" fill="#17323b" text-anchor="middle">6 one-second tasks / 2 workers = 3 rounds = about 3,000 ms</text></svg><figcaption>Two workers, six tasks: tasks 3 to 6 wait in the queue and the same two threads run all of them.</figcaption></figure>
 <div class="example">
@@ -1784,7 +1887,12 @@ Elapsed = 3014 ms</code></pre>
 <div class="sim" data-sim="#executor" data-title="Bounded thread pool: queue, grow, reject"></div>
 <p class="label">Code explanation</p>
 <ul>
-<li><code>new ThreadPoolExecutor(2, 5, 10, TimeUnit.SECONDS, new ArrayBlockingQueue&lt;&gt;(10), new ThreadPoolExecutor.AbortPolicy())</code>: 2 core workers, at most 5 workers, extra workers stop after 10 idle seconds, the queue holds 10 tasks, and AbortPolicy throws when everything is full.</li>
+<li><code>new ThreadPoolExecutor(2, 5, 10, TimeUnit.SECONDS, new ArrayBlockingQueue&lt;&gt;(10), new ThreadPoolExecutor.AbortPolicy())</code> means:<ul>
+<li>2 core workers, at most 5 workers</li>
+<li>extra workers stop after 10 idle seconds</li>
+<li>the queue holds 10 tasks</li>
+<li>AbortPolicy throws when everything is full</li>
+</ul></li>
 <li>Every task waits on <code>release.await()</code> (a <code>CountDownLatch</code>, topic 08), so no task finishes while main is submitting. This makes the sizes easy to see.</li>
 <li>The loop submits 20 tasks with <code>pool.execute()</code> and prints <code>Accepted</code> with <code>getPoolSize()</code> and <code>getQueue().size()</code>.</li>
 <li>A full pool throws <code>RejectedExecutionException</code>, which prints <code>Rejected</code> and the task number.</li>
@@ -1797,13 +1905,20 @@ Elapsed = 3014 ms</code></pre>
 <li>Tasks 13 to 15: <code>workers=3</code> to <code>workers=5</code>. The queue is full, so the pool adds workers 3, 4 and 5, which run these tasks directly.</li>
 <li>Tasks 16 to 20: <code>Rejected</code>. 5 workers and a full queue.</li>
 <li>15 <code>Ran</code> lines. <code>Ran 13 on pool-1-thread-3</code>: task 13 got a new worker before the queued tasks 3 to 12 ran.</li>
-<li>Timeline (1,000 ms per task): at 1,000 ms tasks 1, 2, 13, 14, 15 finish and workers take 3 to 7; at 2,000 ms they take 8 to 12; at 3,000 ms all done.</li>
+<li>Timeline (1,000 ms per task):<ul>
+<li>At 1,000 ms tasks 1, 2, 13, 14, 15 finish, and workers take 3 to 7.</li>
+<li>At 2,000 ms they take 8 to 12.</li>
+<li>At 3,000 ms all done.</li>
+</ul></li>
 </ul>
 <p class="label">Step through it: Rejected when full</p>
 <div class="sim" data-sim="#poolissues/Rejected%20when%20full" data-title="Seven tasks into a pool with core 2, max 4, queue 2"></div>
 </div>
 <h3 id="run-the-complete-bounded-pool-example">Run the complete bounded-pool example</h3>
-<p>Smaller numbers: core 2, max 4, queue 2, seven tasks. The latch holds every accepted task until the loop ends.</p>
+<ul>
+<li>Smaller numbers: core 2, max 4, queue 2, seven tasks.</li>
+<li>The latch holds every accepted task until the loop ends.</li>
+</ul>
 <pre class="java"><code>import java.util.concurrent.*;
 
 public class BoundedPoolLab {
@@ -1902,7 +2017,7 @@ isTerminated = true</code></pre>
 <li>Core workers stay by default. <code>allowCoreThreadTimeOut(true)</code> lets them retire too.</li>
 <li>So an idle pool shrinks by itself. No custom code needs to destroy and recreate it.</li>
 </ul>
-<p>Core 2, max 4, queue 2, keepAlive 2 s, six 1-second tasks, sizes printed every second:</p>
+<p>Core 2, max 4, queue 2, keepAlive 2 s, six 1-second tasks. Sizes each second:</p>
 <pre><code>t=0s workers=4 active=4 queue=2
 t=1s workers=4 active=2 queue=0
 t=2s workers=4 active=0 queue=0
@@ -1919,7 +2034,10 @@ t=4s workers=2 active=0 queue=0</code></pre>
 <li><code>getTaskCount()</code>: tasks ever scheduled (approximate). <code>getCompletedTaskCount()</code>: tasks finished.</li>
 </ul>
 <h3 id="rejection-policies-and-pool-isolation">Rejection policies</h3>
-<p>When every worker is busy and the queue is full, the <strong>rejection policy</strong> decides what happens to the new task.</p>
+<ul>
+<li>Case: every worker is busy and the queue is full.</li>
+<li>Then the <strong>rejection policy</strong> decides what happens to the new task.</li>
+</ul>
 <table>
 <thead>
 <tr class="header"><th>Policy</th><th>What it does</th><th>Risk</th></tr>
@@ -1978,8 +2096,12 @@ Task 4 runs on pool-1-thread-1</code></pre>
 </ul>
 <p class="label">Why this output</p>
 <ul>
-<li>Task 1 goes to the worker, task 2 to the queue. Task 3 finds both full, so <code>Task 3 runs on main</code>, and main is stuck there for 1 second.</li>
-<li>In that second the worker finishes task 1 and takes task 2, so the queue empties. <code>main submitted task 3</code> appears about a second late, and task 4 fits in the queue.</li>
+<li>Task 1 goes to the worker, task 2 to the queue.</li>
+<li>Task 3 finds both full, so <code>Task 3 runs on main</code>.</li>
+<li>main is stuck there for 1 second.</li>
+<li>In that second the worker finishes task 1 and takes task 2, so the queue empties.</li>
+<li><code>main submitted task 3</code> appears about a second late.</li>
+<li>Task 4 fits in the queue.</li>
 <li>Timing can vary: in one of my runs main and the worker finished at the same moment, the queue was still full, and task 4 also ran on main.</li>
 </ul>
 <p class="label">Step through it: CallerRuns slows the caller</p>
@@ -1990,10 +2112,14 @@ Task 4 runs on pool-1-thread-1</code></pre>
 <li>CallerRunsPolicy never drops work. It makes the submitter do it, which slows the submitter down. That is <strong>backpressure</strong>: a full pool slows whoever sends it work.</li>
 <li>Main was in <code>TIMED_WAITING</code> during its inline sleep.</li>
 <li>Trap: if the overflow task waits for a latch that only main releases after <code>execute()</code> returns, main waits for itself and hangs forever.</li>
-<li>If many threads submit at once, several of them can run overflow tasks at the same time, outside the pool. That matters when the pool was meant to protect a downstream service (a service your code calls) from too many calls.</li>
+<li>If many threads submit at once, several of them can run overflow tasks at the same time, outside the pool.</li>
+<li>That matters when the pool was meant to protect a downstream service (a service your code calls) from too many calls.</li>
 </ul>
 <h3 id="reproduce-caller-backpressure-from-the-production-example">Caller backpressure with real numbers</h3>
-<p>Production question: max 100 workers, queue 1,000, each task 10 s, 1,150 tasks submitted fast. Do the last 50 all run on the caller, costing 500 seconds?</p>
+<ul>
+<li>Production question: max 100 workers, queue 1,000, each task 10 s, 1,150 tasks submitted fast.</li>
+<li>Do the last 50 all run on the caller, costing 500 seconds?</li>
+</ul>
 <ul>
 <li>Tasks 1 to 100 get workers. Tasks 101 to 1,100 fill the queue.</li>
 <li>Task 1,101 runs inside the submitter's <code>execute()</code> call, for 10 seconds.</li>
@@ -2033,7 +2159,9 @@ try (var pool = new ThreadPoolExecutor(
 <li>5 get workers, 100 queue, 5 more get workers 6 to 10. Capacity = 110.</li>
 <li>The other 890 are <strong>rejected</strong>. They are not waiting anywhere.</li>
 <li>An executor holds only tasks you give it, not HTTP requests. Rejected work is an error unless you handle it.</li>
-<li>With an unbounded queue nothing is rejected, but the pool stays at core size. Under steady overload the queue grows, tasks wait longer, and memory fills up until <code>OutOfMemoryError</code>. This is the biggest danger.</li>
+<li>With an unbounded queue nothing is rejected, but the pool stays at core size.</li>
+<li>Under steady overload the queue grows, tasks wait longer, and memory fills up until <code>OutOfMemoryError</code>.</li>
+<li>This is the biggest danger.</li>
 </ul>
 <p>Separate pools isolate workloads.</p>
 <pre class="java"><code>ThreadPoolExecutor payments = new ThreadPoolExecutor(10, 15, 60, TimeUnit.SECONDS, new LinkedBlockingQueue&lt;&gt;(100));
@@ -2064,8 +2192,12 @@ ThreadPoolExecutor notifications = new ThreadPoolExecutor(20, 25, 60, TimeUnit.S
 <h2 id="thread-runnable-and-callable">Runnable and Callable</h2>
 <ul>
 <li>A <strong>Runnable</strong> is a task whose <code>run()</code> returns nothing and cannot throw a checked exception, so it must handle those itself.</li>
-<li>A <strong>Callable&lt;V&gt;</strong> is a task whose <code>call()</code> <strong>returns a value</strong> of type <code>V</code> and may throw a checked exception. Use it when you need an answer back, such as a tax amount.</li>
-<li>A <code>Thread</code> takes only a Runnable. To run a Callable on a plain thread, call it from inside a Runnable. (A thread pool accepts a Callable directly; the next topic shows how you get its value back.)</li>
+<li>A <strong>Callable&lt;V&gt;</strong> is a task whose <code>call()</code> <strong>returns a value</strong> of type <code>V</code>.</li>
+<li>It may also throw a checked exception.</li>
+<li>Use it when you need an answer back, such as a tax amount.</li>
+<li>A <code>Thread</code> takes only a Runnable.</li>
+<li>To run a Callable on a plain thread, call it from inside a Runnable.</li>
+<li>A thread pool accepts a Callable directly. The next topic shows how you get its value back.</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 330" role="img" aria-labelledby="t04-rc-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t04-rc-t">Runnable returns nothing; Callable returns a value and may throw. A Thread takes only a Runnable, so wrap the Callable call inside one.</title><defs><marker id="t04-rc-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="390" height="150" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="28" font-size="15" font-weight="700" fill="#23816d" text-anchor="start" >Runnable</text><rect x="16" y="40" width="358" height="30" rx="6" fill="#ffffff" stroke="#b9cfd3" stroke-width="1"/><text x="28" y="60" font-size="13" font-weight="600" fill="#17323b" text-anchor="start" font-family="ui-monospace,Menlo,monospace">void run()</text><text x="16" y="96" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >Returns nothing.</text><text x="16" y="116" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >Cannot throw a checked exception,</text><text x="16" y="136" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >so it must catch them itself.</text><rect x="410" y="0" width="390" height="150" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="426" y="28" font-size="15" font-weight="700" fill="#4586ed" text-anchor="start" >Callable&lt;V&gt;</text><rect x="426" y="40" width="358" height="30" rx="6" fill="#ffffff" stroke="#b9cfd3" stroke-width="1"/><text x="438" y="60" font-size="13" font-weight="600" fill="#17323b" text-anchor="start" font-family="ui-monospace,Menlo,monospace">V call() throws Exception</text><text x="426" y="96" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >Returns a value of type V.</text><text x="426" y="116" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >May throw a checked exception.</text><text x="426" y="136" font-size="12.5" font-weight="400" fill="#17323b" text-anchor="start" >Example: Callable&lt;String&gt; returns a String.</text><rect x="0" y="170" width="800" height="150" rx="12" fill="#ffffff" stroke="#b9cfd3" stroke-width="1"/><text x="16" y="196" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >A Thread accepts only a Runnable</text><rect x="16" y="212" width="230" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="131.0" y="229" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >new Thread(runnable)  works</text><rect x="260" y="212" width="250" height="26" rx="4" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="385.0" y="229" font-size="11.5" font-weight="600" fill="#17323b" text-anchor="middle" >new Thread(callable)  does not compile</text><text x="16" y="270" font-size="12.5" font-weight="600" fill="#17323b" text-anchor="start" >To run a Callable on a thread, call it inside a Runnable:</text><rect x="16" y="282" width="140" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="86.0" y="299" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >Callable</text><line x1="158" y1="295" x2="196" y2="295" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t04-rc-ah)"/><rect x="198" y="282" width="300" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="348.0" y="299" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >Runnable: try { callable.call(); } catch ...</text><line x1="500" y1="295" x2="538" y2="295" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t04-rc-ah)"/><rect x="540" y="282" width="244" height="26" rx="4" fill="#17323b" stroke="none" stroke-width="1"/><text x="662.0" y="299" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >new Thread(...).start() runs it</text></svg><figcaption>Runnable returns nothing; Callable returns a value and may throw. A Thread takes only a Runnable, so wrap the Callable call inside one.</figcaption></figure>
 <table>
@@ -2529,11 +2661,18 @@ Total = 1060 after 3009 ms</code></pre>
 </table>
 <h3 id="completablefuture-common-mistakes">Common mistakes</h3>
 <ul>
-<li>Integer division in a percentage. Real output: <code>5 / 100 = 0, so 1000 * (5 / 100) = 0, but 1000 * 5 / 100 = 50</code>. Write <code>total * 5 / 100</code>.</li>
+<li>Integer division in a percentage.<ul>
+<li>Real output: <code>5 / 100 = 0, so 1000 * (5 / 100) = 0, but 1000 * 5 / 100 = 50</code>.</li>
+<li>Write <code>total * 5 / 100</code>.</li>
+</ul></li>
 <li>Forgetting to <code>join()</code> the last stage in <code>main</code>. Common pool workers are daemon threads, so the JVM can exit before the stages run.</li>
 <li>Chaining dependent <code>thenCompose</code> calls and expecting them to overlap. They run one after another.</li>
 </ul>
-<p>Back to <a href="#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a>: in application code you rarely write them by hand. A <code>BlockingQueue</code> gives you producer and consumer, and <code>CountDownLatch</code> or <code>CompletableFuture</code> cover most waiting.</p>
+<ul>
+<li>Back to <a href="#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a>: in application code you rarely write them by hand.</li>
+<li>A <code>BlockingQueue</code> gives you producer and consumer.</li>
+<li><code>CountDownLatch</code> or <code>CompletableFuture</code> cover most waiting.</li>
+</ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>thenApply transforms a value; thenCompose chains a call that returns a future (avoids nesting); pick by what the lambda returns.</li>
 <li>thenCombine joins two independent results; allOf waits for a group (result is Void).</li>
@@ -2818,7 +2957,9 @@ Token after executor closes: 0</code></pre>
 <h2 id="virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</h2>
 <ul>
 <li>A <strong>virtual thread</strong> is a cheap Java thread (Java 21+). The JVM manages it, and it has no OS thread of its own.</li>
-<li>To run code, it sits on a normal platform thread called a <strong>carrier</strong>. When it waits (sleep, network, database), the JVM takes it off the carrier (<strong>unmounts</strong> it), so the carrier can run another virtual thread.</li>
+<li>To run code, it sits on a normal platform thread called a <strong>carrier</strong>.</li>
+<li>When it waits (sleep, network, database), the JVM takes it off the carrier (<strong>unmounts</strong> it).</li>
+<li>So the carrier can run another virtual thread.</li>
 <li>So thousands of waiting tasks need only a few platform threads. This helps waiting work. It does not make CPU work faster, and it does not add database connections.</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 462" role="img" aria-labelledby="t14-vtlayers-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t14-vtlayers-t">Virtual threads park on the heap when they block; runnable ones mount on carrier platform threads, each backed by one OS thread that the OS puts on a core; a pinned virtual thread keeps its carrier busy</title><defs><marker id="t14-vtlayers-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker><marker id="t14-vtlayers-as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="96" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="30" font-size="13" font-weight="700" fill="#17323b" text-anchor="start">Virtual threads</text><text x="16" y="48" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">parked = unmounted,</text><text x="16" y="64" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">frames on the heap</text><rect x="210" y="18" width="88" height="26" rx="13" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1"/><text x="254.0" y="35.14" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">VT-2</text><rect x="307" y="18" width="88" height="26" rx="13" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1"/><text x="351.0" y="35.14" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">VT-4</text><rect x="404" y="18" width="88" height="26" rx="13" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1"/><text x="448.0" y="35.14" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">VT-7</text><rect x="501" y="18" width="88" height="26" rx="13" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1"/><text x="545.0" y="35.14" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">VT-8</text><rect x="598" y="18" width="88" height="26" rx="13" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1"/><text x="642.0" y="35.14" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">VT-9</text><rect x="695" y="18" width="88" height="26" rx="13" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1"/><text x="739.0" y="35.14" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">VT-10</text><text x="210" y="78" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">waiting on sleep or a socket: they use no carrier and no core</text><line x1="280" y1="138" x2="280" y2="100" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t14-vtlayers-ah)"/><text x="290" y="124" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">unmounts when it blocks</text><line x1="720" y1="100" x2="720" y2="138" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t14-vtlayers-ah)"/><text x="710" y="124" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="end">runnable again: mounts on any free carrier</text><rect x="0" y="140" width="800" height="108" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="166" font-size="13" font-weight="700" fill="#17323b" text-anchor="start">Carriers</text><text x="16" y="184" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">platform threads in a</text><text x="16" y="200" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">ForkJoinPool, ~1 per core;</text><text x="16" y="216" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">the JVM picks the carrier</text><rect x="210" y="148" width="140" height="92" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="280.0" y="166" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">carrier 1</text><rect x="224" y="176" width="112" height="26" rx="8" fill="#23816d" stroke="none" stroke-width="1"/><text x="280.0" y="193.32" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">VT-1</text><text x="280.0" y="224" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">running</text><rect x="356" y="148" width="140" height="92" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="426.0" y="166" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">carrier 2</text><rect x="370" y="176" width="112" height="26" rx="8" fill="#23816d" stroke="none" stroke-width="1"/><text x="426.0" y="193.32" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">VT-5</text><text x="426.0" y="224" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">VT-2 left, VT-5 got it</text><rect x="502" y="148" width="140" height="92" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="572.0" y="166" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">carrier 3</text><rect x="516" y="176" width="112" height="26" rx="8" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="572.0" y="193.32" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">VT-3 pinned</text><text x="572.0" y="224" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">sleeping in synchronized</text><rect x="648" y="148" width="140" height="92" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="718.0" y="166" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">carrier 4</text><rect x="662" y="176" width="112" height="26" rx="8" fill="#23816d" stroke="none" stroke-width="1"/><text x="718.0" y="193.32" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">VT-6</text><text x="718.0" y="224" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">running</text><rect x="0" y="256" width="800" height="64" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="282" font-size="13" font-weight="700" fill="#17323b" text-anchor="start">OS threads</text><text x="16" y="300" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">1:1 with each carrier</text><line x1="280.0" y1="240" x2="280.0" y2="277" stroke="#b9cfd3" stroke-width="1.5"/><circle cx="280.0" cy="288" r="11" fill="#23816d"/><line x1="426.0" y1="240" x2="426.0" y2="277" stroke="#b9cfd3" stroke-width="1.5"/><circle cx="426.0" cy="288" r="11" fill="#23816d"/><line x1="572.0" y1="240" x2="572.0" y2="277" stroke="#b9cfd3" stroke-width="1.5"/><circle cx="572.0" cy="288" r="11" fill="#23816d"/><line x1="718.0" y1="240" x2="718.0" y2="277" stroke="#b9cfd3" stroke-width="1.5"/><circle cx="718.0" cy="288" r="11" fill="#23816d"/><rect x="0" y="328" width="800" height="78" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="356" font-size="13" font-weight="700" fill="#17323b" text-anchor="start">CPU cores</text><text x="16" y="374" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">the OS picks the core</text><line x1="280.0" y1="299" x2="280.0" y2="336" stroke="#b9cfd3" stroke-width="1.5"/><rect x="220" y="338" width="120" height="56" rx="8" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="280.0" y="371" font-size="12" font-weight="600" fill="#9fb4bb" text-anchor="middle">Core 1</text><line x1="426.0" y1="299" x2="426.0" y2="336" stroke="#b9cfd3" stroke-width="1.5"/><rect x="366" y="338" width="120" height="56" rx="8" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="426.0" y="371" font-size="12" font-weight="600" fill="#9fb4bb" text-anchor="middle">Core 2</text><line x1="572.0" y1="299" x2="572.0" y2="336" stroke="#b9cfd3" stroke-width="1.5"/><rect x="512" y="338" width="120" height="56" rx="8" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="572.0" y="371" font-size="12" font-weight="600" fill="#9fb4bb" text-anchor="middle">Core 3</text><line x1="718.0" y1="299" x2="718.0" y2="336" stroke="#b9cfd3" stroke-width="1.5"/><rect x="658" y="338" width="120" height="56" rx="8" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="718.0" y="371" font-size="12" font-weight="600" fill="#9fb4bb" text-anchor="middle">Core 4</text><rect x="0" y="416" width="800" height="44" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="400" y="434" font-size="12" font-weight="600" fill="#6b4a00" text-anchor="middle">4 carriers, 10 virtual threads: at most 4 run at once. A parked VT resumes on whichever carrier is free.</text><text x="400" y="451" font-size="11.5" font-weight="400" fill="#6b4a00" text-anchor="middle">VT-3 is pinned (Java 21, blocking inside synchronized): it keeps carrier 3 busy while it sleeps.</text></svg><figcaption>Virtual threads that wait sit on the heap and use no carrier. Runnable ones sit on carriers, which are platform threads on OS threads on cores. A pinned one (amber) keeps its carrier busy.</figcaption></figure>
@@ -2888,7 +3029,9 @@ Named: payment-worker-2</code></pre>
 </ul>
 <p class="label">Why this output</p>
 <ul>
-<li>At 0 s tasks 1 and 2 run; tasks 3 to 6 wait in the queue. At 1 s tasks 3 and 4 run. At 2 s tasks 5 and 6 run.</li>
+<li>At 0 s tasks 1 and 2 run; tasks 3 to 6 wait in the queue.</li>
+<li>At 1 s tasks 3 and 4 run.</li>
+<li>At 2 s tasks 5 and 6 run.</li>
 <li>The names alternate between <code>pool-1-thread-1</code> and <code>pool-1-thread-2</code>: the same two threads are reused.</li>
 <li><code>3023 ms</code>: three rounds of one second. A sleeping platform thread still holds its worker slot.</li>
 </ul>
@@ -2928,7 +3071,7 @@ Named: payment-worker-2</code></pre>
 <li>A name with <code>ForkJoinPool</code> and <code>worker</code> is not always a carrier. <code>ForkJoinPool.commonPool-worker-1</code> runs <code>CompletableFuture</code> and parallel-stream tasks. A separate ForkJoinPool instance (<code>ForkJoinPool-1-worker-1</code> in the output above) carries virtual threads.</li>
 <li>The layers: <strong>virtual thread → carrier (platform thread) → OS thread → CPU core</strong>. The JVM picks the carrier. The OS picks the core.</li>
 </ul>
-<p>Walk through 8 carriers and 10,000 virtual threads that each call an API taking 2 seconds:</p>
+<p>Walk through 8 carriers and 10,000 virtual threads, each calling a 2-second API:</p>
 <ol>
 <li>The scheduler mounts the first 8 virtual threads on the 8 carriers.</li>
 <li>Each sends its request and waits on the socket. It parks and unmounts. Its stack frames and local variables move to the heap.</li>
@@ -3115,8 +3258,14 @@ synchronized: 4018 ms</code></pre>
 </div>
 <figure class="diagram"><svg viewBox="0 0 800 366" role="img" aria-labelledby="t14-pin-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t14-pin-t">One carrier: without a lock four sleeps overlap in about 1,009 ms; sleeping inside synchronized on Java 21 pins the carrier, so they run one after another, about 4,023 ms</title><defs><marker id="t14-pin-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="176" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">No lock: one carrier, four virtual threads</text><text x="784" y="26" font-size="13.5" font-weight="700" fill="#23816d" text-anchor="end">no lock: 1,009 ms</text><text x="16" y="56" font-size="12" font-weight="650" fill="#17323b" text-anchor="start">VT 1</text><rect x="110" y="42" width="146" height="19" rx="5" fill="#4586ed" stroke="none" stroke-width="1"/><text x="183.0" y="56" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">sleeps, unmounted</text><text x="16" y="80" font-size="12" font-weight="650" fill="#17323b" text-anchor="start">VT 2</text><rect x="110" y="66" width="146" height="19" rx="5" fill="#4586ed" stroke="none" stroke-width="1"/><text x="183.0" y="80" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">sleeps, unmounted</text><text x="16" y="104" font-size="12" font-weight="650" fill="#17323b" text-anchor="start">VT 3</text><rect x="110" y="90" width="146" height="19" rx="5" fill="#4586ed" stroke="none" stroke-width="1"/><text x="183.0" y="104" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">sleeps, unmounted</text><text x="16" y="128" font-size="12" font-weight="650" fill="#17323b" text-anchor="start">VT 4</text><rect x="110" y="114" width="146" height="19" rx="5" fill="#4586ed" stroke="none" stroke-width="1"/><text x="183.0" y="128" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">sleeps, unmounted</text><text x="276" y="66" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">Each sleeping VT leaves the carrier,</text><text x="276" y="82" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">so the carrier starts the next one at once.</text><text x="276" y="98" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">All four sleeps overlap.</text><line x1="110" y1="142" x2="722" y2="142" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#t14-pin-ah)"/><line x1="110.0" y1="138" x2="110.0" y2="146" stroke="#5a6f76" stroke-width="1.2"/><text x="110.0" y="160" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">0 s</text><line x1="260.0" y1="138" x2="260.0" y2="146" stroke="#5a6f76" stroke-width="1.2"/><text x="260.0" y="160" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">1 s</text><line x1="410.0" y1="138" x2="410.0" y2="146" stroke="#5a6f76" stroke-width="1.2"/><text x="410.0" y="160" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">2 s</text><line x1="560.0" y1="138" x2="560.0" y2="146" stroke="#5a6f76" stroke-width="1.2"/><text x="560.0" y="160" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">3 s</text><line x1="710.0" y1="138" x2="710.0" y2="146" stroke="#5a6f76" stroke-width="1.2"/><text x="710.0" y="160" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">4 s</text><rect x="0" y="190" width="800" height="176" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="216" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">Sleep inside synchronized on Java 21: pinned</text><text x="784" y="216" font-size="13.5" font-weight="700" fill="#6b4a00" text-anchor="end">synchronized: 4,023 ms</text><text x="16" y="264" font-size="12" font-weight="650" fill="#17323b" text-anchor="start">carrier 1</text><rect x="110" y="242" width="146" height="32" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="183.0" y="263" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">VT 1 pinned</text><rect x="260" y="242" width="146" height="32" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="333.0" y="263" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">VT 2 pinned</text><rect x="410" y="242" width="146" height="32" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="483.0" y="263" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">VT 3 pinned</text><rect x="560" y="242" width="146" height="32" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="633.0" y="263" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">VT 4 pinned</text><text x="16" y="302" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">Each VT sleeps while it holds the carrier. The others cannot run: one after another.</text><line x1="110" y1="332" x2="722" y2="332" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#t14-pin-ah)"/><line x1="110.0" y1="328" x2="110.0" y2="336" stroke="#5a6f76" stroke-width="1.2"/><text x="110.0" y="350" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">0 s</text><line x1="260.0" y1="328" x2="260.0" y2="336" stroke="#5a6f76" stroke-width="1.2"/><text x="260.0" y="350" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">1 s</text><line x1="410.0" y1="328" x2="410.0" y2="336" stroke="#5a6f76" stroke-width="1.2"/><text x="410.0" y="350" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">2 s</text><line x1="560.0" y1="328" x2="560.0" y2="336" stroke="#5a6f76" stroke-width="1.2"/><text x="560.0" y="350" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">3 s</text><line x1="710.0" y1="328" x2="710.0" y2="336" stroke="#5a6f76" stroke-width="1.2"/><text x="710.0" y="350" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">4 s</text></svg><figcaption>One carrier: without a lock the four sleeps overlap; inside synchronized on Java 21 each sleep holds the carrier, so they run one after another.</figcaption></figure>
 <ul>
-<li>My lab (<code>VirtualThreadPinningDemo</code>, Corretto 21.0.6, one carrier): 10 tasks × 5 s took about 50 s pinned, versus about 5 s without <code>synchronized</code>. The trace showed <code>reason:MONITOR</code>.</li>
-<li>Keep the lock objects in <code>static</code> fields. Do not lock a <code>new Object()</code> created inline: no other thread can see it, so the JIT compiler may remove the lock and the test shows nothing.</li>
+<li>My lab (<code>VirtualThreadPinningDemo</code>, Corretto 21.0.6, one carrier): 10 tasks × 5 s.<ul>
+<li>Pinned: about 50 s.</li>
+<li>Without <code>synchronized</code>: about 5 s.</li>
+<li>The trace showed <code>reason:MONITOR</code>.</li>
+</ul></li>
+<li>Keep the lock objects in <code>static</code> fields.</li>
+<li>Do not lock a <code>new Object()</code> created inline: no other thread can see it.</li>
+<li>So the JIT compiler may remove the lock, and the test shows nothing.</li>
 <li>Even without pinning, one <em>shared</em> lock still lets only one thread in at a time. That is why the test uses different lock objects.</li>
 <li>Pinning matters most when carriers are few and many virtual threads wait inside <code>synchronized</code>.</li>
 </ul>
@@ -3208,9 +3357,15 @@ virtual thread per request: 20 requests in 0.5 s = 39 requests/s</code></pre>
 <ul>
 <li>8,000 requests per second does not mean 8,000 new threads and a crash. 8,000 platform threads would need about 8 GB just for stacks, so servers use a bounded pool.</li>
 <li>Spring Boot's default <code>server.tomcat.threads.max</code> is 200. Up to 200 requests are processed at once. Parallelism still stays at or below the core count.</li>
-<li>200 threads on 8 cores is fine. Most of them are waiting on the database or an API, and a waiting thread uses no core. The OS shares the cores between the ones that are ready.</li>
+<li>200 threads on 8 cores is fine.</li>
+<li>Most of them are waiting on the database or an API, and a waiting thread uses no core.</li>
+<li>The OS shares the cores between the ones that are ready.</li>
 <li>Extra requests wait in the worker queue or the accept backlog. If they wait too long they time out or are refused.</li>
-<li>Platform request threads are the default in every version: Java 8/11 with Boot 2.x, Java 17 with Boot 3.0/3.1, and Java 21 with Boot 3.2+ unless you turn virtual threads on.</li>
+<li>Platform request threads are the default in every version:<ul>
+<li>Java 8/11 with Boot 2.x</li>
+<li>Java 17 with Boot 3.0/3.1</li>
+<li>Java 21 with Boot 3.2+, unless you turn virtual threads on</li>
+</ul></li>
 <li>With HTTP/2, one connection can carry several requests at once (multiplexing), so connection count and request count differ even more.</li>
 </ul>
 
@@ -3246,7 +3401,7 @@ server.tomcat.accept-count=25</code></pre>
 </ul>
 
 <h3 id="size-request-threads-with-littles-law">Size request threads with Little’s law</h3>
-<p><strong>L = λ × W</strong>: requests in flight = arrival rate × time each request takes.</p>
+<p><strong>L = λ × W</strong>: requests in flight = arrival rate × time per request.</p>
 <ul>
 <li>λ (lambda) = how many requests arrive per second. W = how long each one takes.</li>
 <li>8,000 requests per second × 2 s each = about <strong>16,000 in flight</strong> at once.</li>
@@ -3260,7 +3415,9 @@ server.tomcat.accept-count=25</code></pre>
 <li>If 10,000 arrive per second, the backlog grows until connections queue, time out or are refused. The service does not "wait forever"; it becomes unhealthy.</li>
 <li>Even 1,000 threads / 5 s = 200 per second, still far below 10,000.</li>
 <li>Holding 50,000 requests on platform threads would need 50,000 native stacks. That is impractical.</li>
-<li>A common wrong guess: "16 cores, so only 16 requests are in progress". No: most requests are waiting, and waiting threads do not use a core. The thread count is the limit, not the cores.</li>
+<li>A common wrong guess: "16 cores, so only 16 requests are in progress".</li>
+<li>No: most requests are waiting, and waiting threads do not use a core.</li>
+<li>The thread count is the limit, not the cores.</li>
 </ul>
 <p>Your options:</p>
 <ul>
@@ -3294,7 +3451,11 @@ server.tomcat.accept-count=25</code></pre>
 <li>A Tomcat worker is a platform thread, but it is not a carrier. Carriers appear only when virtual threads are used.</li>
 <li>"Countless requests per second with virtual threads?" No. More requests can wait, but throughput is still capped: 20 database connections × 100 ms ≈ 200 requests per second.</li>
 </ul>
-<p>So limit the scarce thing instead of threads. This servlet filter (code that runs before each HTTP request reaches your controller) returns 503 when 200 requests are already being processed on this instance:</p>
+<ul>
+<li>So limit the scarce thing instead of threads.</li>
+<li>A servlet filter is code that runs before each HTTP request reaches your controller.</li>
+</ul>
+<p>This filter returns 503 when 200 requests are already being processed on this instance:</p>
 <pre class="java"><code>@Component
 public class RequestLimitFilter implements Filter {
     private final Semaphore permits = new Semaphore(200);
@@ -3344,7 +3505,11 @@ public class RequestLimitFilter implements Filter {
 <figure class="diagram"><svg viewBox="0 0 800 272" role="img" aria-labelledby="t16-mech-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t16-mech-t">The caller calls the proxy; the proxy puts the task in the executor and returns at once; a worker thread task-1 runs the real method</title><defs><marker id="t16-mech-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="120" rx="12" fill="#f3f8f8"/><text x="16" y="34" font-size="12.5" font-weight="700" fill="#17323b">Caller thread</text><text x="16" y="52" font-size="11" fill="#5a6f76">main, or a Tomcat</text><text x="16" y="66" font-size="11" fill="#5a6f76">request thread</text><rect x="150" y="32" width="170" height="56" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1.5"/><text x="235.0" y="54" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">1. sendEmail()</text><text x="235.0" y="72" font-size="11" fill="#5a6f76" text-anchor="middle">caller calls the bean</text><rect x="380" y="32" width="170" height="56" rx="10" fill="#eaf2fd" stroke="#4586ed" stroke-width="1.5"/><text x="465.0" y="54" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">2. Spring proxy</text><text x="465.0" y="72" font-size="11" fill="#5a6f76" text-anchor="middle">wrapper around the bean</text><rect x="610" y="32" width="174" height="56" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1.5"/><text x="697.0" y="54" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">3. returns at once</text><text x="697.0" y="72" font-size="11" fill="#5a6f76" text-anchor="middle">caller does not wait</text><rect x="0" y="150" width="800" height="120" rx="12" fill="#f3f8f8"/><text x="16" y="184" font-size="12.5" font-weight="700" fill="#17323b">Executor</text><text x="16" y="202" font-size="11" fill="#5a6f76">a pool of worker</text><text x="16" y="216" font-size="11" fill="#5a6f76">threads</text><rect x="370" y="182" width="190" height="56" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1.5"/><text x="465.0" y="204" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">applicationTaskExecutor</text><text x="465.0" y="222" font-size="11" fill="#5a6f76" text-anchor="middle">task waits in its queue</text><rect x="610" y="182" width="174" height="56" rx="10" fill="#e6f6ee" stroke="#2ab67a" stroke-width="1.5"/><text x="697.0" y="204" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">4. task-1 runs it</text><text x="697.0" y="222" font-size="11" fill="#5a6f76" text-anchor="middle">the real sendEmail() body</text><line x1="320" y1="60" x2="378" y2="60" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-mech-ah)"/><line x1="550" y1="60" x2="608" y2="60" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-mech-ah)"/><line x1="465" y1="88" x2="465" y2="180" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-mech-ah)"/><text x="471.0" y="138.0" font-size="11" fill="#5a6f76">submit task</text><line x1="550" y1="210" x2="608" y2="210" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-mech-ah)"/></svg><figcaption>The caller only talks to the proxy. The proxy hands the work to an executor, and a worker thread (task-1) runs your method. A <code>void</code> method gives the caller nothing back; a <code>CompletableFuture</code> method gives it a future that task-1 completes later.</figcaption></figure>
 
 <h3 id="which-executor-does-async-use">Which executor does a plain @Async use?</h3>
-<p>If you write <code>@Async</code> with no name and your app defines no executor of its own, Spring Boot uses the executor bean it creates for you, named <code>applicationTaskExecutor</code>. What it is depends on one property:</p>
+<ul>
+<li>Case: you write <code>@Async</code> with no name, and your app defines no executor of its own.</li>
+<li>Then Spring Boot uses the executor bean it creates for you, named <code>applicationTaskExecutor</code>.</li>
+</ul>
+<p>What it is depends on one property:</p>
 <table>
 <thead><tr><th>You write</th><th>What runs the method</th></tr></thead>
 <tbody>
@@ -3454,8 +3619,12 @@ sendEmail ran on:  task-1 (virtual=true)</code></pre>
 
 <h3 id="default-async-pool-risk">The risk in the default pool, and how to change it</h3>
 <ul>
-<li>The queue is unlimited, so the pool never grows past 8 threads (extra workers only start when the queue is full, topic 9) and never rejects a task. Under a flood, tasks pile up in memory and wait.</li>
-<li>With the virtual flag on there is no pool at all: every call starts a new virtual thread, so nothing limits how many run at once. Limit the scarce resource instead (topic 14).</li>
+<li>The queue is unlimited, so the pool never grows past 8 threads and never rejects a task.</li>
+<li>Why: extra workers only start when the queue is full (topic 9).</li>
+<li>Under a flood, tasks pile up in memory and wait.</li>
+<li>With the virtual flag on there is no pool at all: every call starts a new virtual thread.</li>
+<li>So nothing limits how many run at once.</li>
+<li>Limit the scarce resource instead (topic 14).</li>
 <li>Change the default pool with properties. Run with <code>--spring.task.execution.pool.core-size=2 --spring.task.execution.pool.max-size=4 --spring.task.execution.pool.queue-capacity=10 --spring.task.execution.thread-name-prefix=mail-</code>, the same program printed:</li>
 </ul>
 <pre><code>pool settings:     core=2 max=4 queue=10
@@ -3591,7 +3760,9 @@ self-call:          main</code></pre>
 <h3 id="async-lab-notes">What I checked in my Spring lab</h3>
 <ul>
 <li>I logged <code>Thread.currentThread().isVirtual()</code> inside the payment service. All four HTTP handlers logged <code>true</code> (names like <code>tomcat-handler-N</code>).</li>
-<li>With a <code>Semaphore(2)</code> around the payment call, only 2 requests at a time got into the payment operation. Two logged successful provider calls; the HTTP statuses of the other two were not in my log excerpt.</li>
+<li>With a <code>Semaphore(2)</code> around the payment call, only 2 requests at a time got into the payment operation.</li>
+<li>Two logged successful provider calls.</li>
+<li>The HTTP statuses of the other two were not in my log excerpt.</li>
 <li>My custom executor had a bounded queue and AbortPolicy. The version I pushed submitted through an injected executor directly.</li>
 <li>I skipped the exercise that saturates the named pool through seven proxy calls. The next topic runs it.</li>
 <li>A pool's queue, Tomcat's connections and a payment-provider semaphore are three different limits.</li>
@@ -3699,7 +3870,7 @@ t=10.0s payment 3 done on payment-2</code></pre>
 </div>
 
 <h3 id="the-spring-payment-pool">The full Spring version</h3>
-<p>The same pool as a Spring bean, an <code>@Async</code> service, and a controller with a pool-metrics endpoint:</p>
+<p>Same pool as a Spring bean, an <code>@Async</code> service, and a pool-metrics controller:</p>
 <pre class="java"><code>import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -3813,7 +3984,12 @@ public ThreadPoolTaskExecutor paymentExecutorV2() {
     return executor;
 }</code></pre>
 <p class="label">Output</p>
-<p>Real run: Java 21, Spring Boot 4.0.1 (<code>ThreadPoolTaskExecutor</code>). A <code>main</code> method builds this executor, calls <code>initialize()</code> as Spring would, and calls <code>execute</code> six times. Each task prints its thread and sleeps 5 seconds.</p>
+<ul>
+<li>Real run: Java 21, Spring Boot 4.0.1 (<code>ThreadPoolTaskExecutor</code>).</li>
+<li>A <code>main</code> method builds this executor and calls <code>initialize()</code> as Spring would.</li>
+<li>Then it calls <code>execute</code> six times.</li>
+<li>Each task prints its thread and sleeps 5 seconds.</li>
+</ul>
 <pre><code>t= 0.0s task 1 accepted
 t= 0.0s task 2 accepted
 t= 0.0s task 3 accepted
@@ -3842,13 +4018,21 @@ t=25.0s task 5 ends</code></pre>
 <li>Task 1 creates the one virtual worker. Tasks 2 to 5 fill the queue. Task 6 is rejected with <code>TaskRejectedException</code>.</li>
 <li>The worker runs one task every 5 seconds, so the last one ends about 25 seconds after submission.</li>
 <li>The pool rules (core, queue, max, reject) decide how many tasks run. The thread type does not change them.</li>
-<li>A virtual worker reused by a pool is just one thread, not one thread per task. This executor behaves like one platform worker with a queue of 4 and loses the benefit of virtual threads.</li>
+<li>A virtual worker reused by a pool is just one thread, not one thread per task.</li>
+<li>This executor behaves like one platform worker with a queue of 4.</li>
+<li>So it loses the benefit of virtual threads.</li>
 <li>If you want "at most N payments at once", use one virtual thread per task and a <code>Semaphore</code> with N permits.</li>
 </ul>
 </div>
 
 <h3 id="revisit-the-keycloak-executor-manager">Revisit the Keycloak executor manager</h3>
-<p>An earlier exercise (the Keycloak executor manager) used 16 workers, a 300-entry queue, custom thread names and a scheduled 30-second idle check. The pool part looks like this:</p>
+<p>An earlier exercise (the Keycloak executor manager) used:</p>
+<ul>
+<li>16 workers and a 300-entry queue</li>
+<li>custom thread names</li>
+<li>a scheduled 30-second idle check</li>
+</ul>
+<p>The pool part looks like this:</p>
 <pre class="java"><code>var sequence = new java.util.concurrent.atomic.AtomicInteger();
 var keycloakPool = new java.util.concurrent.ThreadPoolExecutor(
         16, 16, 0, java.util.concurrent.TimeUnit.SECONDS,
@@ -3862,7 +4046,11 @@ var keycloakPool = new java.util.concurrent.ThreadPoolExecutor(
 <li>A shut-down executor cannot accept new work. If a manager recreates its executor on demand, handing it out and shutting it down must be coordinated.</li>
 <li>Otherwise a caller can pick up the executor just as the idle check closes it. Checking queue size and active count separately is not enough for that hand-off.</li>
 <li>Also count work that runs inline on the caller under CallerRunsPolicy.</li>
-<li>The Spring version above uses the simpler application-lifetime bean. Here is one safe way to build the idle retirement: an executor that shuts itself down after 5 idle seconds and is created again on the next call.</li>
+<li>The Spring version above uses the simpler application-lifetime bean.</li>
+<li>Here is one safe way to build the idle retirement:<ul>
+<li>the executor shuts itself down after 5 idle seconds</li>
+<li>it is created again on the next call</li>
+</ul></li>
 </ul>
 
 <div class="example">
@@ -3925,7 +4113,15 @@ var keycloakPool = new java.util.concurrent.ThreadPoolExecutor(
     }
 }</code></pre>
 <p class="label">Output</p>
-<p>Real run: Java 21, Spring Boot 4.0.1 (<code>ThreadPoolTaskExecutor</code>). For the run, <code>acquire()</code> and <code>shutdownIfIdle()</code> each got one extra print line. A <code>main</code> method submits task A (sleeps 1 second), task B 2 seconds after A ends, and task C 6 seconds after B ends, waiting for each result with <code>get()</code>.</p>
+<ul>
+<li>Real run: Java 21, Spring Boot 4.0.1 (<code>ThreadPoolTaskExecutor</code>).</li>
+<li>For the run, <code>acquire()</code> and <code>shutdownIfIdle()</code> each got one extra print line.</li>
+<li>A <code>main</code> method submits these tasks, waiting for each result with <code>get()</code>:<ul>
+<li>task A (sleeps 1 second)</li>
+<li>task B, 2 seconds after A ends</li>
+<li>task C, 6 seconds after B ends</li>
+</ul></li>
+</ul>
 <pre><code>t= 0.0s new executor created
 t= 1.0s A done on payment-1
 t= 3.0s B done on payment-1
@@ -3946,8 +4142,12 @@ t=14.0s idle timer: executor shut down</code></pre>
 <p class="label">Why this output</p>
 <ul>
 <li>B reused the open executor. C came after the shutdown, so it got a new one.</li>
-<li>The shutdown at 6.0 s is the timer that A started. It fired only 3 seconds after B finished: an older timer can close the executor a little early. That is harmless: the next call creates a new one.</li>
-<li>The answer is no. If the timer gets the lock first, it shuts down and sets <code>null</code>, so B's <code>acquire()</code> creates a new executor. If B gets the lock first, the count becomes 1, so the timer does nothing.</li>
+<li>The shutdown at 6.0 s is the timer that A started.</li>
+<li>It fired only 3 seconds after B finished: an older timer can close the executor a little early.</li>
+<li>That is harmless: the next call creates a new one.</li>
+<li>The answer is no.</li>
+<li>If the timer gets the lock first, it shuts down and sets <code>null</code>. So B's <code>acquire()</code> creates a new executor.</li>
+<li>If B gets the lock first, the count becomes 1, so the timer does nothing.</li>
 <li>"Add 1 and hand out" and "check 0 and shut down" are each one step under the same lock, so they cannot interleave.</li>
 <li>The count goes up at submission, not when the task starts. A task waiting in the queue also blocks the shutdown.</li>
 </ul>
@@ -4035,7 +4235,11 @@ virtual               virtual=true  daemon=true  VirtualThread[#25]/runnable@For
 </tbody>
 </table></div>
 <ul>
-<li>Who manages what: the JVM manages Java thread objects and schedules virtual threads onto carriers. The OS schedules OS threads onto cores. The CPU only executes instructions; it manages no threads.</li>
+<li>Who manages what:<ul>
+<li>The JVM manages Java thread objects and schedules virtual threads onto carriers.</li>
+<li>The OS schedules OS threads onto cores.</li>
+<li>The CPU only executes instructions; it manages no threads.</li>
+</ul></li>
 <li>The chain: <strong>virtual thread → scheduler → carrier (platform thread) → OS thread → CPU core</strong>.</li>
 <li>Every worker in a normal pool (<code>Executors.newFixedThreadPool</code>, Tomcat, Spring <code>@Async</code>) is a platform thread by default.</li>
 <li>Every carrier is a platform thread. But a Tomcat worker or a pool worker is <strong>not</strong> a carrier.</li>

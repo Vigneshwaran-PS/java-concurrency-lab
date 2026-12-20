@@ -130,7 +130,11 @@ try {
 </div>
 
 <h3 id="run-the-complete-worker-reuse-example">Run the complete worker-reuse example</h3>
-<p>The same test with <code>remove()</code> in <code>finally</code>, the way real code should do it. Save as <code>ThreadLocalLab.java</code> and run it once without arguments and once with <code>clean</code>.</p>
+<ul>
+<li>The same test with <code>remove()</code> in <code>finally</code>, the way real code should do it.</li>
+<li>Save as <code>ThreadLocalLab.java</code>.</li>
+<li>Run it once without arguments and once with <code>clean</code>.</li>
+</ul>
 <pre class="java"><code>import java.util.concurrent.Executors;
 
 public class ThreadLocalLab {
@@ -234,7 +238,7 @@ main after its own remove: null</code></pre>
 <li>That causes two problems: a <strong>data leak</strong> (the next task reads someone else's value) and a <strong>memory leak</strong> (a big value is never freed by the garbage collector).</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 230" role="img" aria-labelledby="tl-leak-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="tl-leak-t">A pool thread holds a ThreadLocal map; the entry USER to Asha stays until remove() or the thread dies, causing data leaks and memory leaks.</title><defs><marker id="tl-leak-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="230" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">Where the value really lives</text><rect x="16" y="44" width="240" height="120" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="136" y="68" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">pool-1-thread-1</text><text x="136" y="86" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">a pool thread lives as long</text><text x="136" y="101" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">as the pool (often the whole app)</text><rect x="46" y="118" width="180" height="30" rx="6" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="136.0" y="137.0" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">its ThreadLocal map</text><line x1="226" y1="133" x2="300" y2="133" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#tl-leak-ah)"/><rect x="302" y="90" width="300" height="86" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="452" y="112" font-size="12" font-weight="700" fill="#17323b" text-anchor="middle">one entry per ThreadLocal it used</text><text x="320" y="138" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="start">key:</text><rect x="360" y="123" width="90" height="24" rx="6" fill="#4586ed" stroke="none" stroke-width="1"/><text x="405.0" y="139.0" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">USER</text><text x="462" y="138" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="start">value:</text><rect x="508" y="123" width="84" height="24" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="550.0" y="139.0" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">"Asha"</text><text x="452" y="166" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">stays until remove(), a new set(), or the thread dies</text><rect x="618" y="44" width="166" height="132" rx="10" fill="#fff" stroke="#e0a83d" stroke-width="1"/><text x="701" y="68" font-size="12.5" font-weight="700" fill="#6b4a00" text-anchor="middle">Two leaks</text><text x="701" y="92" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">data leak: the next</text><text x="701" y="107" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">task reads "Asha"</text><text x="701" y="134" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">memory leak: a big</text><text x="701" y="149" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">value is never freed</text><text x="16" y="206" font-size="12" font-weight="400" fill="#5a6f76" text-anchor="start">The value hangs off the thread, not off the task. A reused thread carries it into every later task.</text></svg><figcaption>The value lives in the thread’s own map, so a long-lived pool thread keeps it until remove().</figcaption></figure>
-<p>The two worker-reuse examples above already show the data leak: task 2 read task 1's 100.</p>
+<p>Both worker-reuse examples above show the data leak: task 2 read task 1's 100.</p>
 <ul>
 <li>Data leak: in a web app this means request 2 can act for request 1's user. Part 2 shows it with a real request ID.</li>
 <li>Memory leak: each long-lived pool thread holds on to whatever its last task stored, for example a large list or cache.</li>
@@ -291,7 +295,11 @@ Main: User A</code></pre>
 <ul>
 <li>It does <strong>not</strong> copy per task. A pool creates a worker once and then reuses it across many tasks.</li>
 <li>So a pool worker keeps whatever it copied when it was created, which may belong to an old request.</li>
-<li>To keep a value tied to one task you need cleanup, plus copying the value to the worker yourself for each task. Part 3 does exactly that with a <code>TaskDecorator</code>.</li>
+<li>To keep a value tied to one task you need two things:<ul>
+<li>cleanup</li>
+<li>copying the value to the worker yourself, for each task</li>
+</ul></li>
+<li>Part 3 does exactly that with a <code>TaskDecorator</code>.</li>
 </ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>A new thread starts with its own value, usually <code>null</code>, unless the value is passed on.</li>
@@ -299,16 +307,26 @@ Main: User A</code></pre>
 </ul></div>
 
 <h2 id="part-2-threadlocal-in-spring-boot">Part 2: ThreadLocal in Spring Boot</h2>
-<p>The same rules as Part 1, now inside a web app: a filter stores request details, and the rest of the request reads them.</p>
+<ul>
+<li>The same rules as Part 1, now inside a web app.</li>
+<li>A filter stores request details, and the rest of the request reads them.</li>
+</ul>
 
 <h2 id="threadlocal-in-spring-boot-requests">One HTTP request runs on one Tomcat thread</h2>
 <ul>
-<li><strong>Tomcat</strong>, the web server inside Spring Boot, runs each HTTP request on a <strong>worker thread</strong> from its pool, named like <code>http-nio-8080-exec-1</code> (8080 is the port). See <a href="java-threads.html#configure-tomcats-request-threads">Tomcat request threads</a>.</li>
-<li>The filter, controller and service of one request all run on that <strong>same</strong> thread. So a value the filter puts in a ThreadLocal can be read by the controller and service, with no extra parameters.</li>
+<li><strong>Tomcat</strong> is the web server inside Spring Boot.</li>
+<li>It runs each HTTP request on a <strong>worker thread</strong> from its pool, named like <code>http-nio-8080-exec-1</code> (8080 is the port).</li>
+<li>See <a href="java-threads.html#configure-tomcats-request-threads">Tomcat request threads</a>.</li>
+<li>The filter, controller and service of one request all run on that <strong>same</strong> thread.</li>
+<li>So a value the filter puts in a ThreadLocal can be read by the controller and service.</li>
+<li>No extra parameters needed.</li>
 <li>Tomcat threads are pool threads: after the response, the same thread serves the next request. So the filter must clear the value in <code>finally</code>, exactly like Part 1.</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 232" role="img" aria-labelledby="tl-request-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="tl-request-t">Filter sets the employee name, controller and service read it on the same Tomcat thread, the filter clears it in finally, then the thread serves the next request.</title><defs><marker id="tl-request-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="232" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="13.5" font-weight="700" fill="#17323b" text-anchor="start">One HTTP request, start to end, on ONE Tomcat thread: http-nio-8080-exec-1</text><rect x="16" y="48" width="176" height="66" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="104" y="74" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">RequestIdFilter</text><rect x="44" y="84" width="120" height="22" rx="6" fill="#4586ed" stroke="none" stroke-width="1"/><text x="104.0" y="99.0" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">set(header)</text><line x1="192" y1="81" x2="210" y2="81" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#tl-request-ah)"/><rect x="212" y="48" width="176" height="66" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="300" y="74" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">Controller</text><rect x="240" y="84" width="120" height="22" rx="6" fill="#23816d" stroke="none" stroke-width="1"/><text x="300.0" y="99.0" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">get() → Asha</text><line x1="388" y1="81" x2="406" y2="81" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#tl-request-ah)"/><rect x="408" y="48" width="176" height="66" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="496" y="74" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">Service</text><rect x="436" y="84" width="120" height="22" rx="6" fill="#23816d" stroke="none" stroke-width="1"/><text x="496.0" y="99.0" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">get() → Asha</text><line x1="584" y1="81" x2="602" y2="81" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#tl-request-ah)"/><rect x="604" y="48" width="176" height="66" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="692" y="74" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">Filter finally</text><rect x="632" y="84" width="120" height="22" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="692.0" y="99.0" font-size="11" font-weight="600" fill="#fff" text-anchor="middle">clear()</text><text x="16" y="142" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">No method takes the employee name as a parameter. Each one asks the ThreadLocal on this thread.</text><rect x="16" y="158" width="768" height="58" rx="10" fill="#fff" stroke="#c4cfd2" stroke-width="1" stroke-dasharray="5 4"/><text x="400" y="182" font-size="12" font-weight="600" fill="#17323b" text-anchor="middle">After the response, exec-1 goes back to Tomcat's pool and serves the NEXT request.</text><text x="400" y="202" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle">That is why the filter must clear() in finally: otherwise the next request sees Asha.</text></svg><figcaption>Filter, controller and service share one Tomcat thread, so they share its ThreadLocal value.</figcaption></figure>
-<p>A <strong>filter</strong> is code that runs on every HTTP request before the controller. It is the natural place to read request details from headers:</p>
+<ul>
+<li>A <strong>filter</strong> is code that runs on every HTTP request before the controller.</li>
+</ul>
+<p>It is the natural place to read request details from headers:</p>
 <ul>
 <li><code>emp-name</code> header: who the request is for. The filter puts it in <code>EmployeeContext</code>, a class that hides a private static ThreadLocal behind <code>set</code>, <code>get</code> and <code>clear</code>.</li>
 <li><code>X-Request-ID</code> header: a <strong>request ID</strong>, a unique label like <code>req-101</code> given to one HTTP request. It goes into MDC (next section), so it appears on every log line.</li>
@@ -327,7 +345,10 @@ Main: User A</code></pre>
 <li><code>MDC.put(key, value)</code>, <code>MDC.get(key)</code> and <code>MDC.remove(key)</code> set, read and delete one key on the current thread.</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 306" role="img" aria-labelledby="tl-mdc-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="tl-mdc-t">Two request threads each hold their own MDC requestId. The Logback pattern prints %X{requestId} on every line, so searching req-101 finds every line of that request.</title><defs><marker id="tl-mdc-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="304" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >Each thread has its own MDC map; Logback prints it on every line</text><rect x="40" y="42" width="320" height="50" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="200.0" y="63.5" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >http-nio-exec-1</text><text x="200.0" y="79.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >MDC: requestId = req-101</text><rect x="440" y="42" width="320" height="50" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="600.0" y="63.5" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >http-nio-exec-2</text><text x="600.0" y="79.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >no X-Request-ID header: MDC empty</text><line x1="200" y1="92" x2="330" y2="120" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#tl-mdc-ah)"/><line x1="600" y1="92" x2="470" y2="120" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#tl-mdc-ah)"/><rect x="170" y="122" width="460" height="40" rx="8" fill="#1c2b33" stroke="none" stroke-width="1"/><text x="400" y="147" font-size="12" font-weight="600" fill="#fff" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">pattern: %d [%thread] [%X{requestId}] %msg</text><line x1="400" y1="162" x2="400" y2="180" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#tl-mdc-ah)"/><rect x="16" y="182" width="768" height="108" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><rect x="24" y="192" width="440" height="20" rx="4" fill="#e3f3ee" stroke="none" stroke-width="1"/><text x="32" y="207" font-size="11.5" font-weight="500" fill="#17323b" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">… [http-nio-exec-1] [req-101] filter: request in</text><text x="32" y="229" font-size="11.5" font-weight="500" fill="#5a6f76" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">… [http-nio-exec-2] [] filter: request in</text><rect x="24" y="236" width="440" height="20" rx="4" fill="#e3f3ee" stroke="none" stroke-width="1"/><text x="32" y="251" font-size="11.5" font-weight="500" fill="#17323b" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">… [http-nio-exec-1] [req-101] controller log</text><text x="32" y="273" font-size="11.5" font-weight="500" fill="#5a6f76" text-anchor="start" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">… [http-nio-exec-2] [] controller log</text><text x="770" y="226" font-size="11.5" font-weight="700" fill="#23816d" text-anchor="end" >search "req-101":</text><text x="770" y="244" font-size="11.5" font-weight="400" fill="#23816d" text-anchor="end" >every line of that</text><text x="770" y="260" font-size="11.5" font-weight="400" fill="#23816d" text-anchor="end" >request, no manual</text><text x="770" y="276" font-size="11.5" font-weight="400" fill="#23816d" text-anchor="end" >string building</text></svg><figcaption>Each thread has its own MDC, and %X{requestId} prints it on every log line of that request.</figcaption></figure>
-<p>Put the request ID under one stable key, <code>requestId</code>, then print it in the log pattern:</p>
+<ul>
+<li>Put the request ID under one stable key, <code>requestId</code>.</li>
+</ul>
+<p>Then print it in the log pattern:</p>
 <pre><code># application.properties
 logging.pattern.console=[%thread] requestId=%X{requestId} %logger{0} - %msg%n</code></pre>
 <ul>
@@ -342,7 +363,10 @@ logging.pattern.console=[%thread] requestId=%X{requestId} %logger{0} - %msg%n</c
 <li>The thread name or executor prefix.</li>
 <li>The operation being performed.</li>
 </ul>
-<p>This lets me follow a request across threads while keeping background failures and pool rejections visible.</p>
+<ul>
+<li>This lets me follow a request across threads.</li>
+<li>It also keeps background failures and pool rejections visible.</li>
+</ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>MDC is a per-thread map; Logback prints a key with <code>%X{requestId}</code>.</li>
 <li>Good logs carry request ID, thread name or executor prefix, and the operation.</li>
@@ -409,7 +433,12 @@ public class EmployeeService {
     }
 }</code></pre>
 <p class="label">Output</p>
-<p>Real run: Java 21, Spring Boot 4.0.1, embedded Tomcat on port 18091 with <code>server.tomcat.threads.max=1</code>, so both requests use the same thread. The log pattern is the one from the MDC section. The bug version was switched on with a startup flag.</p>
+<ul>
+<li>Real run: Java 21, Spring Boot 4.0.1, embedded Tomcat on port 18091.</li>
+<li>With <code>server.tomcat.threads.max=1</code>, both requests use the same thread.</li>
+<li>The log pattern is the one from the MDC section.</li>
+<li>The bug version was switched on with a startup flag.</li>
+</ul>
 <pre><code>$ curl -H 'X-Request-ID: req-101' -H 'emp-name: Asha' localhost:18091/hello
 $ curl localhost:18091/hello
 
@@ -428,7 +457,10 @@ Buggy finally:
 <ul>
 <li><code>EmployeeContext</code> keeps a private static ThreadLocal and exposes only <code>set</code>, <code>get</code> and <code>clear</code>.</li>
 <li><code>OncePerRequestFilter</code> is Spring's base class for a filter that runs once per request. You put your code in <code>doFilterInternal</code>.</li>
-<li>The class is named <code>RequestIdFilter</code>, not <code>RequestContextFilter</code>. Spring Boot already registers its own bean named <code>requestContextFilter</code>, so a <code>@Component</code> class with that name stops the app at startup with <code>BeanDefinitionOverrideException</code>.</li>
+<li>The class is named <code>RequestIdFilter</code>, not <code>RequestContextFilter</code>.<ul>
+<li>Spring Boot already registers its own bean named <code>requestContextFilter</code>.</li>
+<li>So a <code>@Component</code> class with that name stops the app at startup with <code>BeanDefinitionOverrideException</code>.</li>
+</ul></li>
 <li>The filter reads the <code>emp-name</code> header into <code>EmployeeContext</code>, and puts the request ID into MDC only when the header is present.</li>
 <li><code>chain.doFilter(...)</code> runs the rest of the request: the next filters, then the controller and services, all on this same thread.</li>
 <li>The controller and the service call <code>EmployeeContext.get()</code>. Nobody passes the name as a parameter.</li>
@@ -449,7 +481,16 @@ Buggy finally:
 <li><code>employee=null</code> in both versions, because <code>EmployeeContext.clear()</code> is correct in both.</li>
 </ul>
 </div>
-<p>This was a real bug in my own lab: my filter put the request ID back in <code>finally</code> instead of removing it (<code>if (requestId == null) MDC.remove(...) else MDC.put(...)</code>). Review caught it; the fix is the unconditional <code>MDC.remove("requestId")</code> above. Worker cleanup was verified in a later code change; the latest filter version I checked still needed this matching cleanup. The simulator's cleanup case shows the intended behavior.</p>
+<ul>
+<li>This was a real bug in my own lab.<ul>
+<li>My filter put the request ID back in <code>finally</code> instead of removing it.</li>
+<li>The code was <code>if (requestId == null) MDC.remove(...) else MDC.put(...)</code>.</li>
+</ul></li>
+<li>Review caught it. The fix is the unconditional <code>MDC.remove("requestId")</code> above.</li>
+<li>Worker cleanup was verified in a later code change.</li>
+<li>The latest filter version I checked still needed this matching cleanup.</li>
+<li>The simulator's cleanup case shows the intended behavior.</li>
+</ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>Set request context in a filter; remove it in that filter's <code>finally</code>.</li>
 <li>Putting a value back in <code>finally</code> leaks it into the next request on that thread.</li>
@@ -457,11 +498,16 @@ Buggy finally:
 </ul></div>
 
 <h2 id="part-3-async-and-taskdecorator">Part 3: @Async and TaskDecorator</h2>
-<p>What happens to those request details when work moves to another thread, and how to carry them across.</p>
+<ul>
+<li>What happens to those request details when work moves to another thread.</li>
+<li>How to carry them across.</li>
+</ul>
 
 <h2 id="async-runs-on-another-thread">@Async runs the method on another thread</h2>
 <ul>
-<li><code>@Async</code> on a Spring bean method makes the call run on an <strong>executor thread</strong> instead of the caller's thread. <code>@EnableAsync</code> turns it on. The full mechanism (proxy, named executors) is in <a href="java-threads.html#async-named-executors-and-virtual-http-handlers">@Async and named executors</a>.</li>
+<li><code>@Async</code> on a Spring bean method makes the call run on an <strong>executor thread</strong> instead of the caller's thread.</li>
+<li><code>@EnableAsync</code> turns it on.</li>
+<li>The full mechanism (proxy, named executors) is in <a href="java-threads.html#async-named-executors-and-virtual-http-handlers">@Async and named executors</a>.</li>
 <li>Plain <code>@Async</code> (no name) uses Spring Boot's auto-configured executor, the bean <code>applicationTaskExecutor</code>, with threads named <code>task-1</code>, <code>task-2</code>, ...</li>
 <li>ThreadLocal values (and so MDC) belong to the caller thread. The <code>task-N</code> thread has its own empty slots, so the async method reads <code>null</code>.</li>
 </ul>
@@ -517,7 +563,11 @@ success
 </div>
 <ul>
 <li>With <code>spring.threads.virtual.enabled=true</code> the same <code>task-1</code>, <code>task-2</code> threads are virtual threads instead of platform threads. The ThreadLocal problem is the same.</li>
-<li>Once the app defines its own executor bean (as the next section does with <code>employeeExecutor</code>), Boot does not create <code>applicationTaskExecutor</code>. In my run it printed <code>applicationTaskExecutor bean present: false</code>, and a plain <code>@Async</code> then ran on <code>employee-1</code>, the app's only executor.</li>
+<li>Once the app defines its own executor bean, Boot does not create <code>applicationTaskExecutor</code>.<ul>
+<li>The next section does this with <code>employeeExecutor</code>.</li>
+<li>In my run it printed <code>applicationTaskExecutor bean present: false</code>.</li>
+<li>A plain <code>@Async</code> then ran on <code>employee-1</code>, the app's only executor.</li>
+</ul></li>
 </ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li><code>@Async</code> moves the method to an executor thread; plain <code>@Async</code> in Boot uses <code>applicationTaskExecutor</code> (<code>task-1</code>, <code>task-2</code>).</li>
@@ -528,7 +578,11 @@ success
 <h2 id="request-flow-and-taskdecorator">TaskDecorator: carry ThreadLocal values to the @Async thread</h2>
 <ul>
 <li>A <strong>TaskDecorator</strong> is a Spring interface with one method, <code>decorate(Runnable runnable)</code>. You set it on a <code>ThreadPoolTaskExecutor</code> (Spring's thread pool) with <code>setTaskDecorator(...)</code>.</li>
-<li>The executor calls <code>decorate()</code> for every task, on the <strong>caller thread</strong> (the thread that hands the task to the pool, here the HTTP thread; also called the <strong>submitting thread</strong>). So you read the value there.</li>
+<li>The executor calls <code>decorate()</code> for every task, on the <strong>caller thread</strong>.<ul>
+<li>Caller thread = the thread that hands the task to the pool. Here, the HTTP thread.</li>
+<li>Also called the <strong>submitting thread</strong>.</li>
+</ul></li>
+<li>So you read the value there.</li>
 <li><code>decorate()</code> returns a new Runnable, the <strong>wrapper</strong>. The pool runs the wrapper on the worker: set the value, call the original <code>runnable.run()</code>, clear in <code>finally</code>.</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 310" role="img" aria-labelledby="tl-decorate-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="tl-decorate-t">decorate() runs on the caller thread and captures Asha; the wrapper runs on employee-1: set the name, call runnable.run(), clear in finally.</title><defs><marker id="tl-decorate-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="140" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="13" font-weight="700" fill="#17323b" text-anchor="start">Caller thread: http-nio-8080-exec-1</text><rect x="16" y="42" width="250" height="72" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="141" y="64" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">@Async call</text><text x="141" y="82" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">executor gets the task</text><line x1="266" y1="78" x2="300" y2="78" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#tl-decorate-ah)"/><rect x="302" y="42" width="300" height="72" rx="10" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="452" y="64" font-size="12.5" font-weight="700" fill="#1d4580" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">decorate(runnable)</text><text x="452" y="84" font-size="11" font-weight="400" fill="#1d4580" text-anchor="middle">name = EmployeeContext.get() → Asha</text><text x="452" y="100" font-size="11" font-weight="400" fill="#1d4580" text-anchor="middle">returns a wrapper holding Asha</text><rect x="0" y="160" width="800" height="150" rx="12" fill="#e3f3ee" stroke="none" stroke-width="1"/><line x1="452" y1="114" x2="452" y2="198" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#tl-decorate-ah)"/><text x="462" y="150" font-size="11.5" font-weight="600" fill="#1d4580" text-anchor="start">wrapper goes to the pool</text><text x="16" y="186" font-size="13" font-weight="700" fill="#23816d" text-anchor="start">Worker thread: employee-1</text><text x="16" y="204" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start">the wrapper runs here</text><rect x="200" y="200" width="176" height="62" rx="10" fill="#fff" stroke="#23816d" stroke-width="1"/><text x="288" y="226" font-size="12" font-weight="700" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">set(name)</text><text x="288" y="244" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">slot = Asha</text><line x1="376" y1="231" x2="394" y2="231" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#tl-decorate-ah)"/><rect x="396" y="200" width="176" height="62" rx="10" fill="#fff" stroke="#23816d" stroke-width="1"/><text x="484" y="226" font-size="12" font-weight="700" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">runnable.run()</text><text x="484" y="244" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">your @Async method</text><line x1="572" y1="231" x2="590" y2="231" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#tl-decorate-ah)"/><rect x="592" y="200" width="176" height="62" rx="10" fill="#fff" stroke="#23816d" stroke-width="1"/><text x="680" y="226" font-size="12" font-weight="700" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">finally: clear()</text><text x="680" y="244" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">slot empty again</text><text x="16" y="292" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">Capture on the caller, set on the worker, run, clear. The worker is clean for the next task.</text></svg><figcaption>decorate() captures on the caller thread; the wrapper sets, runs and clears on the worker.</figcaption></figure>
@@ -566,7 +620,7 @@ public void sendEmployee() {
     log.info("employee={}, MDC requestId={}", EmployeeContext.get(), MDC.get("requestId"));
 }</code></pre>
 <p class="label">Output</p>
-<p>Real run: Java 21, Spring Boot 4.0.1, the filter from Part 2, Tomcat with one thread.</p>
+<p>Real run: Java 21, Spring Boot 4.0.1, Part 2's filter, Tomcat with one thread.</p>
 <pre><code>$ curl -H 'X-Request-ID: req-101' -H 'emp-name: Asha' localhost:18091/emp2
 success
 $ curl localhost:18091/emp2
@@ -672,7 +726,11 @@ return () -&gt; {
 <li><code>employeeExecutor</code> is a <code>ThreadPoolTaskExecutor</code> with exactly one thread named <code>employee-</code>. <code>@EnableAsync</code> turns on <code>@Async</code>.</li>
 <li><code>setTaskDecorator(...)</code> wraps every task. The outer part runs on the <strong>caller</strong> thread: <code>MDC.getCopyOfContextMap()</code> takes a snapshot (<code>captured</code>) of the request's whole MDC map.</li>
 <li>The returned lambda runs on the <strong>worker</strong>. It first saves the worker's own MDC as <code>previous</code>.</li>
-<li>Then it installs the snapshot with <code>MDC.setContextMap(captured)</code> (replaces the worker's whole MDC with the full copied map), or <code>MDC.clear()</code> (empties it) if there was none, and calls the original <code>task.run()</code>.</li>
+<li>Then it installs the snapshot:<ul>
+<li><code>MDC.setContextMap(captured)</code> replaces the worker's whole MDC with the full copied map.</li>
+<li>If there was none, <code>MDC.clear()</code> empties it.</li>
+</ul></li>
+<li>Then it calls the original <code>task.run()</code>.</li>
 <li>In <code>finally</code> it puts back <code>previous</code> (or clears), so the worker never keeps this request's ID.</li>
 <li>The controller reads the optional <code>X-Request-ID</code> HTTP header with <code>@RequestHeader</code>, does <code>MDC.put("requestId", id)</code>, calls <code>worker.inspect()</code>, and removes the key in its own <code>finally</code>.</li>
 <li><code>ContextWorker.inspect()</code> is <code>@Async("employeeExecutor")</code> on a separate bean. It returns <code>CompletableFuture.completedFuture("Worker request ID: " + MDC.get("requestId"))</code>, a future that is already finished with that text.</li>
@@ -734,7 +792,11 @@ if (requestId != null) MDC.put("requestId", requestId);</code></pre>
 </table>
 
 <h3 id="wire-the-decorator-into-spring">Wire the decorator into Spring</h3>
-<p>This decorator copies only the request ID. It saves the worker's previous value and restores it, so it is also safe when the task runs inline on the caller.</p>
+<ul>
+<li>This decorator copies only the request ID.</li>
+<li>It saves the worker's previous value and restores it.</li>
+<li>So it is also safe when the task runs inline on the caller.</li>
+</ul>
 <pre class="java"><code>import org.slf4j.MDC;
 import org.springframework.core.task.TaskDecorator;
 
@@ -831,7 +893,12 @@ public void logContext() {
     log.info("employee={}", EmployeeContext.get());
 }</code></pre>
 <p class="label">Output</p>
-<p>Real run: Java 21, Spring Boot 4.0.1, embedded Tomcat, with the filter from Part 2. One request sends <code>X-Request-ID: req-101</code> and <code>emp-name: Asha</code>. The controller logs <code>EmployeeContext.get()</code>, then calls <code>logContext()</code>. The log pattern prints the MDC value as <code>requestId=</code>.</p>
+<ul>
+<li>Real run: Java 21, Spring Boot 4.0.1, embedded Tomcat, with the filter from Part 2.</li>
+<li>One request sends <code>X-Request-ID: req-101</code> and <code>emp-name: Asha</code>.</li>
+<li>The controller logs <code>EmployeeContext.get()</code>, then calls <code>logContext()</code>.</li>
+<li>The log pattern prints the MDC value as <code>requestId=</code>.</li>
+</ul>
 <pre><code>With RequestIdTaskDecorator:
 [http-nio-18089-exec-2] requestId=req-101 AsyncController - employee=Asha
 [employee-1] requestId=req-101 ContextService - employee=null
