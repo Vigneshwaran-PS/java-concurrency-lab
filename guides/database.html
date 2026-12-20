@@ -543,7 +543,77 @@ failures within the database's durability guarantees.</li>
 <li>With <code>@Transactional</code> on the service, commit and release wait until the method returns, so the sleep holds the connection.</li>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 296" role="img" aria-labelledby="db-flush-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="db-flush-t">A transaction begins and borrows a connection, save keeps changes in memory, flush sends SQL, then commit makes it final or rollback undoes it, then the connection is released.</title><defs><marker id="db-flush-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="236" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >Three steps end a unit of database work: flush, commit (or rollback), release</text><rect x="12" y="74" width="130" height="62" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="77.0" y="101.5" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >Begin</text><text x="77.0" y="117.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >borrow a connection</text><line x1="142" y1="105" x2="164" y2="105" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-flush-ah)"/><rect x="166" y="74" width="160" height="62" rx="10" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="246.0" y="101.5" font-size="12.5" font-weight="700" fill="#1d4580" text-anchor="middle" >save()</text><text x="246.0" y="117.5" font-size="11.5" font-weight="400" fill="#1d4580" text-anchor="middle" >change kept in memory</text><line x1="326" y1="105" x2="348" y2="105" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-flush-ah)"/><rect x="350" y="74" width="160" height="62" rx="10" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="430.0" y="101.5" font-size="12.5" font-weight="700" fill="#1d4580" text-anchor="middle" >Flush</text><text x="430.0" y="117.5" font-size="11.5" font-weight="400" fill="#1d4580" text-anchor="middle" >SQL sent, not final yet</text><line x1="510" y1="98" x2="548" y2="70" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-flush-ah)"/><line x1="510" y1="112" x2="548" y2="140" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-flush-ah)"/><rect x="550" y="44" width="124" height="52" rx="10" fill="#23816d" stroke="#23816d" stroke-width="1"/><text x="612.0" y="66.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle" >Commit</text><text x="612.0" y="82.5" font-size="11.5" font-weight="400" fill="#e3f3ee" text-anchor="middle" >changes are final</text><rect x="550" y="114" width="124" height="52" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="612.0" y="136.5" font-size="12.5" font-weight="700" fill="#6b4a00" text-anchor="middle" >Rollback</text><text x="612.0" y="152.5" font-size="11.5" font-weight="400" fill="#6b4a00" text-anchor="middle" >flushed SQL undone</text><line x1="674" y1="70" x2="700" y2="96" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-flush-ah)"/><line x1="674" y1="140" x2="700" y2="114" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-flush-ah)"/><rect x="702" y="76" width="90" height="58" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="747.0" y="101.32" font-size="12" font-weight="700" fill="#17323b" text-anchor="middle" >Release</text><text x="747.0" y="117.32" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >to the pool</text><line x1="16" y1="190" x2="508" y2="190" stroke="#e0a83d" stroke-width="3"/><line x1="16" y1="184" x2="16" y2="196" stroke="#e0a83d" stroke-width="2"/><line x1="508" y1="184" x2="508" y2="196" stroke="#e0a83d" stroke-width="2"/><text x="262" y="212" font-size="11.5" font-weight="600" fill="#6b4a00" text-anchor="middle" >a rollback can still undo everything here, even after flush</text><line x1="550" y1="190" x2="674" y2="190" stroke="#23816d" stroke-width="3"/><line x1="550" y1="184" x2="550" y2="196" stroke="#23816d" stroke-width="2"/><line x1="674" y1="184" x2="674" y2="196" stroke="#23816d" stroke-width="2"/><text x="612" y="212" font-size="11.5" font-weight="600" fill="#23816d" text-anchor="middle" >final after commit</text><rect x="0" y="250" width="800" height="44" rx="12" fill="#fff" stroke="#c4cfd2" stroke-width="1" stroke-dasharray="5 4"/><text x="400.0" y="277" font-size="12.5" font-weight="600" fill="#17323b" text-anchor="middle" >Seeing INSERT in the SQL log means the SQL was flushed. It does not prove a commit.</text></svg><figcaption>Flush sends SQL but a rollback can still undo it; only commit makes it final, then the connection is released.</figcaption></figure>
-<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>ACID: atomicity, consistency, isolation, durability.</li><li>Flush sends SQL to the database; commit makes it final.</li><li>A flushed INSERT can still be rolled back, so seeing INSERT in the log does not prove a commit.</li><li>Managed entities are dirty-checked, so changes can flush without an explicit second save.</li></ul></div>
+<p>Rollback only happens when the exception <strong>leaves</strong> the <code>@Transactional</code> method. A <code>try/catch</code> inside the method changes the outcome.</p>
+<div class="example">
+<h4 id="example-catch-decides-rollback">Example: Catching the exception decides commit or rollback</h4>
+<p><strong>Question:</strong> The stock check fails in both versions. In which version does the order row stay in the table?</p>
+<pre class="java"><code>public class OrderException extends RuntimeException {
+    public OrderException(String message, Throwable cause) {
+        super(message, cause);
+    }
+}
+
+// Version A: catch and log
+@Transactional
+public String createOrder(Order order) {
+    try {
+        orderRepo.saveAndFlush(order);
+        checkStock(order);   // private method, throws IllegalStateException
+        return &quot;created&quot;;
+    } catch (IllegalStateException e) {
+        log.warn(&quot;Order failed: {}&quot;, e.getMessage());
+        return &quot;failed&quot;;
+    }
+}
+
+// Version B: catch, then throw a runtime exception
+@Transactional
+public String createOrder(Order order) {
+    try {
+        orderRepo.saveAndFlush(order);
+        checkStock(order);
+        return &quot;created&quot;;
+    } catch (IllegalStateException e) {
+        throw new OrderException(&quot;Out of stock&quot;, e);
+    }
+}</code></pre>
+<p class="label">Result</p>
+<ul>
+<li>Version A: the caller gets <code>"failed"</code>, but the order row is committed and stays in the table.</li>
+<li>Version B: the <code>OrderException</code> reaches the caller and the order row is gone.</li>
+</ul>
+<p class="label">What the code does</p>
+<ul>
+<li><code>OrderException</code> extends <code>RuntimeException</code>, so it is a runtime exception.</li>
+<li>Both versions save and flush the order, so the INSERT is sent to the database.</li>
+<li><code>checkStock(order)</code> is a private method in the same class. It throws <code>IllegalStateException</code> because the item is out of stock.</li>
+<li>Version A catches the exception, logs it and returns normally.</li>
+<li>Version B catches it and throws a new <code>OrderException</code>, keeping the first exception as the cause.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Spring starts the transaction and borrows a connection.</li>
+<li><code>saveAndFlush</code> sends the INSERT. It is not committed yet.</li>
+<li><code>checkStock</code> throws inside the <code>try</code> block.</li>
+<li>Version A: the <code>catch</code> block returns <code>"failed"</code>. The method ends normally, so Spring commits. The order row is saved.</li>
+<li>Version B: the <code>catch</code> block throws <code>OrderException</code>. A runtime exception leaves the method, so Spring rolls back. The INSERT is undone.</li>
+</ol>
+<p class="label">Why this result</p>
+<ul>
+<li>Spring does not see exceptions you catch. It only sees how the method ends.</li>
+<li>Normal return means commit. A runtime exception leaving the method means rollback.</li>
+<li>A checked exception (one you must declare with <code>throws</code>, such as <code>IOException</code>) leaving the method still commits by default.</li>
+<li>To roll back on a checked exception, use <code>@Transactional(rollbackFor = IOException.class)</code>.</li>
+<li><code>jakarta.transaction.Transactional</code> has the same option under the name <code>rollbackOn</code>.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Catch and log inside a <code>@Transactional</code> method = commit, even when the work failed.</li>
+<li>To roll back, let a runtime exception leave the method, for example by rethrowing it.</li>
+<li>If the exception came out of a repository call, Spring already marked the transaction for rollback. Catching it then makes the commit fail with <code>UnexpectedRollbackException</code>.</li>
+</ul>
+</div>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>ACID: atomicity, consistency, isolation, durability.</li><li>Flush sends SQL to the database; commit makes it final.</li><li>A flushed INSERT can still be rolled back, so seeing INSERT in the log does not prove a commit.</li><li>Catching an exception inside a <code>@Transactional</code> method means commit; rethrow a runtime exception (or set <code>rollbackFor</code> for checked ones) to roll back.</li><li>Managed entities are dirty-checked, so changes can flush without an explicit second save.</li></ul></div>
 <h2 id="isolation-with-concrete-reads">Isolation with concrete
 reads</h2>
 <p>The isolation level decides what one open transaction can see of other transactions' changes while it runs.</p>
