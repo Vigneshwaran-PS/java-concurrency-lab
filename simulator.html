@@ -718,9 +718,24 @@ if(embedded){
  answer.open=true;
  const outputBox=el('outputBox');
  outputBox.classList.add('embed-output');
- const params=new URLSearchParams(location.search);
- if(params.get('nocode')==='1') codeBox.hidden=true;     // the guide shows the code above
- if(params.get('nooutput')==='1') outputBox.classList.add('guide-has-output');
+ // Never repeat what the guide page already shows: hide this embed's code or output
+ // when the same text is in any code block on the page.
+ const squash=text=>text.replace(/\s+/g,'');
+ const pageBlocks=(()=>{try{return [...window.parent.document.querySelectorAll('article pre')].map(pre=>squash(pre.textContent));}catch{return [];}})();
+ // Same program = the page shows a class with the same name. Same output = the page shows the same first lines.
+ const pageText=(()=>{try{return [...window.parent.document.querySelectorAll('article pre')].map(pre=>pre.textContent);}catch{return [];}})();
+ const codeOnPage=text=>{const name=/public\s+class\s+(\w+)/.exec(text)?.[1];
+  if(name)return pageText.some(block=>new RegExp('public\\s+class\\s+'+name+'\\b').test(block));
+  const t=squash(text);return t.length>20&&pageBlocks.some(block=>block.includes(t));};
+ const outputOnPage=text=>{const t=squash(text.replace(/^#.*$/mg,''));if(t.length<=20)return false;const head=t.slice(0,60);return pageBlocks.some(block=>block.includes(t)||(t.length>=60&&block.includes(head)));};
+ const hideRepeats=()=>{
+  const params=new URLSearchParams(location.search);
+  codeBox.hidden=params.get('nocode')==='1'||codeOnPage(el('code').textContent);
+  outputBox.classList.toggle('guide-has-output',params.get('nooutput')==='1'||outputOnPage(el('output').textContent));
+ };
+ hideRepeats();
+ new MutationObserver(hideRepeats).observe(el('code'),{childList:true,characterData:true,subtree:true});
+ new MutationObserver(hideRepeats).observe(el('output'),{childList:true,characterData:true,subtree:true});
  panel.append(choices,question,codeBox,outputBox,settings,actions,el('timeline'),answer,board);
  content.replaceChildren(panel,supplemental);
  const observer=new ResizeObserver(()=>{
