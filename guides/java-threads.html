@@ -283,9 +283,10 @@ and atomicity</h2>
 <div class="sim" data-sim="#race/Plain%20or%20volatile%20%2B%2B" data-title="Two threads increment one counter"></div>
 <p class="label">What the code does</p>
 <ul>
-<li><code>volatile int value</code>: <code>volatile</code> makes every write visible to other threads. It does not make <code>++</code> safe.</li>
-<li><code>value++</code> is really three steps: read the value, add 1, write it back. Another thread can run between those steps.</li>
-<li><code>work</code> calls <code>increment()</code> 200,000 times. Two threads run it, so we expect 400,000.</li>
+<li><code>static volatile int count</code>: one counter shared by both threads. A <code>static</code> field belongs to the class, so every thread uses the same variable.</li>
+<li><code>volatile</code> makes every write visible to other threads. It does not make <code>++</code> safe.</li>
+<li><code>count++</code> is really three steps: read the value, add 1, write it back. Another thread can run between those steps.</li>
+<li><code>work</code> runs <code>count++</code> 200,000 times. Two threads run it, so we expect 400,000.</li>
 <li>main starts both threads, waits with <code>join()</code>, then prints the expected and observed values.</li>
 </ul>
 <p class="label">What happens, step by step</p>
@@ -763,7 +764,7 @@ ownership, and deadlocks</h2>
 <div class="sim" data-sim="#locks/Withdrawal" data-title="Two ₹800 withdrawals from ₹1,000"></div>
 <p class="label">What the code does</p>
 <ul>
-<li>The account starts with <code>balance = 1_000</code> and has one <code>ReentrantLock lock</code>.</li>
+<li><code>static int balance = 1_000</code> is the shared account balance, and <code>static final ReentrantLock lock</code> is the one lock that guards it. Both are <code>static</code>, so both threads use the same balance and the same lock.</li>
 <li><code>withdraw()</code> calls <code>lock.lock()</code>, checks <code>if (balance &lt; amount) return false;</code>, then subtracts and returns <code>true</code>.</li>
 <li>The check and the update are inside the same lock, so no other thread can withdraw between them.</li>
 <li><code>lock.unlock()</code> is in <code>finally</code>, so the lock is released even on early return or an exception.</li>
@@ -2547,4 +2548,4 @@ task execution and scheduling</a></p></li>
 href="https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html">Spring
 Boot task execution and scheduling</a></p></li>
 </ul>
-<nav class="chapter-links" aria-label="Chapter navigation"><a href="database.html">Next chapter · Database pools and transactions</a></nav></article><aside class="exercise-rail"><nav aria-label="Practice in the simulator"><h2>Practice in the simulator</h2><a href="../simulator.html#lifecycle/Sleep%20and%20contention">Thread lifecycle<span aria-hidden="true">↗</span></a><a href="../simulator.html#executor">Bounded thread pool<span aria-hidden="true">↗</span></a><a href="../simulator.html#scheduling/Fixed%20delay">Fixed-delay scheduling<span aria-hidden="true">↗</span></a></nav></aside></main><script src="course-nav.js?v=2" defer></script><script src="inline-exercises.js" defer></script></body></html>
+<nav class="chapter-links" aria-label="Chapter navigation"><a href="database.html">Next chapter · Database pools and transactions</a></nav></article><aside class="exercise-rail"><nav aria-label="Practice in the simulator"><h2>Practice in the simulator</h2><a href="../simulator.html#lifecycle/Sleep%20and%20contention">Thread lifecycle<span aria-hidden="true">↗</span></a><a href="../simulator.html#executor">Bounded thread pool<span aria-hidden="true">↗</span></a><a href="../simulator.html#scheduling/Fixed%20delay">Fixed-delay scheduling<span aria-hidden="true">↗</span></a></nav></aside></main><script src="course-nav.js?v=2" defer></script><script src="inline-exercises.js?v=3" defer></script></body></html>

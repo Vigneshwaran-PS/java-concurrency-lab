@@ -10,6 +10,7 @@ for (const slot of document.querySelectorAll('article .sim[data-sim]')) {
     url.hash = slot.dataset.sim;
     url.searchParams.set('embed', '1');
     url.searchParams.set('view', 'simple');
+    url.searchParams.set('v', '3'); // bump when simulator.html changes, so browsers load the new version
 
     const panel = document.createElement('section');
     panel.className = 'inline-lab';
