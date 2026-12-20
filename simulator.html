@@ -253,7 +253,7 @@ const scenarios = {
   lifecycle: scripted('Thread lifecycle and monitors','Which resource does a waiting thread still hold?','sleep() retains the monitor. Object.wait() releases the same monitor and reacquires it before returning. join() waits for a thread to terminate.',{
     'Sleep and contention':[[0,'t1 is NEW','The Thread object exists before start().'],[1,'t1 is RUNNABLE','The scheduler can run it and it acquires monitor A.'],[2,'t1 is TIMED_WAITING','It sleeps inside synchronized(A) and retains A.'],[3,'t2 is BLOCKED','It tries to enter synchronized(A).'],[1002,'t1 exits the block','A becomes available.'],[1003,'t2 enters','Both eventually terminate and main can finish join().']],
     'Wait and notify':[[0,'Waiter acquires A','The condition is false, so it calls A.wait() inside a while loop.'],[1,'Waiter is WAITING','A is available to another thread.'],[2,'Notifier acquires A','It changes the condition and calls notifyAll().'],[3,'Notifier releases A','The waiter competes to reacquire A.'],[4,'Waiter rechecks the condition','It continues because the condition is true.']],
-    'Daemon and join':[[0,'main starts a daemon worker','The worker sleeps for one second.'],[1,'main reaches join()','main stays alive while waiting for the worker.'],[1000,'Worker finishes','join() returns. Without the join, main could finish earlier and the JVM could exit while only daemon threads remain.']]
+    'Daemon and join':[[0,'main starts a daemon worker','The worker sleeps for 500 ms.'],[1,'main reaches join()','main stays alive while waiting for the worker.'],[500,'Worker finishes','join() returns. Without the join, main could finish earlier and the JVM could exit while only daemon threads remain.']]
   }),
   race: scripted('Counter races and atomic updates','Two threads increment a counter that starts at 10. What can the final value be?','static shares the field, volatile gives visibility and ordering, and an atomic increment or a shared lock protects the whole update.',{
     'Plain or volatile ++':[[0,'t1 reads 10','The increment has separate read, add and write steps.'],[1,'t2 reads 10','Both threads compute 11.'],[2,'t1 writes 11','One update becomes visible.'],[3,'t2 writes 11','Final value 11. One increment was lost even if the field was volatile.']],
@@ -319,7 +319,7 @@ const scenarios = {
     'Decorator enabled and cleaned':[[0,'Capture req-101 on submission','The request thread supplies the snapshot.'],[1,'Install req-101 on worker','The wrapper calls the original Runnable.'],[2,'Remove in finally','The worker can be reused.'],[3,'Next request has no header','The worker sees null.']]
   }),
   routing: scripted('Spring async executor routing','Which executor decides where each stage runs?', 'Tomcat request execution, Spring’s named @Async executor and CompletableFuture are independent routing decisions. Pass an explicit executor to async future stages when their execution policy matters.',{
-    'Virtual HTTP, named platform pool':[[0,'Tomcat dispatches HTTP request','isVirtual() is true.'],[1,'Spring invokes @Async through the proxy','The named employeeExecutor chooses its platform worker.'],[2,'Worker calls supplyAsync without executor','The supplier normally runs in the common pool.']],
+    'Virtual HTTP, named platform pool':[[0,'Tomcat dispatches HTTP request','isVirtual() is true.'],[1,'Spring invokes @Async through the proxy','The named paymentExecutor chooses its platform worker.'],[2,'Worker calls supplyAsync without executor','The supplier normally runs in the common pool.']],
     'Explicit future executor':[[0,'Request submits supplier','supplyAsync receives a virtual-thread executor.'],[1,'Virtual worker runs supplier','The explicit executor determines thread type.'],[2,'Non-async continuation runs','It can run on the completion thread or inline when attaching to an already completed stage.']]
   })
 };
@@ -684,8 +684,8 @@ if(embedded){
   });
   choices.append(button);
  }
- choices.hidden=choices.childElementCount<2;
- const question=el('question');
+ choices.hidden=true; // Guides show one example per embed.
+ const question=el('question'); question.hidden=true; // The guide shows the question above the embed.
  const settings=el('setup');
  const actions=workspace.querySelector('.live-actions');
  const board=el('board');

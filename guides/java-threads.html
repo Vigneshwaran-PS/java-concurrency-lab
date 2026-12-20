@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=points1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Thread basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#cores-os-threads-and-scheduling">Cores and scheduling</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#starting-a-thread-and-waiting-for-it">Start and join</a><a href="#which-thread-state-am-i-actually-seeing">Thread states and monitors</a><a href="#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a></details><details class="unit"><summary>Shared state</summary><a href="#shared-state-visibility-and-atomicity">Visibility and atomicity</a><a href="#compare-and-set-for-a-conditional-update">Compare-and-set</a><a href="#volatile-flags-and-state-in-spring-beans">State in Spring beans</a><a href="#choose-the-lock-scope">Choosing a lock scope</a><a href="#reentrantlock-lock-ownership-and-deadlocks">Locks and deadlocks</a></details><details class="unit"><summary>Executors and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools and backpressure</a><a href="#rejection-policies-and-pool-isolation">Rejection and pool isolation</a><a href="#getting-a-callable-result-with-futureget">Callable and Future</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit"><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads</a><a href="#carriers-and-the-virtual-thread-scheduler">Carriers and the scheduler</a><a href="#limit-resources-not-threads">Limit resources, not threads</a><a href="#async-named-executors-and-virtual-http-handlers">Spring async executors</a><a href="#configure-tomcats-request-threads">Tomcat request threads</a><a href="#size-request-threads-with-littles-law">Little’s law</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Custom Spring thread pool</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=ex1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Thread basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#cores-os-threads-and-scheduling">Cores and scheduling</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#starting-a-thread-and-waiting-for-it">Start and join</a><a href="#which-thread-state-am-i-actually-seeing">Thread states and monitors</a><a href="#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a></details><details class="unit"><summary>Shared state</summary><a href="#shared-state-visibility-and-atomicity">Visibility and atomicity</a><a href="#compare-and-set-for-a-conditional-update">Compare-and-set</a><a href="#volatile-flags-and-state-in-spring-beans">State in Spring beans</a><a href="#choose-the-lock-scope">Choosing a lock scope</a><a href="#reentrantlock-lock-ownership-and-deadlocks">Locks and deadlocks</a></details><details class="unit"><summary>Executors and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools and backpressure</a><a href="#rejection-policies-and-pool-isolation">Rejection and pool isolation</a><a href="#getting-a-callable-result-with-futureget">Callable and Future</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit"><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads</a><a href="#carriers-and-the-virtual-thread-scheduler">Carriers and the scheduler</a><a href="#limit-resources-not-threads">Limit resources, not threads</a><a href="#async-named-executors-and-virtual-http-handlers">Spring async executors</a><a href="#configure-tomcats-request-threads">Tomcat request threads</a><a href="#size-request-threads-with-littles-law">Little’s law</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Custom Spring thread pool</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
 <p>One experiment started this whole guide:</p>
 <ul>
@@ -195,9 +195,36 @@ public class ThreadTaskDemo {
 <li>The main thread uses <code>join()</code> to wait for the worker to finish.</li>
 <li>The Callable and Future section shows how to get a result back from another thread.</li>
 </ul>
-<p><a
-href="../simulator.html#callable/Call%20directly%20on%20a%20Thread">Try direct
-Callable execution</a>.</p>
+<div class="example">
+<h4 id="example-call-directly-on-a-thread">Example: Call a Callable twice on one thread</h4>
+<p><strong>Question:</strong> Which thread runs each call, and when does main continue?</p>
+<div class="sim" data-sim="#callable/Call%20directly%20on%20a%20Thread" data-title="Call a Callable twice on one thread"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>Callable&lt;String&gt; callable = () -&gt; "Ran on " + Thread.currentThread().getName();</code> is a task that returns a value. This one returns the name of the thread that runs it.</li>
+<li><code>new Thread(() -&gt; { ... }, "worker")</code> creates a thread named <code>worker</code>. Its body calls <code>callable.call()</code> two times and prints each result.</li>
+<li><code>callable.call()</code> is a normal method call. It does not create a thread. It runs on whichever thread calls it, here <code>worker</code>.</li>
+<li>The <code>try/catch (Exception e)</code> is needed because <code>call()</code> may throw a checked exception, and a Runnable body cannot throw one. It is wrapped in a <code>RuntimeException</code>.</li>
+<li><code>worker.start()</code> begins the new thread. <code>worker.join()</code> makes main wait until <code>worker</code> has finished.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>main calls <code>worker.start()</code>. The Runnable starts running on the thread <code>worker</code>.</li>
+<li><code>worker</code> calls <code>callable.call()</code> the first time and prints the result.</li>
+<li>The same <code>worker</code> calls <code>callable.call()</code> again and prints the result.</li>
+<li><code>worker</code> finishes. main returns from <code>worker.join()</code> and continues.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li>Both lines are <code>Result: Ran on worker</code> because both calls run on the <code>worker</code> thread.</li>
+<li>The Callable never gets a thread of its own. Calling <code>call()</code> directly just runs it on the current thread.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Calling <code>run()</code> or <code>call()</code> directly does not start a thread. Only <code>start()</code> (or an executor) runs code on another thread.</li>
+<li>A <code>Thread</code> takes a Runnable, not a Callable. To get a Callable's result from another thread, submit it to an executor and read the <code>Future</code>.</li>
+</ul>
+</div>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li><code>Runnable.run()</code> returns nothing and cannot throw checked exceptions.</li>
 <li><code>Callable&lt;V&gt;.call()</code> returns a <code>V</code> and may throw a checked exception.</li>
@@ -218,10 +245,37 @@ waiting for it</h2>
         System.out.println(worker.getState()); // TERMINATED
     }
 }</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a
-href="../simulator.html#lifecycle/Daemon%20and%20join">Does the worker finish before
-main exits, with and without join()?</a> Use <strong>Next
-step</strong> to reveal what happens.</p>
+<div class="example">
+<h4 id="example-daemon-and-join">Example: Daemon worker with and without join()</h4>
+<p><strong>Question:</strong> Does "Worker finished" print if main does not call <code>join()</code>?</p>
+<div class="sim" data-sim="#lifecycle/Daemon%20and%20join" data-title="Daemon worker with and without join()"></div>
+<p class="label">What the code does</p>
+<ul>
+<li>The worker runs <code>Thread.sleep(500)</code> and then prints <code>Worker finished</code>. So it needs some time before it prints.</li>
+<li>The <code>catch (InterruptedException e)</code> block calls <code>Thread.currentThread().interrupt()</code> to restore the interrupt flag. This is the standard pattern.</li>
+<li><code>worker.setDaemon(true)</code> makes it a daemon (background) thread. The JVM does not wait for daemon threads before it exits. It must be called before <code>start()</code>.</li>
+<li><code>worker.join()</code> runs only when you pass the argument <code>join</code>. This lets you run the same program both ways.</li>
+<li><code>System.out.println("Main finished")</code> is the last line of main.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>main starts the daemon worker. The worker goes to sleep.</li>
+<li><strong>With</strong> <code>join</code>: main reaches <code>join()</code> and stays alive while it waits for the worker.</li>
+<li>The worker wakes up and prints <code>Worker finished</code>. <code>join()</code> returns and main prints <code>Main finished</code>.</li>
+<li><strong>Without</strong> <code>join</code>: main prints <code>Main finished</code> straight away and ends. Only a daemon thread is left, so the JVM can exit while the worker is still sleeping.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>java DaemonThreadDemo</code> prints only <code>Main finished</code>. The JVM exited before the daemon worker woke up.</li>
+<li><code>java DaemonThreadDemo join</code> prints <code>Worker finished</code> and then <code>Main finished</code>, because main waited for the worker.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>The JVM exits when only daemon threads are left. It does not wait for them to finish.</li>
+<li><code>join()</code> blocks the calling thread until the other thread terminates.</li>
+<li>Do not use daemon threads for work that must complete, such as saving data.</li>
+</ul>
+</div>
 <p><img src="../diagrams/lifecycle.png"
 alt="Thread states and monitor ownership during sleep, wait, and notify" /></p>
 <ul>
@@ -331,11 +385,75 @@ Waiter: ready is true</code></pre>
 <li>The waiter must reacquire the monitor and recheck <code>ready</code> before continuing.</li>
 <li>The <code>while</code> loop handles wakeups where the condition is still false.</li>
 </ol>
-<p class="try-exercise"><strong>Try it.</strong> <a
-href="../simulator.html#lifecycle/Sleep%20and%20contention">Predict what the second
-thread sees while the first sleeps inside synchronized</a>, then compare
-with <a href="../simulator.html#lifecycle/Wait%20and%20notify">wait() and
-notifyAll()</a>.</p>
+<div class="example">
+<h4 id="example-sleep-and-contention">Example: Waiting while holding a lock</h4>
+<p><strong>Question:</strong> t1 sleeps inside <code>synchronized</code>. Which state does t2 show while it waits?</p>
+<div class="sim" data-sim="#lifecycle/Sleep%20and%20contention" data-title="Waiting while holding a lock"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>Object monitor</code> is the shared lock. Both threads use <code>synchronized (monitor)</code>.</li>
+<li><code>owner</code> (t1 in the timeline) enters <code>synchronized (monitor)</code>, calls <code>entered.countDown()</code>, then waits with <code>release.await(5, TimeUnit.SECONDS)</code>. This timed wait is like a sleep: it happens inside the synchronized block, so the owner keeps the monitor.</li>
+<li><code>contender</code> (t2) tries to enter <code>synchronized (monitor)</code> and print a message.</li>
+<li>main prints <code>owner.getState()</code> before starting it, then starts the owner. <code>entered.await()</code> makes sure the owner holds the monitor before the contender starts.</li>
+<li>The <code>while</code> loop checks every 1 ms (for at most 2 seconds) until the contender is <code>BLOCKED</code>, then prints both states.</li>
+<li>In <code>finally</code>, <code>release.countDown()</code> lets the owner leave. main joins both threads and prints the owner's state again.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>t1 is <code>NEW</code>: the Thread object exists but <code>start()</code> has not been called. main prints <code>NEW</code>.</li>
+<li>t1 is <code>RUNNABLE</code>: it runs and acquires the monitor.</li>
+<li>t1 is <code>TIMED_WAITING</code>: it waits inside <code>synchronized</code> and still holds the monitor.</li>
+<li>t2 is <code>BLOCKED</code>: it tries to enter <code>synchronized (monitor)</code> but t1 owns it. main prints both states.</li>
+<li>main calls <code>release.countDown()</code>. t1 exits the block and the monitor becomes free.</li>
+<li>t2 enters, prints its message, and both threads end. main's <code>join()</code> calls return and it prints t1's state.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>NEW</code>: printed before <code>owner.start()</code>.</li>
+<li><code>Owner: TIMED_WAITING</code>: the owner is in a timed wait while holding the monitor.</li>
+<li><code>Contender: BLOCKED</code>: the contender is waiting to enter the synchronized block.</li>
+<li><code>Contender acquired the monitor</code> comes only after the owner leaves. <code>TERMINATED</code> is printed after <code>owner.join()</code>.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Sleeping (or a timed wait that is not <code>Object.wait()</code>) inside <code>synchronized</code> keeps the monitor. Other threads trying to enter become <code>BLOCKED</code>.</li>
+<li><code>BLOCKED</code> = waiting to enter a synchronized block. <code>WAITING</code>/<code>TIMED_WAITING</code> = waiting for a signal or for time to pass.</li>
+<li>Do not sleep or do slow I/O while holding a lock.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-wait-and-notify">Example: wait() and notifyAll() on one monitor</h4>
+<p><strong>Question:</strong> Which state does the waiter show, and how does it continue after <code>notifyAll()</code>?</p>
+<div class="sim" data-sim="#lifecycle/Wait%20and%20notify" data-title="wait() and notifyAll() on one monitor"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>monitor</code> is the shared lock and <code>boolean ready</code> is the condition both threads care about.</li>
+<li><code>awaitReady()</code> enters <code>synchronized (monitor)</code> and runs <code>while (!ready) monitor.wait();</code>. <code>wait()</code> releases the monitor and puts the thread in <code>WAITING</code>.</li>
+<li>The <code>while</code> loop rechecks <code>ready</code> after every wake-up. A thread can wake up while the condition is still false.</li>
+<li><code>signalReady()</code> enters <code>synchronized (monitor)</code>, sets <code>ready = true</code>, prints a message and calls <code>monitor.notifyAll()</code> to wake every thread waiting on that monitor.</li>
+<li>main starts the waiter, polls until its state is <code>WAITING</code> (2-second limit), prints the state, then starts the notifier in <code>finally</code> and joins both threads.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>The waiter acquires the monitor. <code>ready</code> is false, so it calls <code>monitor.wait()</code>.</li>
+<li>The waiter is <code>WAITING</code>. <code>wait()</code> released the monitor, so another thread can take it. main prints <code>Waiter state: WAITING</code>.</li>
+<li>The notifier acquires the monitor (possible only because <code>wait()</code> released it), sets <code>ready</code>, prints its message and calls <code>notifyAll()</code>.</li>
+<li>The notifier leaves the synchronized block and releases the monitor. The waiter wakes up and must reacquire the monitor.</li>
+<li>The waiter rechecks <code>ready</code>. It is true, so it leaves the loop and prints its message.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Waiter state: WAITING</code>: printed while the waiter is inside <code>wait()</code>.</li>
+<li><code>Notifier: signaling waiters</code>: printed by the notifier just before <code>notifyAll()</code>.</li>
+<li><code>Waiter: ready is true</code>: printed last, after the waiter reacquires the monitor and sees the new value.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li><code>wait()</code> releases the monitor. <code>sleep()</code> does not.</li>
+<li>Always call <code>wait()</code> inside a <code>while</code> loop that checks the condition.</li>
+<li><code>wait()</code> and <code>notifyAll()</code> must be called while holding that object's monitor.</li>
+</ul>
+</div>
 <p><img src="../diagrams/lifecycle.png"
 alt="Thread states and monitor ownership during sleep, wait, and notify" /></p>
 <table>
@@ -469,10 +587,36 @@ and atomicity</h2>
         System.out.println(&quot;Expected 400000, observed &quot; + counter.value);
     }
 }</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a
-href="../simulator.html#race/Plain%20or%20volatile%20%2B%2B">Both workers read 10.
-What does each write, and how many updates survive?</a> Use <strong>Next
-step</strong> to reveal what happens.</p>
+<div class="example">
+<h4 id="example-plain-or-volatile-increment">Example: Two threads increment one counter</h4>
+<p><strong>Question:</strong> Both workers read 10. What does each write, and how many updates survive?</p>
+<div class="sim" data-sim="#race/Plain%20or%20volatile%20%2B%2B" data-title="Two threads increment one counter"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>volatile int value</code>: <code>volatile</code> makes every write visible to other threads. It does not make <code>++</code> safe.</li>
+<li><code>value++</code> is really three steps: read the value, add 1, write it back. Another thread can run between those steps.</li>
+<li><code>work</code> calls <code>increment()</code> 200,000 times. Two threads run it, so we expect 400,000.</li>
+<li>main starts both threads, waits with <code>join()</code>, then prints the expected and observed values.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>t1 reads 10.</li>
+<li>t2 reads 10 too. Both compute 11.</li>
+<li>t1 writes 11.</li>
+<li>t2 writes 11. The final value is 11, not 12. One increment was lost, even though the field is volatile.</li>
+<li>The real program does this 400,000 times, so lost updates happen many times.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Expected 400000, observed 325923</code>: every lost update makes the result smaller.</li>
+<li>The number changes between runs and is usually below 400000, because the overlap depends on timing.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li><code>volatile</code> gives visibility, not atomicity.</li>
+<li>Fix it with <code>AtomicInteger.incrementAndGet()</code> or a shared lock around the whole read-add-write.</li>
+</ul>
+</div>
 <p><img src="../diagrams/race.png"
 alt="Two conflicting increments and the atomic result" /></p>
 <p>Lab results: two threads each incremented the same counter 200,000 times (expected 400,000).</p>
@@ -632,10 +776,96 @@ public class WithdrawalDemo {
         System.out.println(&quot;Balance: &quot; + account.balance);
     }
 }</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a href="../simulator.html#locks/Withdrawal">Compare two
-withdrawals</a>, then try <a href="../simulator.html#locks/Opposite%20order">opposite
-lock order</a> and <a href="../simulator.html#locks/Consistent%20order">consistent
-lock order</a>.</p>
+<div class="example">
+<h4 id="example-withdrawal">Example: Two ₹800 withdrawals from ₹1,000</h4>
+<p><strong>Question:</strong> Predict the final balance after two ₹800 withdrawals.</p>
+<div class="sim" data-sim="#locks/Withdrawal" data-title="Two ₹800 withdrawals from ₹1,000"></div>
+<p class="label">What the code does</p>
+<ul>
+<li>The account starts with <code>balance = 1_000</code> and has one <code>ReentrantLock lock</code>.</li>
+<li><code>withdraw()</code> calls <code>lock.lock()</code>, checks <code>if (balance &lt; amount) return false;</code>, then subtracts and returns <code>true</code>.</li>
+<li>The check and the update are inside the same lock, so no other thread can withdraw between them.</li>
+<li><code>lock.unlock()</code> is in <code>finally</code>, so the lock is released even on early return or an exception.</li>
+<li>Two threads, <code>Thread 1</code> and <code>Thread 2</code>, each try to withdraw 800 and print the result. main prints the final balance.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>t1 acquires the account lock. Balance is ₹1,000, so t1 withdraws ₹800.</li>
+<li>t1 releases the lock in <code>finally</code>. Balance is ₹200.</li>
+<li>t2 acquires the same lock. ₹200 is less than ₹800, so it returns <code>false</code>.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Thread 1: true</code> and <code>Thread 2: false</code>: only one withdrawal fits.</li>
+<li><code>Balance: 200</code>: the balance never goes below zero.</li>
+<li>Which thread wins can change between runs. Only one of them can succeed.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Check-then-act must run under one lock, otherwise both threads can see ₹1,000 and both withdraw.</li>
+<li>Always call <code>unlock()</code> in <code>finally</code>.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-opposite-order">Example: Deadlock from opposite lock order</h4>
+<p><strong>Question:</strong> Two threads take locks A and B in opposite order. Can both finish?</p>
+<div class="sim" data-sim="#locks/Opposite%20order" data-title="Deadlock from opposite lock order"></div>
+<p class="label">What the code does</p>
+<ul>
+<li>Two lock objects: <code>a</code> and <code>b</code>.</li>
+<li>Thread <code>one</code> calls <code>acquire(a, b)</code>. Thread <code>two</code> calls <code>acquire(b, a)</code>. The order is opposite.</li>
+<li><code>acquire()</code> takes the first lock, then calls <code>gate.countDown()</code> and <code>gate.await()</code>. The latch (count 2) makes each thread wait until both hold their first lock, so the deadlock happens every time.</li>
+<li>Then each thread tries <code>synchronized (second)</code>.</li>
+<li>Both threads are daemon threads, so the JVM can still exit while they are stuck.</li>
+<li>main waits at most 500 ms for each thread (<code>join(500)</code>), then prints <code>ThreadMXBean.findDeadlockedThreads()</code>.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>t1 holds A. The latch keeps it there until t2 holds B.</li>
+<li>t2 holds B. The latch opens and both try their second lock.</li>
+<li>Circular wait: t1 needs B (held by t2), and t2 needs A (held by t1). Neither can continue.</li>
+<li>main's <code>join(500)</code> calls time out. ThreadMXBean finds the deadlock.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>[23, 22]</code> are the IDs of the two deadlocked threads. The numbers can differ on your machine.</li>
+<li>Neither thread prints <code>got both locks</code>.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Deadlock needs a circular wait: each thread holds one lock and waits for the other's.</li>
+<li>A thread dump or <code>ThreadMXBean</code> can detect monitor deadlocks.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-consistent-order">Example: No deadlock with consistent lock order</h4>
+<p><strong>Question:</strong> Both threads take A first, then B. Can both finish?</p>
+<div class="sim" data-sim="#locks/Consistent%20order" data-title="No deadlock with consistent lock order"></div>
+<p class="label">What the code does</p>
+<ul>
+<li>Both threads call <code>acquire(a, b)</code>, so both take the locks in the same order.</li>
+<li>The latch now runs before any lock is taken. It only makes both threads start at the same moment.</li>
+<li>Then each thread runs <code>synchronized (first)</code> and then <code>synchronized (second)</code>, and prints <code>got both locks</code>.</li>
+<li>main joins with a 500 ms limit and prints <code>findDeadlockedThreads()</code>.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>t1 gets A, then B. t2 waits for A while holding no lock.</li>
+<li>t1 prints its message and exits. It releases B, then A.</li>
+<li>t2 gets A, then B, and prints. Both finish without a cycle.</li>
+<li><code>findDeadlockedThreads()</code> finds nothing.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Thread-0 got both locks</code> and <code>Thread-1 got both locks</code>: both threads finished. These are the default thread names.</li>
+<li><code>null</code> means no deadlocked threads were found.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Fix deadlocks by taking locks in one global order (for example, by account ID in a transfer).</li>
+<li>A thread that waits for the first lock holds nothing, so it cannot block anyone.</li>
+</ul>
+</div>
 <p><img src="../diagrams/locks.png"
 alt="Shared balance, circular wait, and consistent lock order" /></p>
 <p>Withdrawal lab result:</p>
@@ -711,9 +941,40 @@ public class FixedPoolDemo {
 <ul>
 <li>The next experiment uses two core workers, four maximum workers and two queue slots.</li>
 </ul>
-<p class="try-exercise"><strong>Try it.</strong> <a href="../simulator.html#executor">Open the bounded-pool
-simulator</a> and set core size to 2, maximum size to 4, queue capacity
-to 2, and submitted tasks to 7. Which thread handles task 7?</p>
+<div class="example">
+<h4 id="example-bounded-pool">Example: Bounded thread pool: queue, grow, reject</h4>
+<p><strong>Question:</strong> How many tasks run, queue, or get rejected?</p>
+<div class="sim" data-sim="#executor" data-title="Bounded thread pool: queue, grow, reject"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>new ThreadPoolExecutor(2, 5, 10, TimeUnit.SECONDS, new ArrayBlockingQueue&lt;&gt;(10), new ThreadPoolExecutor.AbortPolicy())</code>: 2 core workers, at most 5 workers, extra workers stop after 10 idle seconds, the queue holds 10 tasks, and AbortPolicy throws when everything is full.</li>
+<li>Every task waits on <code>release.await()</code>, so no task finishes while main is submitting. This makes the pool and queue sizes easy to see.</li>
+<li>The loop submits 20 tasks with <code>pool.execute()</code> and prints <code>Accepted</code> with <code>getPoolSize()</code> and <code>getQueue().size()</code>.</li>
+<li>A full pool throws <code>RejectedExecutionException</code>, which prints <code>Rejected</code> and the task number.</li>
+<li>In <code>finally</code>, <code>release.countDown()</code> lets all accepted tasks run. try-with-resources closes the pool and waits for them.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Tasks 1 and 2: fewer than 2 core workers exist, so the pool creates workers 1 and 2.</li>
+<li>Tasks 3 to 12: the core workers are busy, so the tasks go into the queue until it holds 10.</li>
+<li>Tasks 13 to 15: the queue is full and there are fewer than 5 workers, so the pool creates workers 3, 4 and 5. They run these tasks directly.</li>
+<li>Tasks 16 to 20: the queue is full and there are 5 workers. AbortPolicy rejects them.</li>
+<li>Shutdown: new submissions stop and accepted tasks finish. In the timeline each task takes 1,000 ms. At 1,000 ms tasks 1, 2, 13, 14 and 15 finish and the workers take tasks 3 to 7. At 2,000 ms they take tasks 8 to 12. At 3,000 ms everything is done.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Accepted 1 | workers=1 queue=0</code> and <code>Accepted 2 | workers=2 queue=0</code>: core workers were created.</li>
+<li><code>Accepted 3 | workers=2 queue=1</code> up to <code>Accepted 12 | workers=2 queue=10</code>: the queue fills.</li>
+<li><code>Accepted 13 | workers=3 queue=10</code> to <code>Accepted 15 | workers=5 queue=10</code>, then <code>Rejected 16</code> to <code>Rejected 20</code>.</li>
+<li>There are 15 <code>Ran</code> lines. <code>Ran 13 on pool-1-thread-3</code> shows that task 13 got a new worker before the queued tasks 3 to 12 ran.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Order: core workers, then the queue, then extra workers up to the maximum, then the rejection policy.</li>
+<li>Extra workers are created only when the queue is full. With an unbounded queue the maximum size never matters.</li>
+<li>With core 2, maximum 4, queue 2 and 7 tasks: tasks 1–2 get core workers, 3–4 queue, 5–6 get new workers, and task 7 is rejected under AbortPolicy (under CallerRunsPolicy the submitting thread runs it).</li>
+</ul>
+</div>
 <p><img src="../diagrams/fixed-pool.png"
 alt="Two active workers and eight queued tasks" /></p>
 <p><img src="../diagrams/executor.png"
@@ -913,11 +1174,62 @@ result with Future.get()</h2>
 <pre class="java"><code>Future&lt;Integer&gt; tax = pool.submit(() -&gt; calculateTax());
 Future&lt;Integer&gt; fee = pool.submit(() -&gt; calculateFee());
 int total = 1_000 + tax.get() + fee.get();</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> Compare <a
-href="../simulator.html#callable/Submit%20both%20first">submitting both tasks
-first</a> with <a
-href="../simulator.html#callable/Get%20before%20second%20submission">waiting before
-submitting the second task</a>.</p>
+<div class="example">
+<h4 id="example-submit-both-first">Example: Submit both tasks, then call get()</h4>
+<p><strong>Question:</strong> Both tasks are submitted before the first <code>get()</code>. When does the bill print?</p>
+<div class="sim" data-sim="#callable/Submit%20both%20first" data-title="Submit both tasks, then call get()"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>Executors.newFixedThreadPool(2)</code> gives two worker threads. try-with-resources closes the pool at the end.</li>
+<li><code>tax</code> sleeps 2,000 ms and returns 50. <code>fee</code> sleeps 3,000 ms and returns 100.</li>
+<li><code>pool.submit()</code> returns a <code>Future</code> immediately. The task runs on a worker.</li>
+<li><code>base + tax.get() + fee.get()</code>: each <code>get()</code> blocks main until that result is ready.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: both tasks are submitted and start on the two workers. main reaches <code>tax.get()</code> and waits.</li>
+<li>2,000 ms: tax returns ₹50. main moves to <code>fee.get()</code>, which is still running.</li>
+<li>3,000 ms: the fee returns ₹100. main adds the bill: ₹1,150.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>1150</code> = 1,000 + 50 + 100.</li>
+<li>It prints after about 3 seconds, not 5, because both tasks ran at the same time. The total wait equals the slower task.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Submit all independent work first, then call <code>get()</code>.</li>
+<li><code>get()</code> blocks. In real code use <code>get(timeout, unit)</code> so a stuck task cannot block forever.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-get-before-second-submission">Example: Call get() before submitting the second task</h4>
+<p><strong>Question:</strong> When does the second task get submitted?</p>
+<div class="sim" data-sim="#callable/Get%20before%20second%20submission" data-title="Call get() before submitting the second task"></div>
+<p class="label">What the code does</p>
+<ul>
+<li>The pool still has two workers.</li>
+<li><code>pool.submit(...).get()</code> is chained on one line. main waits for the tax result before it moves to the next line.</li>
+<li>Only then does main submit the fee task, and it waits for that result too.</li>
+<li><code>1000 + tax + fee</code> is printed at the end.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: main submits the tax task and immediately calls <code>get()</code>. The fee task is not submitted yet.</li>
+<li>2,000 ms: tax returns ₹50. Only now can main submit the fee task.</li>
+<li>5,000 ms: the fee returns ₹100. The bill is ₹1,150.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>1150</code>: the same result as before.</li>
+<li>It prints after about 5 seconds (2 + 3), because the tasks ran one after the other. The second worker was idle the whole time.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>More threads do not help if you call <code>get()</code> between submissions.</li>
+<li><code>submit(...).get()</code> on one line is the same as running the task on the calling thread, plus overhead.</li>
+</ul>
+</div>
 <p><img src="../diagrams/callable.png"
 alt="Parallel and sequential Future.get timelines for a bill" /></p>
 <ul>
@@ -975,8 +1287,7 @@ in each mode.</p>
 <li>Executor close still waits for any accepted task that is running.</li>
 <li>In an interview, explain how submitting both tasks before the first get makes overlap possible.</li>
 </ul>
-<p><a href="../simulator.html#callable/Submit%20both%20first">Replay
-the Callable timeline</a></p>
+<p><a href="#example-submit-both-first">Replay the Callable timeline</a> in the example above.</p>
 <h3 id="wait-for-a-group-with-invokeall">Wait for a group with
 invokeAll</h3>
 <pre class="java"><code>List&lt;Future&lt;Integer&gt;&gt; results = executor.invokeAll(List.of(tax, tip, discount));
@@ -1020,20 +1331,67 @@ public class PaymentFutureDemo {
         }
     }
 }</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a
-href="../simulator.html#future/Compose%20then%20apply">Follow the ID into the
-dependent lookup. Which stage runs if the lookup throws?</a> Use
-<strong>Next step</strong> to reveal what happens.</p>
+<div class="example">
+<h4 id="example-compose-then-apply">Example: thenCompose, then thenApply</h4>
+<p><strong>Question:</strong> Follow the ID into the dependent lookup. Which stage runs if the lookup throws?</p>
+<div class="sim" data-sim="#future/Compose%20then%20apply" data-title="thenCompose, then thenApply"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>CompletableFuture.supplyAsync(() -&gt; 123, pool)</code>: the first stage returns order ID 123 on the pool.</li>
+<li><code>thenCompose(id -&gt; CompletableFuture.supplyAsync(...))</code>: the next step needs the ID and returns another future. <code>thenCompose</code> flattens it, so you get <code>CompletableFuture&lt;String&gt;</code>, not a future inside a future.</li>
+<li><code>thenApply(status -&gt; "Payment: " + status)</code>: changes the value once it is ready.</li>
+<li><code>exceptionally(error -&gt; "Payment status unavailable")</code>: runs only if an earlier stage failed, and gives a fallback value.</li>
+<li><code>result.join()</code> waits for the whole chain and returns the final value.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: fetch the ID. The payment lookup needs this result.</li>
+<li>1,000 ms: the ID is ready. <code>thenCompose</code> starts the payment lookup. Its callback returns a payment future that is still pending.</li>
+<li>3,000 ms: the payment future completes. <code>thenApply</code> formats the value and <code>join()</code> reads it.</li>
+<li>There was no error, so <code>exceptionally</code> is skipped. If the lookup threw, <code>thenApply</code> would be skipped and <code>exceptionally</code> would return <code>Payment status unavailable</code>.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Payment: paid for order 123</code>: the ID 123 went into the lookup, and <code>thenApply</code> added <code>Payment: </code>.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li><code>thenApply</code> = transform a value. <code>thenCompose</code> = start a dependent async step. <code>exceptionally</code> = fallback on failure.</li>
+<li>An exception skips the normal stages until it reaches a handler such as <code>exceptionally</code>.</li>
+</ul>
+</div>
 <p><img src="../diagrams/future.png"
 alt="Independent and dependent CompletableFuture stages" /></p>
 <p><strong>Example.</strong> Combine the bill components.</p>
 <pre class="java"><code>CompletableFuture&lt;Integer&gt; total = taxFuture.thenCombine(
         feeFuture, (tax, fee) -&gt; 1_000 + tax + fee);
 System.out.println(total.join());</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a
-href="../simulator.html#future/Combine%20tax%20and%20fees">Tax finishes first. At what
-point can thenCombine calculate the bill?</a> Use <strong>Next
-step</strong> to reveal what happens.</p>
+<div class="example">
+<h4 id="example-combine-tax-and-fees">Example: Combine two results with thenCombine</h4>
+<p><strong>Question:</strong> Tax finishes first. At what point can <code>thenCombine</code> calculate the bill?</p>
+<div class="sim" data-sim="#future/Combine%20tax%20and%20fees" data-title="Combine two results with thenCombine"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>tax</code> and <code>fee</code> are two independent <code>supplyAsync</code> calls on the same two-thread pool. They return 50 and 100.</li>
+<li><code>tax.thenCombine(fee, (a, b) -&gt; 1000 + a + b)</code>: the function runs only when <strong>both</strong> futures have completed. <code>a</code> is the tax and <code>b</code> is the fee.</li>
+<li><code>join()</code> waits for the combined result and prints it.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: both suppliers are submitted to the two-worker executor.</li>
+<li>2,000 ms (in the timeline): tax completes. The combination still needs the fee, so nothing happens yet.</li>
+<li>3,000 ms: the fee completes. <code>thenCombine</code> calculates ₹1,150 and <code>join()</code> returns.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>1150</code> = 1,000 + 50 + 100. It can be calculated only after the slower future finishes.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Use <code>thenCombine</code> for two independent results. Use <code>allOf</code> for many.</li>
+<li>The combine step waits for both inputs, not just the first.</li>
+</ul>
+</div>
 <table>
 <thead>
 <tr class="header">
@@ -1153,10 +1511,91 @@ public class ReminderDemo {
         }
     }
 }</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a
-href="../simulator.html#scheduling/Cancel%20reminder">Cancel the payment reminder</a>,
-then compare <a href="../simulator.html#scheduling/Fixed%20rate">fixed rate</a> with
-<a href="../simulator.html#scheduling/Fixed%20delay">fixed delay</a>.</p>
+<div class="example">
+<h4 id="example-cancel-reminder">Example: Cancel a reminder before it runs</h4>
+<p><strong>Question:</strong> Will the reminder run if payment arrives at 500 ms?</p>
+<div class="sim" data-sim="#scheduling/Cancel%20reminder" data-title="Cancel a reminder before it runs"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>Executors.newSingleThreadScheduledExecutor()</code> creates one scheduler thread.</li>
+<li><code>scheduler.schedule(() -&gt; System.out.println("Reminder"), 2, TimeUnit.SECONDS)</code> plans the reminder for 2 seconds later and returns a <code>ScheduledFuture</code>.</li>
+<li>A second task, scheduled for 500 ms, stands for the payment arriving. It calls <code>reminder.cancel(false)</code> and prints the result.</li>
+<li><code>.get()</code> on that second task makes main wait until the cancel has happened.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: the reminder is scheduled. It is due in 2 seconds.</li>
+<li>500 ms: payment received. <code>cancel(false)</code> succeeds because the reminder has not started.</li>
+<li>2,000 ms: the scheduled time passes. The canceled reminder does not run.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Canceled: true</code>: the cancel happened before the task started.</li>
+<li><code>Reminder</code> is never printed.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Canceling a task that has not started means it never runs.</li>
+<li><code>cancel()</code> returns <code>false</code> if the task already finished or was already canceled.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-fixed-rate">Example: scheduleAtFixedRate with a 500 ms check</h4>
+<p><strong>Question:</strong> The check takes 500 ms. Predict when the next run starts.</p>
+<div class="sim" data-sim="#scheduling/Fixed%20rate" data-title="scheduleAtFixedRate with a 500 ms check"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>boolean fixedRate = true</code> picks <code>scheduler.scheduleAtFixedRate(task, 0, 1, TimeUnit.SECONDS)</code>: start now, then every 1 second.</li>
+<li>The task prints how many ms have passed since <code>start</code>, then sleeps 500 ms to act like real work.</li>
+<li><code>done</code> is a <code>CountDownLatch(3)</code>. Each run counts it down once.</li>
+<li>main waits up to 8 seconds with <code>done.await(...)</code>, prints whether three runs completed, then calls <code>future.cancel(false)</code> to stop the schedule.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: the first check starts (500 ms of work).</li>
+<li>500 ms: the check finishes. The period is counted from the scheduled start, not the finish.</li>
+<li>1,000 ms: the next check starts, 1,000 ms after the previous start.</li>
+<li>2,000 ms: the third check starts. When it finishes, the latch reaches zero.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Start at 0 ms</code>, <code>Start at 1000 ms</code>, <code>Start at 2000 ms</code>: starts are 1 second apart.</li>
+<li><code>Completed three runs: true</code>: the latch reached zero within 8 seconds.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Fixed rate = start to start.</li>
+<li>If one run takes longer than the period, the next run starts late. Runs of the same task never overlap.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-fixed-delay">Example: scheduleWithFixedDelay with a 500 ms check</h4>
+<p><strong>Question:</strong> The check takes 500 ms. Predict when the next run starts.</p>
+<div class="sim" data-sim="#scheduling/Fixed%20delay" data-title="scheduleWithFixedDelay with a 500 ms check"></div>
+<p class="label">What the code does</p>
+<ul>
+<li>Same program, but <code>boolean fixedRate = false</code> picks <code>scheduler.scheduleWithFixedDelay(task, 0, 1, TimeUnit.SECONDS)</code>.</li>
+<li>The 1-second delay is counted from the moment a run <strong>finishes</strong>.</li>
+<li>The task still prints its start time and sleeps 500 ms. The latch still waits for three runs.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: the first check starts (500 ms of work).</li>
+<li>500 ms: the check finishes. The 1,000 ms delay begins now.</li>
+<li>1,500 ms: the next check starts, 1,500 ms after the previous start.</li>
+<li>3,000 ms: the third check starts (1,500 + 500 + 1,000).</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Start at 0 ms</code>, <code>Start at 1500 ms</code>, <code>Start at 3000 ms</code>: each gap is work time + delay.</li>
+<li><code>Completed three runs: true</code>.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Fixed delay = end to start. Use it when you need a pause between runs, such as polling.</li>
+<li>Fixed rate: 0, 1000, 2000. Fixed delay: 0, 1500, 3000 for the same 500 ms task.</li>
+</ul>
+</div>
 <p><img src="../diagrams/scheduling.png"
 alt="Fixed rate and fixed delay start times with a cancellation example" /></p>
 <p><img src="../diagrams/cancel-running.png"
@@ -1198,8 +1637,38 @@ scheduler.scheduleWithFixedDelay(this::check, 0, 1, TimeUnit.SECONDS);</code></p
 <p>Run those as separate experiments with the same 500 ms check. Predict
 the start times before opening <strong>Fixed rate</strong> or
 <strong>Fixed delay</strong>.</p>
-<p>Now try the <a href="../simulator.html#scheduling/Cancel%20while%20running">Cancel
-while running lab</a>:</p>
+<div class="example">
+<h4 id="example-cancel-while-running">Example: Cancel a task that is already running</h4>
+<p><strong>Question:</strong> At 4 seconds the Future is canceled. Does the running task still set the token at 12 seconds?</p>
+<div class="sim" data-sim="#scheduling/Cancel%20while%20running" data-title="Cancel a task that is already running"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>Executors.newScheduledThreadPool(2)</code> creates the scheduler.</li>
+<li><code>scheduler.schedule(() -&gt; { ... }, 2, TimeUnit.SECONDS)</code>: the task starts after 2 seconds. It counts down <code>started</code>, sleeps 10 seconds, prints <code>Token becomes 1001</code> and returns 1001.</li>
+<li>main calls <code>started.await()</code> so it knows the task is really running, then sleeps 2 more seconds (about 4 seconds in total).</li>
+<li><code>future.cancel(false)</code>: <code>false</code> means do not interrupt a running task. main prints the result.</li>
+<li><code>future.get()</code> throws <code>CancellationException</code>, which prints <code>Future was canceled</code>. Closing the scheduler waits for the running task.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: the Future is pending. The task is scheduled with a 2-second delay.</li>
+<li>2,000 ms: a worker starts the task. It will set the token after 10 seconds of work.</li>
+<li>4,000 ms: <code>cancel(false)</code> succeeds. The Future is canceled and done, so <code>get()</code> throws <code>CancellationException</code>. The running task is not interrupted.</li>
+<li>12,000 ms: the task finishes and prints <code>Token becomes 1001</code>. The Future stays canceled, and its return value is ignored.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Canceled: true</code>: the Future accepted the cancel.</li>
+<li><code>Future was canceled</code>: <code>get()</code> no longer waits for a result.</li>
+<li><code>Token becomes 1001</code> still prints, about 8 seconds later, because <code>cancel(false)</code> does not stop running code.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Canceling a Future changes the Future. It does not stop code that is already running.</li>
+<li><code>cancel(true)</code> sends an interrupt, and the task must check for it. Long tasks with side effects should check for cancellation.</li>
+</ul>
+</div>
+<p>In short:</p>
 <ol>
 <li>The task starts at 2 seconds.</li>
 <li>Cancellation succeeds at 4 seconds.</li>
@@ -1308,13 +1777,89 @@ public class VirtualThreadDemo {
         System.out.println(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) + &quot; ms&quot;);
     }
 }</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> Compare <a
-href="../simulator.html#virtual/Fixed%20pool%2C%20six%20sleeps">six tasks in a fixed
-pool</a> with <a
-href="../simulator.html#virtual/Virtual%20executor%2C%20six%20sleeps">six virtual
-threads</a>. Then try <a
-href="../simulator.html#virtual/Six%20calls%2C%20two%20semaphore%20permits">limiting
-concurrency to two permits</a>.</p>
+<div class="example">
+<h4 id="example-fixed-pool-six-sleeps">Example: Six sleeping tasks on a fixed pool of two</h4>
+<p><strong>Question:</strong> How many groups of one-second waits fit on two workers?</p>
+<div class="sim" data-sim="#virtual/Fixed%20pool%2C%20six%20sleeps" data-title="Six sleeping tasks on a fixed pool of two"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>Executors.newFixedThreadPool(2)</code>: only two platform threads.</li>
+<li>The loop submits six tasks. Each sleeps 1 second, then prints its ID and <code>Thread.currentThread()</code>.</li>
+<li><code>for (var job : jobs) job.get();</code> waits for all six.</li>
+<li>main prints the total time in ms.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: tasks 1 and 2 start on the two workers. Tasks 3 to 6 wait in the queue.</li>
+<li>1,000 ms: tasks 1 and 2 finish. The same two threads start tasks 3 and 4.</li>
+<li>2,000 ms: tasks 5 and 6 start.</li>
+<li>3,000 ms: all six are done.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li>The thread names alternate between <code>pool-1-thread-1</code> and <code>pool-1-thread-2</code>: the same two threads are reused.</li>
+<li><code>3023 ms</code>: three rounds of one second each.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>A sleeping platform thread still uses its worker slot. Pool size limits how many blocking tasks run at once.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-virtual-executor-six-sleeps">Example: Six sleeping tasks on virtual threads</h4>
+<p><strong>Question:</strong> Can six one-second waits overlap without six dedicated platform threads?</p>
+<div class="sim" data-sim="#virtual/Virtual%20executor%2C%20six%20sleeps" data-title="Six sleeping tasks on virtual threads"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>Executors.newVirtualThreadPerTaskExecutor()</code> creates a new virtual thread for every task.</li>
+<li>The six tasks are the same as before: sleep 1 second, then print the ID and the thread.</li>
+<li>When a virtual thread sleeps, it unmounts from its carrier (a platform thread in a ForkJoinPool). The carrier is free to run another virtual thread.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: all six virtual tasks start or become runnable. Each sleeps for one second, and the sleeps overlap.</li>
+<li>1,000 ms: all six can finish.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li>Lines like <code>VirtualThread[#25]/runnable@ForkJoinPool-1-worker-3</code> show the virtual thread ID and the carrier it is running on.</li>
+<li>The order is random because all six finish at about the same time.</li>
+<li><code>1041 ms</code>: one round of waiting, not three.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Virtual threads are cheap. They help with blocking waits (I/O, sleep), not with CPU-heavy work.</li>
+<li>Create one virtual thread per task. Do not pool them.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-six-calls-two-semaphore-permits">Example: Six virtual threads share two permits</h4>
+<p><strong>Question:</strong> How many requests sleep inside the permitted section at once?</p>
+<div class="sim" data-sim="#virtual/Six%20calls%2C%20two%20semaphore%20permits" data-title="Six virtual threads share two permits"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>new Semaphore(2)</code>: only two permits exist.</li>
+<li>Each task calls <code>permits.acquire()</code> before its one-second sleep. If no permit is free, it waits.</li>
+<li><code>permits.release()</code> is in <code>finally</code>, so the permit always comes back.</li>
+<li>Each task still gets its own virtual thread. The semaphore, not the thread count, limits progress.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: tasks 1 and 2 acquire permits. The other four virtual tasks wait for a permit.</li>
+<li>1,000 ms: the first pair releases the permits. Two more calls start.</li>
+<li>2,000 ms: the second pair releases. The last two calls start.</li>
+<li>3,000 ms: all six calls have finished.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li>Tasks finish in three pairs, about one second apart.</li>
+<li><code>3030 ms</code>: three rounds, the same as the fixed pool of two.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Virtual threads remove the thread limit, but a database or API still has limits. Use a <code>Semaphore</code> to cap concurrent calls.</li>
+</ul>
+</div>
 <p><img src="../diagrams/virtual.png"
 alt="Carrier behavior and two-permit semaphore groups" /></p>
 <p>When virtual threads help:</p>
@@ -1518,11 +2063,37 @@ public CompletableFuture&lt;String&gt; inspect() {
     return CompletableFuture.completedFuture(
             Thread.currentThread().getName());
 }</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a
-href="../simulator.html#routing/Virtual%20HTTP%2C%20named%20platform%20pool">Which
-thread runs the HTTP handler, the annotated method, and a further
-supplyAsync supplier?</a> Use <strong>Next step</strong> to reveal what
-happens.</p>
+<div class="example">
+<h4 id="example-virtual-http-named-platform-pool">Example: Which thread runs each stage in Spring</h4>
+<p><strong>Question:</strong> Which thread runs the HTTP handler, the annotated method, and a further <code>supplyAsync</code> supplier?</p>
+<div class="sim" data-sim="#routing/Virtual%20HTTP%2C%20named%20platform%20pool" data-title="Which thread runs each stage in Spring"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>spring.threads.virtual.enabled=true</code>: Tomcat handles each HTTP request on a virtual thread.</li>
+<li><code>@EnableAsync</code> and <code>@Bean("paymentExecutor")</code>: a <code>ThreadPoolTaskExecutor</code> with core 2, max 4, queue 2, thread names starting with <code>payment-</code>, and AbortPolicy.</li>
+<li><code>@Async("paymentExecutor")</code> on <code>process()</code>: when called through the Spring proxy, the method runs on a <code>payment-</code> platform thread. It sleeps 5 seconds.</li>
+<li>Inside it, <code>CompletableFuture.supplyAsync(() -&gt; Thread.currentThread().getName())</code> has no executor argument, so it uses <code>ForkJoinPool.commonPool()</code>.</li>
+<li>The controller calls <code>work.process(id).thenApply(ResponseEntity::ok)</code>. If the pool is full, Spring throws <code>TaskRejectedException</code> and the controller returns 503 with <code>Payment pool full</code>.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Tomcat dispatches the HTTP request on a virtual thread (<code>isVirtual()</code> is true).</li>
+<li>The controller calls <code>process()</code> through the proxy. Spring hands it to <code>paymentExecutor</code>, which picks a platform worker.</li>
+<li>That worker calls <code>supplyAsync</code> without an executor. The supplier runs in the common pool.</li>
+<li>The map with the thread names goes back as the HTTP response.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>"worker":"payment-1"</code>: the <code>@Async</code> method ran on the named pool.</li>
+<li><code>"supplier":"ForkJoinPool.commonPool-worker-1"</code>: the supplier ran in the common pool.</li>
+<li>With 7 requests at once: 4 run (2 core + 2 extra workers), 2 queue, and 1 gets <code>{"error":"Payment pool full"}</code> with HTTP 503.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Each executor decides for itself: the virtual-thread setting changes Tomcat's request threads, not your <code>@Async</code> pool.</li>
+<li><code>supplyAsync</code> without an executor uses the common pool. Pass an executor explicitly when it matters.</li>
+</ul>
+</div>
 <p><img src="../diagrams/routing.png"
 alt="Tomcat, the named async pool, and CompletableFuture executor choices" /></p>
 <ul>

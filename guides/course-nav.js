@@ -28,3 +28,9 @@ phone.addEventListener('change', setSidebarLayout);
 window.addEventListener('hashchange', updateCurrentLesson);
 setSidebarLayout();
 updateCurrentLesson();
+
+// Diagrams are shown small; click one to open it full size.
+for (const img of document.querySelectorAll('article img')) {
+    img.title = 'Click to open full size';
+    img.addEventListener('click', () => window.open(img.src, '_blank'));
+}

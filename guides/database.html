@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Database pools and transactions · Learning Lab</title><link rel="stylesheet" href="guides.css?v=points1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="database" open><summary>Database pools and transactions</summary><details class="unit" open><summary>Connections</summary><a href="#what-does-a-transaction-hold">What a transaction holds</a><a href="#reading-hikaricp-under-load">HikariCP under load</a><a href="#a-connection-pool-is-not-a-thread-pool">Connection pool vs thread pool</a><a href="#size-the-pool-against-the-database">Sizing the pool</a><a href="#match-app-pool-metrics-to-mysql-activity">MySQL diagnostics</a></details><details class="unit"><summary>Transactions</summary><a href="#acid-and-the-difference-between-flush-and-commit">ACID, flush, and commit</a><a href="#isolation-with-concrete-reads">Isolation levels</a><a href="#transaction-propagation">Propagation</a><a href="#when-async-writes-survive-a-caller-rollback">Async writes and rollback</a><a href="#send-an-event-after-the-order-commits">Transaction events</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="spring-boot-database-transactions-and-connection-pools">Spring
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Database pools and transactions · Learning Lab</title><link rel="stylesheet" href="guides.css?v=ex1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="database" open><summary>Database pools and transactions</summary><details class="unit" open><summary>Connections</summary><a href="#what-does-a-transaction-hold">What a transaction holds</a><a href="#reading-hikaricp-under-load">HikariCP under load</a><a href="#a-connection-pool-is-not-a-thread-pool">Connection pool vs thread pool</a><a href="#size-the-pool-against-the-database">Sizing the pool</a><a href="#match-app-pool-metrics-to-mysql-activity">MySQL diagnostics</a></details><details class="unit"><summary>Transactions</summary><a href="#acid-and-the-difference-between-flush-and-commit">ACID, flush, and commit</a><a href="#isolation-with-concrete-reads">Isolation levels</a><a href="#transaction-propagation">Propagation</a><a href="#when-async-writes-survive-a-caller-rollback">Async writes and rollback</a><a href="#send-an-event-after-the-order-commits">Transaction events</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="spring-boot-database-transactions-and-connection-pools">Spring
 Boot database transactions and connection pools</h1>
 <p>Two lab results that look strange until you know where connections and transactions start and end:</p>
 <ul>
@@ -11,9 +11,42 @@ Boot database transactions and connection pools</h1>
 request.</p>
 <pre class="properties"><code>spring.datasource.hikari.maximum-pool-size=2
 spring.datasource.hikari.connection-timeout=1000</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a href="../simulator.html#hikari">Two transactions hold
-both connections for three seconds. When can the third request run
-SQL?</a> Use <strong>Next step</strong> to reveal what happens.</p>
+<div class="example">
+<h4 id="example-hikari-pool-timeout">Example: The third request waits for a pool connection</h4>
+<p><strong>Question:</strong> Two transactions hold both connections for three seconds. When can the third request run SQL?</p>
+<div class="sim" data-sim="#hikari" data-title="The third request waits for a pool connection"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>maximum-pool-size=2</code>: the Hikari pool has only 2 database connections in total.</li>
+<li><code>connection-timeout=1000</code>: a request waits at most 1000 ms for a free connection. After that, Hikari throws an error.</li>
+<li><code>@Transactional</code> on <code>hold()</code>: the transaction borrows a connection when it starts and keeps it until the method returns (commit or rollback).</li>
+<li><code>jdbc.queryForObject("SELECT 1", ...)</code>: a tiny query. It finishes almost at once and returns <code>1</code>.</li>
+<li><code>Thread.sleep(3_000)</code>: the method sleeps 3 seconds inside the transaction. The query is done, but the connection is still held.</li>
+<li>Three requests to <code>/lab/hold</code> are sent at the same time.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>0 ms: Request 1 borrows a connection. Pool: 1 active, 1 idle, 0 pending.</li>
+<li>0 ms: Request 2 borrows the second connection. Pool: 2 active, 0 idle, 0 pending.</li>
+<li>0 ms: Request 3 finds no free connection, so it waits. Pool: 2 active, 0 idle, 1 pending.</li>
+<li>1000 ms: Request 3 reaches its 1000 ms acquisition deadline before SQL could run. It times out.</li>
+<li>3000 ms: Request 1 finishes its transaction and returns its connection.</li>
+<li>3000 ms: Request 2 finishes and returns its connection. Pool: 0 active, 2 idle.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>1 # first request, after ~3 s</code> and <code>1 # second request, after ~3 s</code>: requests 1 and 2 got connections at once, ran <code>SELECT 1</code>, then slept 3 seconds before returning.</li>
+<li><code>HTTP 500 # third request, after ~1 s</code>: request 3 never got a connection. It gave up after the 1 second timeout.</li>
+<li><code>Connection is not available, request timed out after 1001ms (total=2, active=2, idle=0, waiting=0)</code>: at that moment both connections were busy (<code>active=2</code>) and none were free (<code>idle=0</code>).</li>
+<li>The third request never runs SQL. It would need a free connection before 1000 ms, but the first one only comes back at 3000 ms.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>A transaction keeps its connection until commit or rollback, even while the code is sleeping or doing non-database work.</li>
+<li>"Active" counts borrowed connections, including transactions that are idle in application code.</li>
+<li>More threads (even virtual threads) do not raise the database pool limit.</li>
+</ul>
+</div>
 <p><img src="../diagrams/hikari.png"
 alt="Two occupied connections and a third request waiting" /></p>
 <p>What a connection is, and how Spring uses it:</p>
@@ -274,8 +307,7 @@ public class PoolLabService {
 <li>Raise only the acquisition timeout to 4,000 ms.</li>
 <li>Now the waiting pair can borrow connections when the first pair returns them.</li>
 </ol>
-<p><a href="../simulator.html#hikari">Change the pool settings in the
-simulator</a></p>
+<p>Compare with the <a href="#example-hikari-pool-timeout">third request pool example</a> above.</p>
 <p>Then remove <code>@Transactional</code> and repeat:</p>
 <ul>
 <li>The repository call now runs in its own short transaction.</li>
@@ -310,11 +342,35 @@ public void createOrder(Order order) {
     orderRepo.saveAndFlush(order);
     throw new IllegalStateException(&quot;Rollback demo&quot;);
 }</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a
-href="../simulator.html#transaction/One%20transaction">Will the order exist after the
-rollback even though the SQL log shows INSERT?</a> Choose <strong>One
-transaction</strong>. Use <strong>Next step</strong> to reveal what
-happens.</p>
+<div class="example">
+<h4 id="example-one-transaction-rollback">Example: INSERT is sent, then the transaction rolls back</h4>
+<p><strong>Question:</strong> Will the order exist after the rollback even though the SQL log shows INSERT?</p>
+<div class="sim" data-sim="#transaction/One%20transaction" data-title="INSERT is sent, then the transaction rolls back"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>Writes.insert(id)</code> runs <code>INSERT INTO lab_write(id) VALUES (?)</code>. It has no <code>@Transactional</code> of its own.</li>
+<li><code>OrderRun.run()</code> has <code>@Transactional</code>. Spring starts one transaction (and borrows one connection) when <code>run()</code> starts.</li>
+<li><code>writes.insert(1)</code> and <code>writes.insert(2)</code> run inside that same transaction, because <code>insert</code> just joins the caller's transaction.</li>
+<li><code>throw new IllegalStateException("Force caller rollback")</code>: a runtime exception leaves <code>run()</code>. Spring rolls the transaction back.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: Spring begins the transaction and acquires a connection. Both inserts will take part in this one transaction.</li>
+<li>Step 1: The INSERT statements are sent to the database (this is what a flush does). They are not committed yet, so the transaction can still roll back.</li>
+<li>Step 2: The method throws. Spring rolls back, which undoes both writes, and returns the connection to the pool.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>java.lang.IllegalStateException: Force caller rollback</code>: the exception from <code>run()</code> reaches the caller.</li>
+<li><code>-- Empty set: both inserts rolled back with the caller</code>: the rows were sent but never committed, so the rollback removed them.</li>
+<li>Seeing INSERT in the SQL log only means the SQL was sent. It does not mean the row is saved for good.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Flush sends SQL. Commit makes it durable. Only commit makes changes permanent.</li>
+<li>A transaction is all or nothing: every write inside it commits together or rolls back together.</li>
+</ul>
+</div>
 <p><img src="../diagrams/transaction.png"
 alt="Flush sends SQL and rollback may still undo it" /></p>
 <ul>
@@ -358,9 +414,63 @@ START TRANSACTION;
 SELECT price FROM lab_order WHERE id = 123;
 -- Session B updates the price to 120 and commits
 -- Session A repeats its SELECT before committing</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a href="../simulator.html#isolation">Predict whether A
-sees 100 or 120 under each isolation level.</a> Use <strong>Next
-step</strong> to reveal what happens.</p>
+<div class="example">
+<h4 id="example-isolation-read-committed">Example: READ COMMITTED sees the new price</h4>
+<p><strong>Question:</strong> Predict whether A sees 100 or 120 under READ COMMITTED.</p>
+<div class="sim" data-sim="#isolation/READ%20COMMITTED" data-title="READ COMMITTED sees the new price"></div>
+<p class="label">What the code does</p>
+<ul>
+<li>Setup: creates <code>lab_order</code> (InnoDB) and puts row <code>id = 123</code> with <code>price = 100</code>.</li>
+<li>Session A: <code>SET TRANSACTION ISOLATION LEVEL READ COMMITTED</code>, then <code>START TRANSACTION</code> and the first <code>SELECT price</code>.</li>
+<li>Session B, while A is still open: <code>UPDATE lab_order SET price = 120</code> and <code>COMMIT</code>.</li>
+<li>Back in session A: the same <code>SELECT price</code> runs again, still inside A's open transaction. Then A commits.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: A reads price 100. Transaction A has started.</li>
+<li>Step 1: B changes the price to 120 and commits. The new price is now committed.</li>
+<li>Step 2: A reads again. Under READ COMMITTED each read sees the latest committed data, so A sees 120.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>price: 100</code> (first SELECT): B had not changed anything yet.</li>
+<li><code>price: 120</code> (after B commits): READ COMMITTED lets a fresh read see another transaction's commit.</li>
+<li>The same query in the same transaction gave two different answers. This is called a nonrepeatable read.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>READ COMMITTED: you never see uncommitted data, but a repeated read can change.</li>
+<li>Nonrepeatable read = same row, read twice in one transaction, different values.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-isolation-repeatable-read">Example: REPEATABLE READ keeps the old price</h4>
+<p><strong>Question:</strong> Predict whether A sees 100 or 120 under REPEATABLE READ.</p>
+<div class="sim" data-sim="#isolation/REPEATABLE%20READ" data-title="REPEATABLE READ keeps the old price"></div>
+<p class="label">What the code does</p>
+<ul>
+<li>Same setup and same steps as the READ COMMITTED example.</li>
+<li>The only change: session A runs <code>SET TRANSACTION ISOLATION LEVEL REPEATABLE READ</code> before <code>START TRANSACTION</code>.</li>
+<li>Session B still updates the price to 120 and commits while A is open.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: A reads price 100. A establishes its consistent snapshot.</li>
+<li>Step 1: B changes the price to 120 and commits on its own.</li>
+<li>Step 2: A repeats its snapshot read. It still sees 100 in this model.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>price: 100</code> (first SELECT): the value before B's change.</li>
+<li><code>price: 100</code> (after B commits): A keeps reading from its own snapshot, so B's commit is not visible to A's plain SELECT.</li>
+<li>After A commits, a new transaction would see 120.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>REPEATABLE READ: plain reads in one transaction keep returning the same values (snapshot reads).</li>
+<li>Locking reads (for example <code>SELECT ... FOR UPDATE</code>) and different database engines have extra rules.</li>
+</ul>
+</div>
 <p><img src="../diagrams/isolation.png"
 alt="Two price reads across two isolation levels" /></p>
 <p>Three read problems to know:</p>
@@ -423,11 +533,37 @@ record.</p>
 public void saveAudit(String orderId) {
     auditRepository.save(new Audit(orderId));
 }</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a
-href="../simulator.html#propagation/REQUIRES_NEW">Predict which rows remain after
-outer rollback. Then picture the same call with only one pool
-connection.</a> Choose <strong>REQUIRES_NEW</strong>. Use <strong>Next
-step</strong> to reveal what happens.</p>
+<div class="example">
+<h4 id="example-propagation-requires-new">Example: REQUIRES_NEW audit survives the outer rollback</h4>
+<p><strong>Question:</strong> Predict which rows remain after outer rollback. Then picture the same call with only one pool connection.</p>
+<div class="sim" data-sim="#propagation/REQUIRES_NEW" data-title="REQUIRES_NEW audit survives the outer rollback"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>OrderService.run()</code> has <code>@Transactional</code>. It starts the outer transaction and inserts row <code>1</code> (the order).</li>
+<li>It then calls <code>audit.audit()</code> on a separate bean, <code>AuditService</code>. Calling another bean goes through the Spring proxy, so the propagation setting is applied.</li>
+<li><code>audit()</code> has <code>@Transactional(propagation = Propagation.REQUIRES_NEW)</code>. Spring pauses (suspends) the outer transaction and starts a brand new one.</li>
+<li>Inside the new transaction, <code>audit()</code> inserts row <code>2</code> (the audit) and returns, so its transaction commits.</li>
+<li>Back in <code>run()</code>: <code>throw new IllegalStateException("Rollback outer transaction")</code> makes the outer transaction roll back.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: The outer transaction borrows connection A. The order write begins.</li>
+<li>Step 1: The outer transaction is suspended. The audit borrows a second connection, B. Connection A stays checked out.</li>
+<li>Step 2: The audit commits. Connection B goes back to the pool.</li>
+<li>Step 3: The outer transaction rolls back. The order is undone. The committed audit remains.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>java.lang.IllegalStateException: Rollback outer transaction</code>: the exception thrown by <code>run()</code>.</li>
+<li><code>-- 2   (the audit committed in its own transaction)</code>: row 2 was already committed in step 2, so the later outer rollback cannot touch it.</li>
+<li>Row 1 is missing because it belonged to the outer transaction, which rolled back in step 3.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>REQUIRES_NEW suspends the caller's transaction and runs an independent one that commits on its own.</li>
+<li>It needs a second connection while the first is still held. With a one-connection pool, it can time out waiting.</li>
+</ul>
+</div>
 <p><img src="../diagrams/propagation.png"
 alt="Transaction connection use and outer rollback outcomes" /></p>
 <table>
@@ -526,8 +662,35 @@ public void insertAudit(String orderId) {
 <li>With Hikari limited to one connection, REQUIRES_NEW can time out.</li>
 <li>Why: the suspended outer transaction already holds the only connection.</li>
 </ul>
-<p><a
-href="../simulator.html#propagation">Step through propagation</a></p>
+<div class="example">
+<h4 id="example-propagation-required">Example: REQUIRED audit rolls back with the caller</h4>
+<p><strong>Question:</strong> Does the inner operation share a connection and rollback with the caller?</p>
+<div class="sim" data-sim="#propagation/REQUIRED" data-title="REQUIRED audit rolls back with the caller"></div>
+<p class="label">What the code does</p>
+<ul>
+<li>Same two beans as the REQUIRES_NEW example. Only the annotation on <code>audit()</code> changes.</li>
+<li><code>OrderService.run()</code> has <code>@Transactional</code>. It starts a transaction and inserts row <code>1</code>.</li>
+<li><code>audit()</code> has <code>@Transactional(propagation = Propagation.REQUIRED)</code>. A transaction is already active, so the audit joins it. No new transaction, no new connection.</li>
+<li><code>audit()</code> inserts row <code>2</code> inside that same shared transaction.</li>
+<li><code>run()</code> then throws <code>IllegalStateException("Rollback outer transaction")</code>.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: The outer transaction borrows connection A. The order write begins.</li>
+<li>Step 1: The audit joins using connection A. Both writes share one transaction.</li>
+<li>Step 2: The outer transaction rolls back. Both writes roll back.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>java.lang.IllegalStateException: Rollback outer transaction</code>: the exception from <code>run()</code>.</li>
+<li><code>-- Empty set: the audit joined the outer transaction</code>: rows 1 and 2 were in one transaction, so one rollback removed both.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>REQUIRED (the default) joins the caller's transaction, or starts one if none exists.</li>
+<li>Joined work shares one connection and one fate: commit together or roll back together.</li>
+</ul>
+</div>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>REQUIRED joins the caller's transaction or starts one; REQUIRES_NEW suspends it and starts an independent one.</li><li>A REQUIRES_NEW audit that commits survives a later outer rollback.</li><li>REQUIRES_NEW needs a second connection, so with a one-connection pool it can time out.</li><li>NESTED uses a savepoint where supported; an outer rollback still undoes it.</li><li>Without a transaction, Spring Data <code>save</code>/<code>saveAll</code> commit on their own and a later exception cannot undo them.</li></ul></div>
 <h2 id="when-async-writes-survive-a-caller-rollback">When async writes
 survive a caller rollback</h2>
@@ -538,11 +701,37 @@ public void createOrder(OrderRequest request) {
     itemService.saveAsync(request.items());
     throw new IllegalStateException(&quot;Fail order&quot;);
 }</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a
-href="../simulator.html#transaction/Async%20items">Predict which write can survive
-when the item repository uses its own worker transaction.</a> Choose
-<strong>Async items</strong>. Use <strong>Next step</strong> to reveal
-what happens.</p>
+<div class="example">
+<h4 id="example-async-items-survive">Example: The async write survives the caller rollback</h4>
+<p><strong>Question:</strong> Predict which write can survive when the item repository uses its own worker transaction.</p>
+<div class="sim" data-sim="#transaction/Async%20items" data-title="The async write survives the caller rollback"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>OrderRun.run()</code> has <code>@Transactional</code>. It inserts row <code>1</code> (the order) in the caller's transaction on the HTTP thread.</li>
+<li><code>Writes.insert(2)</code> has <code>@Async</code> and <code>@Transactional</code>. <code>@Async</code> runs it on a different worker thread, and <code>@Transactional</code> gives that worker its own transaction.</li>
+<li>A Spring transaction is tied to the thread that started it. The worker thread cannot see the caller's transaction, so it does not join it.</li>
+<li><code>.join()</code> makes the caller wait until the worker has finished (and committed) row 2.</li>
+<li>Then <code>run()</code> throws <code>IllegalStateException("Force caller rollback")</code>, so the caller's transaction rolls back.</li>
+<li><code>@EnableAsync</code> must be on your configuration, or <code>@Async</code> has no effect.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: The HTTP transaction saves the order (row 1). The worker starts independently.</li>
+<li>Step 1: The async worker inserts row 2 and commits. The caller's transaction does not propagate to the worker.</li>
+<li>Step 2: The caller rolls back. Row 1 is undone. The committed row 2 remains.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>java.lang.IllegalStateException: Force caller rollback</code>: the exception from <code>run()</code>.</li>
+<li><code>-- 2   (the async insert committed on its own worker; row 1 rolled back)</code>: row 2 was committed by the worker's own transaction before the caller failed.</li>
+<li>The demo assumes the two inserts are independent (no enforced dependency that blocks the worker).</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Transactions do not cross threads. <code>@Async</code> work runs in a separate transaction.</li>
+<li>A caller rollback cannot undo what an async worker already committed. This can leave items without their order.</li>
+</ul>
+</div>
 <p><img src="../diagrams/async-writes.png"
 alt="Order rollback and separate worker commit" /></p>
 <p>What happened in my order experiment:</p>
@@ -566,10 +755,64 @@ order commits</h2>
 public void notifyKitchen(OrderCreatedEvent event) {
     System.out.println(&quot;Kitchen notified for &quot; + event.orderId());
 }</code></pre>
-<p class="try-exercise"><strong>Try it.</strong> <a href="../simulator.html#listener/Commit">Publish the
-same event in commit and rollback runs. Which listeners fire?</a> Choose
-<strong>Commit</strong>. Use <strong>Next step</strong> to reveal what
-happens.</p>
+<div class="example">
+<h4 id="example-listener-commit">Example: Which listeners fire when the order commits</h4>
+<p><strong>Question:</strong> Publish the event in a run that commits. Which listeners fire?</p>
+<div class="sim" data-sim="#listener/Commit" data-title="Which listeners fire when the order commits"></div>
+<p class="label">What the code does</p>
+<ul>
+<li><code>placeOrder()</code> has <code>@Transactional</code>. It inserts row <code>1</code> and then calls <code>events.publishEvent(new OrderCreated(1))</code> inside the transaction.</li>
+<li>In this run, <code>placeOrder()</code> returns normally, so Spring commits.</li>
+<li>Four <code>@TransactionalEventListener</code> methods listen for <code>OrderCreated</code>, each on a different phase: <code>BEFORE_COMMIT</code>, <code>AFTER_COMMIT</code>, <code>AFTER_ROLLBACK</code>, <code>AFTER_COMPLETION</code>.</li>
+<li>A transactional listener does not run when the event is published. It is registered and waits for its phase of the transaction.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: The event is published. Transactional listeners register for their phase. (A plain <code>@EventListener</code> would run right now.)</li>
+<li>Step 1: BEFORE_COMMIT: Spring begins committing, and <code>beforeCommit</code> runs.</li>
+<li>Step 2: The database commits. AFTER_COMMIT and AFTER_COMPLETION are now eligible, so <code>committed</code> and <code>completed</code> run.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Before commit</code>: printed in step 1, just before the commit.</li>
+<li><code>Committed 1</code>: printed after the commit succeeded (event id 1).</li>
+<li><code>Completed</code>: AFTER_COMPLETION runs after commit or rollback, so it runs here too.</li>
+<li>No <code>Rolled back</code> line: AFTER_ROLLBACK only fires on rollback. The phase names do not set the order between the AFTER_COMMIT and AFTER_COMPLETION listeners.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>Use AFTER_COMMIT for side effects (like telling the kitchen) that must only happen once the data is really saved.</li>
+<li>BEFORE_COMMIT runs inside the transaction and can still stop the commit by throwing.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-listener-rollback">Example: Which listeners fire when the order rolls back</h4>
+<p><strong>Question:</strong> Publish the same event, but the method throws. Which listeners fire?</p>
+<div class="sim" data-sim="#listener/Rollback" data-title="Which listeners fire when the order rolls back"></div>
+<p class="label">What the code does</p>
+<ul>
+<li>Same <code>OrderService</code> and the same four listeners as the commit example.</li>
+<li>The only change: after <code>publishEvent(new OrderCreated(1))</code>, <code>placeOrder()</code> throws <code>IllegalStateException("Force rollback")</code>.</li>
+<li>Because the exception leaves the <code>@Transactional</code> method, Spring rolls back instead of committing.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: The event is published. Transactional listeners register. (A plain listener could already have run.)</li>
+<li>Step 1: The method throws before any commit attempt. The transaction rolls back. BEFORE_COMMIT never runs.</li>
+<li>Step 2: Completion callbacks: AFTER_ROLLBACK and AFTER_COMPLETION run. AFTER_COMMIT does not.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Rolled back 1</code>: the AFTER_ROLLBACK listener for event id 1.</li>
+<li><code>Completed</code>: AFTER_COMPLETION runs on rollback too.</li>
+<li><code>java.lang.IllegalStateException: Force rollback</code>: the original exception still reaches the caller.</li>
+<li>No <code>Before commit</code> and no <code>Committed 1</code>: there was no commit, so the kitchen is never told about the failed order.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li>AFTER_COMMIT fires only on commit. AFTER_ROLLBACK fires only on rollback. AFTER_COMPLETION fires on either.</li>
+</ul>
+</div>
 <p><img src="../diagrams/listener.png"
 alt="Transaction listener phases on commit and rollback" /></p>
 <ul>
@@ -651,8 +894,7 @@ public void notifyKitchen(OrderCreatedEvent event) {
 <li>A plain synchronous EventListener can print during publication in both runs.</li>
 <li>The AFTER_COMMIT kitchen log is expected only on commit.</li>
 </ul>
-<p><a href="../simulator.html#listener">Replay the event
-timelines</a></p>
+<p>Compare with the <a href="#example-listener-commit">commit</a> and <a href="#example-listener-rollback">rollback</a> listener examples above.</p>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>A plain EventListener runs at publish time; a TransactionalEventListener runs at its transaction phase.</li><li>AFTER_COMMIT fires only on commit; AFTER_ROLLBACK only on rollback; AFTER_COMPLETION on either.</li><li>BEFORE_COMMIT can still stop the commit by throwing.</li><li>Database writes from an after-commit callback need a new transaction.</li><li>In-process events are lost if the app crashes after commit; use an outbox for guaranteed delivery.</li></ul></div>
 <h2 id="more-experiments">More experiments</h2>
 <table>

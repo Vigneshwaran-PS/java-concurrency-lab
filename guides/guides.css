@@ -82,3 +82,7 @@ th{background:#edf3f4}
 .key-points ul{margin:0;padding-left:20px}
 .key-points li{margin:4px 0}
 article li{margin:4px 0;line-height:1.55}
+article img{display:block;width:100%;max-width:640px;margin:18px auto;cursor:zoom-in}
+.example{margin:28px 0;padding:18px 20px;border:1px solid var(--line);border-radius:14px;background:#fbfdfd}
+.example>h3,.example>h4{margin-top:0}
+.example .label{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#23816d;margin:18px 0 6px}
