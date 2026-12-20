@@ -24,22 +24,7 @@ Spring Boot threads, executors, and scheduling</h1>
 <li><strong>Stack</strong> = each thread’s own space for method calls and local variables.</li>
 <li><strong>Heap</strong> = where Java objects live. Threads in the same JVM share the heap.</li>
 </ul>
-<figure class="diagram">
-<svg viewBox="0 0 800 216" width="800" role="img" aria-labelledby="t01-all-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif">
-<title id="t01-all-t">Separate Java and MySQL processes, each with its own memory and threads</title>
-<defs><marker id="t01-all-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs>
-<g fill="#f3f8f8" stroke="#b9cfd3"><rect x="12" y="12" width="380" height="190" rx="14"/><rect x="408" y="12" width="380" height="190" rx="14"/></g>
-<g text-anchor="middle" fill="#17323b"><text x="202" y="43" font-size="19" font-weight="700">Java app process</text><text x="598" y="43" font-size="19" font-weight="700">MySQL server process</text></g>
-<rect x="28" y="58" width="348" height="36" rx="8" fill="#e6eefb" stroke="#aac3ee"/>
-<rect x="424" y="58" width="348" height="36" rx="8" fill="#e6eefb" stroke="#aac3ee"/>
-<g text-anchor="middle" font-size="15" fill="#17323b"><text x="202" y="81">Shared Java heap</text><text x="598" y="81">MySQL server memory</text></g>
-<g fill="#e6f6ee" stroke="#2ab67a"><rect x="28" y="119" width="166" height="62" rx="8"/><rect x="210" y="119" width="166" height="62" rx="8"/><rect x="424" y="119" width="166" height="62" rx="8"/><rect x="606" y="119" width="166" height="62" rx="8"/></g>
-<g stroke="#5a6f76" marker-end="url(#t01-all-ah)"><path d="M111 115V98"/><path d="M293 115V98"/><path d="M507 115V98"/><path d="M689 115V98"/></g>
-<g text-anchor="middle" font-size="15" fill="#17323b" font-weight="600"><text x="111" y="145">Main thread</text><text x="293" y="145">Worker thread</text><text x="507" y="145">Query thread</text><text x="689" y="145">Background thread</text></g>
-<g text-anchor="middle" font-size="13" fill="#5a6f76"><text x="111" y="164">Own stack</text><text x="293" y="164">Own stack</text><text x="507" y="164">Own stack</text><text x="689" y="164">Own stack</text></g>
-</svg>
-<figcaption>Each process has its own memory. Threads inside a process can share that process’s memory.</figcaption>
-</figure>
+
 <h3 id="cores-os-threads-and-scheduling">Cores, OS threads and the scheduler</h3>
 <ul>
 <li>A <strong>CPU core</strong> executes instructions. One core runs one thread at any instant.</li>
@@ -83,6 +68,22 @@ Spring Boot threads, executors, and scheduling</h1>
 <li>So the OS, not the JVM, decides when your Java thread gets a core.</li>
 </ul>
 
+<figure class="diagram">
+<svg viewBox="0 0 800 216" width="800" role="img" aria-labelledby="t01-all-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif">
+<title id="t01-all-t">Separate Java and MySQL processes, each with its own memory and threads</title>
+<defs><marker id="t01-all-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs>
+<g fill="#f3f8f8" stroke="#b9cfd3"><rect x="12" y="12" width="380" height="190" rx="14"/><rect x="408" y="12" width="380" height="190" rx="14"/></g>
+<g text-anchor="middle" fill="#17323b"><text x="202" y="43" font-size="19" font-weight="700">Java app process</text><text x="598" y="43" font-size="19" font-weight="700">MySQL server process</text></g>
+<rect x="28" y="58" width="348" height="36" rx="8" fill="#e6eefb" stroke="#aac3ee"/>
+<rect x="424" y="58" width="348" height="36" rx="8" fill="#e6eefb" stroke="#aac3ee"/>
+<g text-anchor="middle" font-size="15" fill="#17323b"><text x="202" y="81">Shared Java heap</text><text x="598" y="81">MySQL server memory</text></g>
+<g fill="#e6f6ee" stroke="#2ab67a"><rect x="28" y="119" width="166" height="62" rx="8"/><rect x="210" y="119" width="166" height="62" rx="8"/><rect x="424" y="119" width="166" height="62" rx="8"/><rect x="606" y="119" width="166" height="62" rx="8"/></g>
+<g stroke="#5a6f76" marker-end="url(#t01-all-ah)"><path d="M111 115V98"/><path d="M293 115V98"/><path d="M507 115V98"/><path d="M689 115V98"/></g>
+<g text-anchor="middle" font-size="15" fill="#17323b" font-weight="600"><text x="111" y="145">Main thread</text><text x="293" y="145">Worker thread</text><text x="507" y="145">Query thread</text><text x="689" y="145">Background thread</text></g>
+<g text-anchor="middle" font-size="13" fill="#5a6f76"><text x="111" y="164">Own stack</text><text x="293" y="164">Own stack</text><text x="507" y="164">Own stack</text><text x="689" y="164">Own stack</text></g>
+</svg>
+<figcaption>Each process has its own memory. Threads inside a process can share that process’s memory.</figcaption>
+</figure>
 <h3 id="concurrency-and-parallelism">Concurrency and parallelism</h3>
 <ul>
 <li><strong>Concurrency</strong> = how many tasks are in progress at once (dealing with many things).</li>
