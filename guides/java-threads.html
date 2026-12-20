@@ -147,6 +147,8 @@ worker-1 finished, main ends</code></pre>
 <li>After <code>start()</code>, main and worker-1 run at the same time, so the first two lines can come in either order. In one of my three runs, "Task runs on worker-1" printed first.</li>
 <li>"worker-1 finished, main ends" is always last, because main prints it only after <code>join()</code> returns.</li>
 </ul>
+<p class="label">Step through it: Start and join</p>
+<div class="sim" data-sim="#start/Start%20and%20join" data-title="Start a worker, then wait for it"></div>
 </div>
 <h3 id="run-versus-start">run() versus start()</h3>
 <ul>
@@ -200,6 +202,8 @@ Second start(): IllegalThreadStateException</code></pre>
 <li>"After start" can print before "Inside: Thread-0": <code>start()</code> returns at once and the two threads race.</li>
 <li>A thread that has already been started cannot be started again, even after it has finished.</li>
 </ul>
+<p class="label">Step through it: start() vs run()</p>
+<div class="sim" data-sim="#start/start%28%29%20vs%20run%28%29" data-title="Call run(), then start(), then start() again"></div>
 </div>
 <div class="example">
 <h4 id="example-onboarding-in-parallel">Example: Three onboarding steps on three threads</h4>
@@ -393,7 +397,7 @@ Onboarding failed: email done = false</code></pre>
 <div class="example">
 <h4 id="example-daemon-and-join">Example: Daemon worker with and without join()</h4>
 <p><strong>Question:</strong> Does "Worker finished" print if main does not call <code>join()</code>?</p>
-<div class="sim" data-sim="#lifecycle/Daemon%20and%20join" data-title="Daemon worker with and without join()"></div>
+<div class="sim" data-sim="#start/Daemon%20and%20join" data-title="Daemon worker with and without join()"></div>
 <p class="label">Code explanation</p>
 <ul>
 <li>The worker runs <code>Thread.sleep(500)</code>, then prints <code>Worker finished</code>.</li>
@@ -479,6 +483,8 @@ After join(): TERMINATED</code></pre>
 <li>A thread that checks its own state is running at that moment, so it always sees <code>RUNNABLE</code>.</li>
 <li>At 300 ms the worker is inside its 1-second sleep, so main sees <code>TIMED_WAITING</code>. After the sleep, <code>run()</code> returns and <code>join()</code> returns, so main sees <code>TERMINATED</code>.</li>
 </ul>
+<p class="label">Step through it: Watch the states</p>
+<div class="sim" data-sim="#lifecycle/Watch%20the%20states" data-title="Watch one thread move through its states"></div>
 </div>
 <h3 id="catch-a-state-at-the-right-moment">getState() is a snapshot</h3>
 <ul>
@@ -543,6 +549,8 @@ slow is TERMINATED</code></pre>
 <li>At 800 ms main is inside <code>join(1000)</code>, a wait with a time limit: <code>TIMED_WAITING</code>.</li>
 <li><code>join(1000)</code> returns after 1 second even though slow is still sleeping, so slow is still <code>TIMED_WAITING</code>. The last <code>join()</code> waits for the end: <code>TERMINATED</code>.</li>
 </ul>
+<p class="label">Step through it: Main waits in join</p>
+<div class="sim" data-sim="#lifecycle/Main%20waits%20in%20join" data-title="What state is main in while it waits in join()?"></div>
 </div>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>Six states: NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, TERMINATED.</li>
@@ -618,6 +626,10 @@ synchronized: expected 400000, got 400000</code></pre>
 <li><code>400000</code>: with the lock, one thread finishes its whole read-add-write before the other may start, so nothing is lost. It is 400,000 on every run.</li>
 <li>In my own lab the plain counter gave <strong>235,340</strong> and the synchronized one <strong>400,000</strong>.</li>
 </ul>
+<p class="label">Step through it: Plain count++</p>
+<div class="sim" data-sim="#race/Plain%20count%2B%2B" data-title="Two threads each add 1 to a plain counter 200,000 times"></div>
+<p class="label">Step through it: Synchronized count++</p>
+<div class="sim" data-sim="#race/Synchronized%20count%2B%2B" data-title="Same counter, but increment() is synchronized"></div>
 </div>
 
 <ul>
@@ -713,6 +725,8 @@ Final balance: 3000</code></pre>
 <li>Now both threads need the same lock (<code>Account.class</code>). T2 waits until T1 has finished, then sees 3,000 and rejects ₹5,000.</li>
 <li><code>static synchronized void withdraw()</code> or a shared <code>private static final Object lock</code> fixes it the same way.</li>
 </ul>
+<p class="label">Step through it: Two objects, one static balance</p>
+<div class="sim" data-sim="#race/Two%20objects%2C%20one%20static%20balance" data-title="Two Account objects share one static balance of 10,000"></div>
 </div>
 
 <ul>
@@ -852,6 +866,8 @@ main isHeldByCurrentThread(): true</code></pre>
 <li><code>locked? false</code>: after both unlocks the count is 0 and the lock is free.</li>
 <li><code>tryLock(): false</code>: main holds the lock, so the other thread gives up immediately instead of waiting.</li>
 </ul>
+<p class="label">Step through it: tryLock gives up</p>
+<div class="sim" data-sim="#locks/tryLock%20gives%20up" data-title="Another thread calls tryLock() while main holds the lock"></div>
 </div>
 
 <h3 id="rules-for-using-reentrantlock">Rules for using the lock safely</h3>
@@ -1090,6 +1106,10 @@ plain worker alive after 2 s?    true</code></pre>
 <li><code>plain worker alive after 2 s? true</code>: it never saw the write. It would loop forever. The same result came on every run.</li>
 <li>The reason: with no <code>volatile</code> and no lock, the JIT (the compiler that optimizes hot code while the program runs) may read <code>plainRunning</code> once and reuse that value, as if the loop were <code>while (true)</code>.</li>
 </ul>
+<p class="label">Step through it: Without volatile</p>
+<div class="sim" data-sim="#volatile/Without%20volatile" data-title="A worker loops while a plain boolean running is true"></div>
+<p class="label">Step through it: With volatile</p>
+<div class="sim" data-sim="#volatile/With%20volatile" data-title="Same worker, but running is volatile"></div>
 </div>
 
 <h3 id="what-volatile-guarantees">What volatile does and does not do</h3>
@@ -1106,7 +1126,7 @@ plain worker alive after 2 s?    true</code></pre>
 <div class="example">
 <h4 id="example-plain-or-volatile-increment">Example: volatile count++ still loses updates</h4>
 <p><strong>Question:</strong> The counter is <code>volatile</code>. Two threads each run <code>count++</code> 200,000 times. Do we get 400,000?</p>
-<div class="sim" data-sim="#race/Plain%20or%20volatile%20%2B%2B" data-title="Two threads increment one counter"></div>
+<div class="sim" data-sim="#volatile/Plain%20or%20volatile%20%2B%2B" data-title="Two threads increment one counter"></div>
 <p class="label">Code explanation</p>
 <ul>
 <li><code>static volatile int count</code>: one counter shared by both threads, and every write is visible.</li>
@@ -1324,6 +1344,8 @@ Final balance: 10</code></pre>
 <li><code>Final balance: 10</code> on every run; only the order of the lines changes.</li>
 <li>No two threads can both spend the same 30: if both read 40, only one CAS from 40 succeeds, and the other retries with 10 and is rejected.</li>
 </ul>
+<p class="label">Step through it: CAS retry</p>
+<div class="sim" data-sim="#atomic/CAS%20retry" data-title="Five threads withdraw 30 from 100 with a CAS loop"></div>
 </div>
 
 <div class="example">
@@ -1458,7 +1480,7 @@ get()+set() counter: expected 400000, got 221837</code></pre>
 <div class="example">
 <h4 id="example-sleep-and-contention">Example: Waiting while holding a lock</h4>
 <p><strong>Question:</strong> The owner waits (like a sleep) inside <code>synchronized</code>. Which state does the contender show while it tries to enter?</p>
-<div class="sim" data-sim="#lifecycle/Sleep%20and%20contention" data-title="Waiting while holding a lock"></div>
+<div class="sim" data-sim="#waitnotify/Sleep%20and%20contention" data-title="Waiting while holding a lock"></div>
 <p class="label">Code explanation</p>
 <ul>
 <li><code>Object monitor</code> is the shared lock. Both threads use <code>synchronized (monitor)</code>.</li>
@@ -1489,7 +1511,7 @@ get()+set() counter: expected 400000, got 221837</code></pre>
 <div class="example">
 <h4 id="example-wait-and-notify">Example: wait() and notifyAll() on one monitor</h4>
 <p><strong>Question:</strong> Which state does the waiter show, and how does it continue after <code>notifyAll()</code>?</p>
-<div class="sim" data-sim="#lifecycle/Wait%20and%20notify" data-title="wait() and notifyAll() on one monitor"></div>
+<div class="sim" data-sim="#waitnotify/Wait%20and%20notify" data-title="wait() and notifyAll() on one monitor"></div>
 <p class="label">Code explanation</p>
 <ul>
 <li><code>monitor</code> is the shared lock and <code>boolean ready</code> is the condition both threads care about.</li>
@@ -1620,6 +1642,10 @@ With while:
 <li>Which consumer goes first can change between runs; the bug does not.</li>
 <li>The <code>while</code> loop also protects against <strong>spurious wake-ups</strong>: a thread can wake from <code>wait()</code> with no signal at all.</li>
 </ul>
+<p class="label">Step through it: if instead of while</p>
+<div class="sim" data-sim="#waitnotify/if%20instead%20of%20while" data-title="Two consumers wait with if (order == null) wait()"></div>
+<p class="label">Step through it: while loop</p>
+<div class="sim" data-sim="#waitnotify/while%20loop" data-title="Two consumers wait with while (order == null) wait()"></div>
 </div>
 
 <div class="example">
@@ -1652,6 +1678,8 @@ notifyAll() inside synchronized (lock): ok</code></pre>
 <li><code>IllegalMonitorStateException: current thread is not owner</code>: wait, notify and notifyAll need the caller to own that object's monitor.</li>
 <li>In my lab the notifier made this mistake. The exception ended the notifier thread, no signal was sent, so the waiter waited forever and a <code>join()</code> on it hung.</li>
 </ul>
+<p class="label">Step through it: notify outside synchronized</p>
+<div class="sim" data-sim="#waitnotify/notify%20outside%20synchronized" data-title="main calls notifyAll() without holding the lock"></div>
 </div>
 <ul>
 <li>In application code you rarely write wait/notify by hand. Java has ready-made tools for the same jobs, such as the <code>CountDownLatch</code> from topic 09 and the work queues inside thread pools (later topics).</li>
@@ -1771,6 +1799,8 @@ Elapsed = 3014 ms</code></pre>
 <li>15 <code>Ran</code> lines. <code>Ran 13 on pool-1-thread-3</code>: task 13 got a new worker before the queued tasks 3 to 12 ran.</li>
 <li>Timeline (1,000 ms per task): at 1,000 ms tasks 1, 2, 13, 14, 15 finish and workers take 3 to 7; at 2,000 ms they take 8 to 12; at 3,000 ms all done.</li>
 </ul>
+<p class="label">Step through it: Rejected when full</p>
+<div class="sim" data-sim="#poolissues/Rejected%20when%20full" data-title="Seven tasks into a pool with core 2, max 4, queue 2"></div>
 </div>
 <h3 id="run-the-complete-bounded-pool-example">Run the complete bounded-pool example</h3>
 <p>Smaller numbers: core 2, max 4, queue 2, seven tasks. The latch holds every accepted task until the loop ends.</p>
@@ -1952,6 +1982,8 @@ Task 4 runs on pool-1-thread-1</code></pre>
 <li>In that second the worker finishes task 1 and takes task 2, so the queue empties. <code>main submitted task 3</code> appears about a second late, and task 4 fits in the queue.</li>
 <li>Timing can vary: in one of my runs main and the worker finished at the same moment, the queue was still full, and task 4 also ran on main.</li>
 </ul>
+<p class="label">Step through it: CallerRuns slows the caller</p>
+<div class="sim" data-sim="#poolissues/CallerRuns%20slows%20the%20caller" data-title="Four 1-second tasks into a pool with 1 worker and a queue of 1"></div>
 </div>
 <figure class="diagram"><svg viewBox="0 0 800 210" role="img" aria-labelledby="t10-callerruns-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t10-callerruns-t">With worker and queue full, task 3 runs on main for one second, which slows main down; meanwhile the queue drains and task 4 fits</title><defs><marker id="t10-callerruns-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="210" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">CallerRunsPolicy: 1 worker, 1 queue slot, four 1-second tasks</text><text x="16" y="71" font-size="13" font-weight="700" fill="#17323b" text-anchor="start">worker</text><rect x="152" y="50" width="186" height="30" rx="6" fill="#23816d" stroke="none" stroke-width="1"/><text x="245.0" y="70" font-size="12.5" font-weight="650" fill="#fff" text-anchor="middle">Task 1</text><rect x="342" y="50" width="186" height="30" rx="6" fill="#23816d" stroke="none" stroke-width="1"/><text x="435.0" y="70" font-size="12.5" font-weight="650" fill="#fff" text-anchor="middle">Task 2</text><rect x="532" y="50" width="186" height="30" rx="6" fill="#23816d" stroke="none" stroke-width="1"/><text x="625.0" y="70" font-size="12.5" font-weight="650" fill="#fff" text-anchor="middle">Task 4</text><text x="16" y="113" font-size="13" font-weight="700" fill="#17323b" text-anchor="start">queue</text><rect x="152" y="92" width="186" height="30" rx="6" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="245.0" y="112" font-size="12.5" font-weight="650" fill="#17323b" text-anchor="middle">Task 2 waits</text><text x="16" y="155" font-size="13" font-weight="700" fill="#17323b" text-anchor="start">main</text><rect x="152" y="134" width="186" height="30" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="245.0" y="154" font-size="12.5" font-weight="650" fill="#17323b" text-anchor="middle">runs Task 3 itself</text><line x1="150" y1="180" x2="750" y2="180" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t10-callerruns-ah)"/><line x1="150" y1="175" x2="150" y2="185" stroke="#5a6f76" stroke-width="1.5"/><text x="150" y="200" font-size="12" font-weight="400" fill="#5a6f76" text-anchor="middle">0 s</text><line x1="340" y1="175" x2="340" y2="185" stroke="#5a6f76" stroke-width="1.5"/><text x="340" y="200" font-size="12" font-weight="400" fill="#5a6f76" text-anchor="middle">1 s</text><line x1="530" y1="175" x2="530" y2="185" stroke="#5a6f76" stroke-width="1.5"/><text x="530" y="200" font-size="12" font-weight="400" fill="#5a6f76" text-anchor="middle">2 s</text><line x1="720" y1="175" x2="720" y2="185" stroke="#5a6f76" stroke-width="1.5"/><text x="720" y="200" font-size="12" font-weight="400" fill="#5a6f76" text-anchor="middle">3 s</text><text x="350" y="155" font-size="12" font-weight="500" fill="#5a6f76" text-anchor="start">main can submit task 4 only now</text></svg><figcaption>Task 3 runs on main for a second; that delay is what slows the submitter down.</figcaption></figure>
 <ul>
@@ -2362,6 +2394,8 @@ Payment status unavailable</code></pre>
 <li>The error is a <code>CompletionException</code> with the real <code>IllegalStateException</code> inside as its cause. Read it with <code>error.getCause()</code>.</li>
 <li>No exception reaches main: <code>exceptionally</code> turned the failure into a normal value.</li>
 </ul>
+<p class="label">Step through it: Lookup fails</p>
+<div class="sim" data-sim="#future/Lookup%20fails" data-title="Payment lookup throws in the middle of the chain"></div>
 </div>
 <div class="example">
 <h4 id="example-combine-tax-and-fees">Example: Combine two results with thenCombine</h4>
@@ -3074,6 +3108,10 @@ synchronized: 4018 ms</code></pre>
 <li>The locks were all different, so the delay came from pinning, not from waiting for a lock.</li>
 <li><code>reason:MONITOR</code> and <code>&lt;== monitors:1</code>: the trace says the thread was pinned because it held one monitor.</li>
 </ul>
+<p class="label">Step through it: One carrier, plain sleep</p>
+<div class="sim" data-sim="#virtual/One%20carrier%2C%20plain%20sleep" data-title="Four virtual threads sleep 1 second on one carrier, no lock"></div>
+<p class="label">Step through it: Java 21 monitor pinning</p>
+<div class="sim" data-sim="#virtual/Java%2021%20monitor%20pinning" data-title="Same four sleeps, each inside synchronized (Java 21, one carrier)"></div>
 </div>
 <figure class="diagram"><svg viewBox="0 0 800 366" role="img" aria-labelledby="t14-pin-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t14-pin-t">One carrier: without a lock four sleeps overlap in about 1,009 ms; sleeping inside synchronized on Java 21 pins the carrier, so they run one after another, about 4,023 ms</title><defs><marker id="t14-pin-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="176" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">No lock: one carrier, four virtual threads</text><text x="784" y="26" font-size="13.5" font-weight="700" fill="#23816d" text-anchor="end">no lock: 1,009 ms</text><text x="16" y="56" font-size="12" font-weight="650" fill="#17323b" text-anchor="start">VT 1</text><rect x="110" y="42" width="146" height="19" rx="5" fill="#4586ed" stroke="none" stroke-width="1"/><text x="183.0" y="56" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">sleeps, unmounted</text><text x="16" y="80" font-size="12" font-weight="650" fill="#17323b" text-anchor="start">VT 2</text><rect x="110" y="66" width="146" height="19" rx="5" fill="#4586ed" stroke="none" stroke-width="1"/><text x="183.0" y="80" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">sleeps, unmounted</text><text x="16" y="104" font-size="12" font-weight="650" fill="#17323b" text-anchor="start">VT 3</text><rect x="110" y="90" width="146" height="19" rx="5" fill="#4586ed" stroke="none" stroke-width="1"/><text x="183.0" y="104" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">sleeps, unmounted</text><text x="16" y="128" font-size="12" font-weight="650" fill="#17323b" text-anchor="start">VT 4</text><rect x="110" y="114" width="146" height="19" rx="5" fill="#4586ed" stroke="none" stroke-width="1"/><text x="183.0" y="128" font-size="10.5" font-weight="600" fill="#fff" text-anchor="middle">sleeps, unmounted</text><text x="276" y="66" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">Each sleeping VT leaves the carrier,</text><text x="276" y="82" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">so the carrier starts the next one at once.</text><text x="276" y="98" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">All four sleeps overlap.</text><line x1="110" y1="142" x2="722" y2="142" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#t14-pin-ah)"/><line x1="110.0" y1="138" x2="110.0" y2="146" stroke="#5a6f76" stroke-width="1.2"/><text x="110.0" y="160" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">0 s</text><line x1="260.0" y1="138" x2="260.0" y2="146" stroke="#5a6f76" stroke-width="1.2"/><text x="260.0" y="160" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">1 s</text><line x1="410.0" y1="138" x2="410.0" y2="146" stroke="#5a6f76" stroke-width="1.2"/><text x="410.0" y="160" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">2 s</text><line x1="560.0" y1="138" x2="560.0" y2="146" stroke="#5a6f76" stroke-width="1.2"/><text x="560.0" y="160" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">3 s</text><line x1="710.0" y1="138" x2="710.0" y2="146" stroke="#5a6f76" stroke-width="1.2"/><text x="710.0" y="160" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">4 s</text><rect x="0" y="190" width="800" height="176" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="216" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">Sleep inside synchronized on Java 21: pinned</text><text x="784" y="216" font-size="13.5" font-weight="700" fill="#6b4a00" text-anchor="end">synchronized: 4,023 ms</text><text x="16" y="264" font-size="12" font-weight="650" fill="#17323b" text-anchor="start">carrier 1</text><rect x="110" y="242" width="146" height="32" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="183.0" y="263" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">VT 1 pinned</text><rect x="260" y="242" width="146" height="32" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="333.0" y="263" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">VT 2 pinned</text><rect x="410" y="242" width="146" height="32" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="483.0" y="263" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">VT 3 pinned</text><rect x="560" y="242" width="146" height="32" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="633.0" y="263" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">VT 4 pinned</text><text x="16" y="302" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">Each VT sleeps while it holds the carrier. The others cannot run: one after another.</text><line x1="110" y1="332" x2="722" y2="332" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#t14-pin-ah)"/><line x1="110.0" y1="328" x2="110.0" y2="336" stroke="#5a6f76" stroke-width="1.2"/><text x="110.0" y="350" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">0 s</text><line x1="260.0" y1="328" x2="260.0" y2="336" stroke="#5a6f76" stroke-width="1.2"/><text x="260.0" y="350" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">1 s</text><line x1="410.0" y1="328" x2="410.0" y2="336" stroke="#5a6f76" stroke-width="1.2"/><text x="410.0" y="350" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">2 s</text><line x1="560.0" y1="328" x2="560.0" y2="336" stroke="#5a6f76" stroke-width="1.2"/><text x="560.0" y="350" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">3 s</text><line x1="710.0" y1="328" x2="710.0" y2="336" stroke="#5a6f76" stroke-width="1.2"/><text x="710.0" y="350" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">4 s</text></svg><figcaption>One carrier: without a lock the four sleeps overlap; inside synchronized on Java 21 each sleep holds the carrier, so they run one after another.</figcaption></figure>
 <ul>
@@ -3154,6 +3192,10 @@ virtual thread per request: 20 requests in 0.5 s = 39 requests/s</code></pre>
 <li>Virtual threads: all 20 wait at the same time, so they all finish in about 0.5 s (about 40 per second here, only because just 20 arrived).</li>
 <li>The waiting threads used almost no CPU. The limit was the number of threads, not the cores.</li>
 </ul>
+<p class="label">Step through it: All request threads busy</p>
+<div class="sim" data-sim="#tomcat/All%20request%20threads%20busy" data-title="20 requests, each waits 0.5 s, only 4 request threads"></div>
+<p class="label">Step through it: Virtual request threads</p>
+<div class="sim" data-sim="#tomcat/Virtual%20request%20threads" data-title="Same 20 requests, a virtual thread per request"></div>
 </div>
 
 <h3 id="how-tomcat-handles-a-request">How Tomcat handles a request on platform threads</h3>
