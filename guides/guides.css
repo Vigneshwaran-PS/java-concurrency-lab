@@ -86,3 +86,6 @@ article img{display:block;width:100%;max-width:640px;margin:18px auto;cursor:zoo
 .example{margin:28px 0;padding:18px 20px;border:1px solid var(--line);border-radius:14px;background:#fbfdfd}
 .example>h3,.example>h4{margin-top:0}
 .example .label{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#23816d;margin:18px 0 6px}
+.table-scroll{overflow-x:auto}
+table.wide{display:table;width:100%;min-width:640px}
+table.wide td:nth-child(3){min-width:240px}

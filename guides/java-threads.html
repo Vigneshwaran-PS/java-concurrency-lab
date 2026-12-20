@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=ex1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Thread basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#cores-os-threads-and-scheduling">Cores and scheduling</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#starting-a-thread-and-waiting-for-it">Start and join</a><a href="#which-thread-state-am-i-actually-seeing">Thread states and monitors</a><a href="#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a></details><details class="unit"><summary>Shared state</summary><a href="#shared-state-visibility-and-atomicity">Visibility and atomicity</a><a href="#monitor-locks-and-the-forms-of-synchronized">Monitor locks</a><a href="#compare-and-set-for-a-conditional-update">Compare-and-set</a><a href="#volatile-flags-and-state-in-spring-beans">State in Spring beans</a><a href="#choose-the-lock-scope">Choosing a lock scope</a><a href="#reentrantlock-lock-ownership-and-deadlocks">Locks and deadlocks</a></details><details class="unit"><summary>Executors and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools and backpressure</a><a href="#rejection-policies-and-pool-isolation">Rejection and pool isolation</a><a href="#getting-a-callable-result-with-futureget">Callable and Future</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit"><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads</a><a href="#carriers-and-the-virtual-thread-scheduler">Carriers and the scheduler</a><a href="#limit-resources-not-threads">Limit resources, not threads</a><a href="#async-named-executors-and-virtual-http-handlers">Spring async executors</a><a href="#configure-tomcats-request-threads">Tomcat request threads</a><a href="#size-request-threads-with-littles-law">Little’s law</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Custom Spring thread pool</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=ex2"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Thread basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#cores-os-threads-and-scheduling">Cores and scheduling</a><a href="#kinds-of-threads">Kinds of threads</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#starting-a-thread-and-waiting-for-it">Start and join</a><a href="#which-thread-state-am-i-actually-seeing">Thread states and monitors</a><a href="#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a></details><details class="unit"><summary>Shared state</summary><a href="#shared-state-visibility-and-atomicity">Visibility and atomicity</a><a href="#monitor-locks-and-the-forms-of-synchronized">Monitor locks</a><a href="#compare-and-set-for-a-conditional-update">Compare-and-set</a><a href="#volatile-flags-and-state-in-spring-beans">State in Spring beans</a><a href="#choose-the-lock-scope">Choosing a lock scope</a><a href="#reentrantlock-lock-ownership-and-deadlocks">Locks and deadlocks</a></details><details class="unit"><summary>Executors and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools and backpressure</a><a href="#rejection-policies-and-pool-isolation">Rejection and pool isolation</a><a href="#getting-a-callable-result-with-futureget">Callable and Future</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit"><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads</a><a href="#carriers-and-the-virtual-thread-scheduler">Carriers and the scheduler</a><a href="#limit-resources-not-threads">Limit resources, not threads</a><a href="#async-named-executors-and-virtual-http-handlers">Spring async executors</a><a href="#configure-tomcats-request-threads">Tomcat request threads</a><a href="#size-request-threads-with-littles-law">Little’s law</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Custom Spring thread pool</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
 <p>One experiment started this whole guide:</p>
 <ul>
@@ -27,8 +27,6 @@ Spring Boot threads, executors, and scheduling</h1>
 <li>A <strong>task</strong> is the work you describe, for example with a <code>Runnable</code>.</li>
 <li>A <strong>thread</strong> executes that work.</li>
 <li>A <strong>thread pool</strong> reuses worker threads to execute submitted tasks.</li>
-<li>Spring Boot uses the same split: Tomcat handles HTTP requests on one executor.</li>
-<li>Your application code can submit background work to another executor.</li>
 </ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>A thread is an execution path with its own call stack and local variables.</li>
@@ -54,34 +52,6 @@ scheduling</h2>
 <li>Some are kernel threads. Others belong to user-space system services.</li>
 <li>They share the same cores as your JVM threads.</li>
 </ul>
-<table>
-<thead>
-<tr class="header">
-<th>Thing</th>
-<th>Managed by</th>
-<th>What it means for you</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>OS thread</td>
-<td>Operating system</td>
-<td>The unit the OS scheduler puts on a core.</td>
-</tr>
-<tr class="even">
-<td>Platform thread</td>
-<td>JVM, backed 1:1 by an OS thread</td>
-<td><code>new Thread(...)</code>, Tomcat workers and pool workers. Each
-has its own native stack.</td>
-</tr>
-<tr class="odd">
-<td>Virtual thread</td>
-<td>JVM</td>
-<td>Not tied 1:1 to an OS thread. The JVM runs it on a platform
-<em>carrier</em> thread.</td>
-</tr>
-</tbody>
-</table>
 <p>How the OS scheduler works:</p>
 <ul>
 <li>It is kernel code, not a thread that runs all the time.</li>
@@ -104,6 +74,33 @@ has its own native stack.</td>
 <ul>
 <li>The JVM picks the carrier.</li>
 <li>The OS picks the core.</li>
+</ul>
+<h3 id="kinds-of-threads">Kinds of threads and how they differ</h3>
+<p>Some thread names describe what a thread <strong>is</strong> (its type). Others describe what it is <strong>doing</strong> (its role).</p>
+<ul>
+<li>There are only two Java thread <strong>types</strong>: platform and virtual.</li>
+<li>Main, worker and carrier are <strong>roles</strong>: jobs a thread is doing.</li>
+<li>Daemon is a <strong>flag</strong> you can set on either type.</li>
+</ul>
+<div class="table-scroll"><table class="wide">
+<thead><tr><th>Thread</th><th>Kind</th><th>What it is</th><th>Where you see it</th></tr></thead>
+<tbody>
+<tr><td>OS thread</td><td>OS level</td><td>The unit the operating system puts on a CPU core.</td><td>Activity Monitor, <code>top</code></td></tr>
+<tr><td>Platform thread</td><td>Type</td><td>A Java thread backed 1:1 by an OS thread, with its own native stack.</td><td><code>new Thread(...)</code>, every pool thread by default</td></tr>
+<tr><td>Virtual thread</td><td>Type</td><td>A Java thread managed by the JVM (Java 21+). It has no fixed OS thread and runs on a carrier when it has work.</td><td><code>Thread.ofVirtual()</code>, <code>VirtualThread[#21]</code></td></tr>
+<tr><td>main thread</td><td>Role</td><td>The platform thread the JVM starts to run your <code>main()</code> method.</td><td><code>main</code></td></tr>
+<tr><td>Worker thread</td><td>Role</td><td>Any thread that takes tasks from a pool's queue and runs them, one after another.</td><td><code>pool-1-thread-1</code>, <code>http-nio-8080-exec-1</code> (Tomcat), <code>task-1</code> (Spring <code>@Async</code>), <code>ForkJoinPool.commonPool-worker-1</code></td></tr>
+<tr><td>Carrier thread</td><td>Role</td><td>A platform thread that is currently running a virtual thread. Carriers exist only when you use virtual threads.</td><td><code>ForkJoinPool-1-worker-1</code></td></tr>
+<tr><td>Daemon thread</td><td>Flag</td><td>A thread the JVM does not wait for before it exits.</td><td><code>setDaemon(true)</code>; virtual threads are always daemon</td></tr>
+</tbody>
+</table></div>
+<p>How they relate:</p>
+<ul>
+<li>Every worker in a normal pool (<code>Executors.newFixedThreadPool</code>, Tomcat, Spring <code>@Async</code>) is a <strong>platform</strong> thread.</li>
+<li>Every carrier is a platform thread. But a Tomcat worker or a pool worker is <strong>not</strong> a carrier.</li>
+<li>A name with <code>ForkJoinPool</code> and <code>worker</code> is not automatically a carrier. <code>commonPool</code> workers run <code>CompletableFuture</code> and parallel-stream tasks.</li>
+<li>With <code>spring.threads.virtual.enabled=true</code>, each request runs on a new <strong>virtual</strong> thread instead of a pooled platform worker.</li>
+<li>The deeper sections: <a href="#what-a-platform-thread-costs">platform thread cost</a>, <a href="#what-is-a-daemon-thread">daemon threads</a>, <a href="#executor-admission-capacity-and-backpressure">pool workers</a>, <a href="#carriers-and-the-virtual-thread-scheduler">carriers</a>.</li>
 </ul>
 <h3 id="concurrency-and-parallelism">Concurrency and parallelism</h3>
 <ul>
@@ -143,6 +140,7 @@ CPU count. RAM limits how many threads and objects fit in memory.</li>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>Cores limit how many threads run at the same instant, not how many can exist.</li>
 <li>A platform thread maps 1:1 to an OS thread; a virtual thread runs on a platform carrier thread.</li>
+<li>Platform and virtual are thread types; main, worker and carrier are roles. Every carrier is a platform thread, but a pool worker is not a carrier.</li>
 <li>Scheduling is preemptive; waiting threads (sleep, lock, I/O) use no core.</li>
 <li>Concurrency = tasks in progress; parallelism = tasks executing now (at most the core count).</li>
 <li>A platform thread stack is about 1 MB by default (<code>-Xss</code>), so servers use bounded pools.</li>
