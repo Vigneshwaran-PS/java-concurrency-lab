@@ -52,9 +52,15 @@ Spring Boot threads, executors, and scheduling</h1>
 <li>A normal Java thread is a <strong>platform thread</strong>: it is backed 1:1 by exactly one OS thread.</li>
 <li>So the OS, not the JVM, decides when your Java thread gets a core.</li>
 </ul>
+<h4>Four threads on an eight-core machine</h4>
+<ol>
+<li>The Java app and the MySQL server are separate processes. In this example, each process has two threads.</li>
+<li>Java’s Thread 2 is waiting for a database reply. MySQL’s Thread 2 is waiting for work. Neither needs a core while waiting.</li>
+<li>The OS scheduler runs Java’s Thread 1 on Core 1 and MySQL’s Thread 1 on Core 2. At this instant, two cores are busy and six are idle.</li>
+</ol>
 
 <figure class="diagram">
-<svg viewBox="0 0 800 436" width="800" role="img" aria-labelledby="t01-all-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif">
+<svg viewBox="0 0 800 510" width="800" role="img" aria-labelledby="t01-all-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif">
 <title id="t01-all-t">Java and MySQL processes share the same OS scheduler and CPUs</title>
 <defs><marker id="t01-all-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs>
 <g fill="#f3f8f8" stroke="#b9cfd3"><rect x="12" y="12" width="380" height="190" rx="14"/><rect x="408" y="12" width="380" height="190" rx="14"/></g>
@@ -65,18 +71,27 @@ Spring Boot threads, executors, and scheduling</h1>
 <g fill="#e6f6ee" stroke="#2ab67a"><rect x="28" y="119" width="166" height="62" rx="8"/><rect x="210" y="119" width="166" height="62" rx="8"/><rect x="424" y="119" width="166" height="62" rx="8"/><rect x="606" y="119" width="166" height="62" rx="8"/></g>
 <g stroke="#5a6f76" marker-end="url(#t01-all-ah)"><path d="M111 115V98"/><path d="M293 115V98"/><path d="M507 115V98"/><path d="M689 115V98"/></g>
 <g text-anchor="middle" font-size="15" fill="#17323b" font-weight="600"><text x="111" y="145">Thread 1</text><text x="293" y="145">Thread 2</text><text x="507" y="145">Thread 1</text><text x="689" y="145">Thread 2</text></g>
-<g text-anchor="middle" font-size="13" fill="#5a6f76"><text x="111" y="164">Own stack</text><text x="293" y="164">Own stack</text><text x="507" y="164">Own stack</text><text x="689" y="164">Own stack</text></g>
+<g text-anchor="middle" font-size="13" fill="#5a6f76"><text x="111" y="164">Own stack · Running</text><text x="293" y="164">Own stack · Waiting</text><text x="507" y="164">Own stack · Running</text><text x="689" y="164">Own stack · Waiting</text></g>
 <g fill="none" stroke="#5a6f76" stroke-width="2" marker-end="url(#t01-all-ah)">
 <path d="M202 203V220H290V236"/><path d="M598 203V220H510V236"/><path d="M400 303V324"/>
 </g>
 <rect x="215" y="238" width="370" height="64" rx="12" fill="#eeeafd" stroke="#9b86e1"/>
 <g text-anchor="middle" fill="#342573"><text x="400" y="263" font-size="19" font-weight="700">OS scheduler</text><text x="400" y="285" font-size="15">Picks ready OS threads to run</text></g>
-<rect x="215" y="326" width="370" height="96" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/>
-<g text-anchor="middle" fill="#17323b"><text x="400" y="354" font-size="18" font-weight="700">Logical CPUs</text>
-<g fill="#e6f6ee" stroke="#2ab67a"><rect x="239" y="365" width="153" height="40" rx="8"/><rect x="408" y="365" width="153" height="40" rx="8"/></g>
-<text x="315.5" y="391" font-size="15">CPU 1</text><text x="484.5" y="391" font-size="15">CPU 2</text></g>
+<rect x="12" y="326" width="776" height="172" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/>
+<g text-anchor="middle" fill="#17323b">
+<text x="400" y="350" font-size="19" font-weight="700">8 CPU cores · 2 busy · 6 idle</text>
+<text x="400" y="372" font-size="14">Example with one logical CPU per core</text>
+<rect x="28" y="386" width="174" height="46" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="115" y="404" font-size="15" font-weight="700">Core 1</text><text x="115" y="422" font-size="13">Java · Thread 1</text>
+<rect x="218" y="386" width="174" height="46" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="305" y="404" font-size="15" font-weight="700">Core 2</text><text x="305" y="422" font-size="13">MySQL · Thread 1</text>
+<rect x="408" y="386" width="174" height="46" rx="8" fill="#ffffff" stroke="#b9cfd3"/><text x="495" y="404" font-size="15" font-weight="700">Core 3</text><text x="495" y="422" font-size="13">Idle</text>
+<rect x="598" y="386" width="174" height="46" rx="8" fill="#ffffff" stroke="#b9cfd3"/><text x="685" y="404" font-size="15" font-weight="700">Core 4</text><text x="685" y="422" font-size="13">Idle</text>
+<rect x="28" y="440" width="174" height="46" rx="8" fill="#ffffff" stroke="#b9cfd3"/><text x="115" y="458" font-size="15" font-weight="700">Core 5</text><text x="115" y="476" font-size="13">Idle</text>
+<rect x="218" y="440" width="174" height="46" rx="8" fill="#ffffff" stroke="#b9cfd3"/><text x="305" y="458" font-size="15" font-weight="700">Core 6</text><text x="305" y="476" font-size="13">Idle</text>
+<rect x="408" y="440" width="174" height="46" rx="8" fill="#ffffff" stroke="#b9cfd3"/><text x="495" y="458" font-size="15" font-weight="700">Core 7</text><text x="495" y="476" font-size="13">Idle</text>
+<rect x="598" y="440" width="174" height="46" rx="8" fill="#ffffff" stroke="#b9cfd3"/><text x="685" y="458" font-size="15" font-weight="700">Core 8</text><text x="685" y="476" font-size="13">Idle</text>
+</g>
 </svg>
-<figcaption>Java and MySQL each have their own memory and threads. The same OS scheduler gives ready threads from both processes time on the CPUs.</figcaption>
+<figcaption>The next time the scheduler chooses a thread, the thread may run on a different core.</figcaption>
 </figure>
 <h3 id="concurrency-and-parallelism">Concurrency and parallelism</h3>
 <ul>
