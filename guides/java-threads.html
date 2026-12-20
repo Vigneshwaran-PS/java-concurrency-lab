@@ -27,14 +27,14 @@ Spring Boot threads, executors, and scheduling</h1>
 
 <h3 id="cores-os-threads-and-scheduling">Cores, OS threads and the scheduler</h3>
 <ul>
-<li>A <strong>CPU core</strong> executes instructions. One core runs one thread at any instant.</li>
-<li>So an 8-core machine runs at most about 8 threads at the same instant, but it can hold thousands of threads.</li>
+<li>A <strong>CPU core</strong> executes instructions. The OS sees one or more <strong>logical CPUs</strong> per core, depending on the hardware.</li>
+<li>With 8 logical CPUs, up to 8 OS threads can execute at once. Thousands of threads can exist because many are waiting.</li>
 <li>Core counts vary. There is no fixed maximum.<ul>
 <li>A MacBook Air M2 has 8 (4 fast performance cores and 4 slower efficiency cores).</li>
 <li>A large server CPU can have 256.</li>
 <li>The largest supercomputers have millions.</li>
 </ul></li>
-<li>Cores limit how many threads <strong>execute at once</strong>, not how many threads can <strong>exist</strong>. That is why a tool can show 1,000+ threads on an 8-core laptop.</li>
+<li>That is why a tool can show 1,000+ threads even when your laptop has only 8 logical CPUs.</li>
 <li>Every app runs many threads.<ul>
 <li>IntelliJ has threads for the UI, indexing, code analysis, compilation, completion and git.</li>
 <li>A JVM adds garbage-collector threads (they free memory of unused objects).</li>
@@ -69,8 +69,8 @@ Spring Boot threads, executors, and scheduling</h1>
 </ul>
 
 <figure class="diagram">
-<svg viewBox="0 0 800 216" width="800" role="img" aria-labelledby="t01-all-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif">
-<title id="t01-all-t">Separate Java and MySQL processes, each with its own memory and threads</title>
+<svg viewBox="0 0 800 436" width="800" role="img" aria-labelledby="t01-all-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui, sans-serif">
+<title id="t01-all-t">Java and MySQL processes share the same OS scheduler and CPUs</title>
 <defs><marker id="t01-all-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs>
 <g fill="#f3f8f8" stroke="#b9cfd3"><rect x="12" y="12" width="380" height="190" rx="14"/><rect x="408" y="12" width="380" height="190" rx="14"/></g>
 <g text-anchor="middle" fill="#17323b"><text x="202" y="43" font-size="19" font-weight="700">Java app process</text><text x="598" y="43" font-size="19" font-weight="700">MySQL server process</text></g>
@@ -79,16 +79,25 @@ Spring Boot threads, executors, and scheduling</h1>
 <g text-anchor="middle" font-size="15" fill="#17323b"><text x="202" y="81">Shared Java heap</text><text x="598" y="81">MySQL server memory</text></g>
 <g fill="#e6f6ee" stroke="#2ab67a"><rect x="28" y="119" width="166" height="62" rx="8"/><rect x="210" y="119" width="166" height="62" rx="8"/><rect x="424" y="119" width="166" height="62" rx="8"/><rect x="606" y="119" width="166" height="62" rx="8"/></g>
 <g stroke="#5a6f76" marker-end="url(#t01-all-ah)"><path d="M111 115V98"/><path d="M293 115V98"/><path d="M507 115V98"/><path d="M689 115V98"/></g>
-<g text-anchor="middle" font-size="15" fill="#17323b" font-weight="600"><text x="111" y="145">Main thread</text><text x="293" y="145">Worker thread</text><text x="507" y="145">Query thread</text><text x="689" y="145">Background thread</text></g>
+<g text-anchor="middle" font-size="15" fill="#17323b" font-weight="600"><text x="111" y="145">Thread 1</text><text x="293" y="145">Thread 2</text><text x="507" y="145">Thread 1</text><text x="689" y="145">Thread 2</text></g>
 <g text-anchor="middle" font-size="13" fill="#5a6f76"><text x="111" y="164">Own stack</text><text x="293" y="164">Own stack</text><text x="507" y="164">Own stack</text><text x="689" y="164">Own stack</text></g>
+<g fill="none" stroke="#5a6f76" stroke-width="2" marker-end="url(#t01-all-ah)">
+<path d="M202 203V220H290V236"/><path d="M598 203V220H510V236"/><path d="M400 303V324"/>
+</g>
+<rect x="215" y="238" width="370" height="64" rx="12" fill="#eeeafd" stroke="#9b86e1"/>
+<g text-anchor="middle" fill="#342573"><text x="400" y="263" font-size="19" font-weight="700">OS scheduler</text><text x="400" y="285" font-size="15">Picks ready OS threads to run</text></g>
+<rect x="215" y="326" width="370" height="96" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/>
+<g text-anchor="middle" fill="#17323b"><text x="400" y="354" font-size="18" font-weight="700">Logical CPUs</text>
+<g fill="#e6f6ee" stroke="#2ab67a"><rect x="239" y="365" width="153" height="40" rx="8"/><rect x="408" y="365" width="153" height="40" rx="8"/></g>
+<text x="315.5" y="391" font-size="15">CPU 1</text><text x="484.5" y="391" font-size="15">CPU 2</text></g>
 </svg>
-<figcaption>Each process has its own memory. Threads inside a process can share that process’s memory.</figcaption>
+<figcaption>Java and MySQL each have their own memory and threads. The same OS scheduler gives ready threads from both processes time on the CPUs.</figcaption>
 </figure>
 <h3 id="concurrency-and-parallelism">Concurrency and parallelism</h3>
 <ul>
 <li><strong>Concurrency</strong> = how many tasks are in progress at once (dealing with many things).</li>
 <li><strong>Parallelism</strong> = how many tasks execute at the same instant (doing many things at once).</li>
-<li>Example: 10,000 requests wait on a slow remote API on an 8-core machine. Concurrency is about 10,000. Parallelism is at most 8.</li>
+<li>Example: 10,000 requests wait on a slow remote API on a machine with 8 logical CPUs. Concurrency is about 10,000. At most 8 OS threads execute at once.</li>
 <li>Do not swap them: the big number (10,000 in progress) is concurrency; the small number (8 executing now) is parallelism.</li>
 <li>One core can give concurrency (tasks take turns), but parallelism needs more than one core.</li>
 <li>More threads raise concurrency. Only more cores raise parallelism.</li>
