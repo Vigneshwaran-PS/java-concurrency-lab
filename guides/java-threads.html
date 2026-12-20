@@ -3334,6 +3334,135 @@ public class RequestLimitFilter implements Filter {
 <li><code>ThreadPoolTaskExecutor</code> is Spring's wrapper around <code>ThreadPoolExecutor</code>. <code>@Async("paymentExecutor")</code> picks a <strong>named executor</strong>, so each workload gets its own threads, queue and rejection policy.</li>
 <li>In one request, three different executors can be involved: Tomcat's, your <code>@Async</code> pool, and the common pool used by <code>supplyAsync</code>. Each decides its own thread type.</li>
 </ul>
+<h3 id="how-async-works">How @Async works, step by step</h3>
+<ol>
+<li><code>@EnableAsync</code> tells Spring to wrap every bean that has an <code>@Async</code> method in a <strong>proxy</strong>: a generated class that sits in front of your object.</li>
+<li>Another bean calls the method. The call reaches the proxy, not your object.</li>
+<li>The proxy turns the call into a task, gives it to an <strong>executor</strong> (a thread pool, topic 9) and returns at once. The caller does not wait.</li>
+<li>A worker thread of that executor runs the real method body.</li>
+</ol>
+<figure class="diagram"><svg viewBox="0 0 800 272" role="img" aria-labelledby="t16-mech-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t16-mech-t">The caller calls the proxy; the proxy puts the task in the executor and returns at once; a worker thread task-1 runs the real method</title><defs><marker id="t16-mech-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="120" rx="12" fill="#f3f8f8"/><text x="16" y="34" font-size="12.5" font-weight="700" fill="#17323b">Caller thread</text><text x="16" y="52" font-size="11" fill="#5a6f76">main, or a Tomcat</text><text x="16" y="66" font-size="11" fill="#5a6f76">request thread</text><rect x="150" y="32" width="170" height="56" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1.5"/><text x="235.0" y="54" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">1. sendEmail()</text><text x="235.0" y="72" font-size="11" fill="#5a6f76" text-anchor="middle">caller calls the bean</text><rect x="380" y="32" width="170" height="56" rx="10" fill="#eaf2fd" stroke="#4586ed" stroke-width="1.5"/><text x="465.0" y="54" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">2. Spring proxy</text><text x="465.0" y="72" font-size="11" fill="#5a6f76" text-anchor="middle">wrapper around the bean</text><rect x="610" y="32" width="174" height="56" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1.5"/><text x="697.0" y="54" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">3. returns at once</text><text x="697.0" y="72" font-size="11" fill="#5a6f76" text-anchor="middle">caller does not wait</text><rect x="0" y="150" width="800" height="120" rx="12" fill="#f3f8f8"/><text x="16" y="184" font-size="12.5" font-weight="700" fill="#17323b">Executor</text><text x="16" y="202" font-size="11" fill="#5a6f76">a pool of worker</text><text x="16" y="216" font-size="11" fill="#5a6f76">threads</text><rect x="370" y="182" width="190" height="56" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1.5"/><text x="465.0" y="204" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">applicationTaskExecutor</text><text x="465.0" y="222" font-size="11" fill="#5a6f76" text-anchor="middle">task waits in its queue</text><rect x="610" y="182" width="174" height="56" rx="10" fill="#e6f6ee" stroke="#2ab67a" stroke-width="1.5"/><text x="697.0" y="204" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">4. task-1 runs it</text><text x="697.0" y="222" font-size="11" fill="#5a6f76" text-anchor="middle">the real sendEmail() body</text><line x1="320" y1="60" x2="378" y2="60" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-mech-ah)"/><line x1="550" y1="60" x2="608" y2="60" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-mech-ah)"/><line x1="465" y1="88" x2="465" y2="180" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-mech-ah)"/><text x="471.0" y="138.0" font-size="11" fill="#5a6f76">submit task</text><line x1="550" y1="210" x2="608" y2="210" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-mech-ah)"/></svg><figcaption>The caller only talks to the proxy. The proxy hands the work to an executor, and a worker thread (task-1) runs your method. A <code>void</code> method gives the caller nothing back; a <code>CompletableFuture</code> method gives it a future that task-1 completes later.</figcaption></figure>
+
+<h3 id="which-executor-does-async-use">Which executor does a plain @Async use?</h3>
+<p>If you write <code>@Async</code> with no name, Spring Boot uses the executor bean it creates for you, named <code>applicationTaskExecutor</code>. What it is depends on one property:</p>
+<table>
+<thead><tr><th>You write</th><th>What runs the method</th></tr></thead>
+<tbody>
+<tr><td>Plain <code>@Async</code></td><td>Boot's <code>applicationTaskExecutor</code>, a <code>ThreadPoolTaskExecutor</code> with 8 core threads and an unbounded queue. Platform threads <code>task-1</code>, <code>task-2</code>, …</td></tr>
+<tr><td>Plain <code>@Async</code>, virtual threads on</td><td>With <code>spring.threads.virtual.enabled=true</code>, <code>applicationTaskExecutor</code> is a <code>SimpleAsyncTaskExecutor</code>: a new virtual thread for every task, no pool, no queue. Virtual threads <code>task-1</code>, <code>task-2</code>, …</td></tr>
+<tr><td><code>@Async("name")</code></td><td>Your own executor bean with that name, with the threads you configured, e.g. <code>payment-1</code>.</td></tr>
+<tr><td><code>supplyAsync</code>, no executor</td><td><code>ForkJoinPool.commonPool()</code>, not Spring's executor. Platform threads <code>ForkJoinPool.commonPool-worker-1</code>, …</td></tr>
+</tbody>
+</table>
+
+<div class="example">
+<h4 id="example-plain-async-default-executor">Example: Plain @Async, with and without virtual threads</h4>
+<p><strong>Question:</strong> A Spring Boot app calls two <code>@Async</code> methods with no executor name. Which executor and which threads run them? What changes when <code>spring.threads.virtual.enabled=true</code>?</p>
+<pre class="java"><code>import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.stereotype.Service;
+
+@SpringBootApplication
+@EnableAsync
+public class AsyncDefaultDemo {
+
+    public static void main(String[] args) {
+        SpringApplication.run(AsyncDefaultDemo.class, args);
+    }
+
+    @Service
+    static class ReportService {
+        @Async                                   // no executor name
+        public void sendEmail() {
+            sleep(500);
+            System.out.println("sendEmail ran on:  " + describe());
+        }
+
+        @Async
+        public CompletableFuture&lt;String&gt; buildReport() {
+            return CompletableFuture.completedFuture(describe());
+        }
+    }
+
+    @Bean
+    CommandLineRunner run(ReportService service, Map&lt;String, Executor&gt; executors) {
+        return args -&gt; {
+            Executor e = executors.get("applicationTaskExecutor");
+            System.out.println("executor bean:     applicationTaskExecutor = " + e.getClass().getSimpleName());
+            if (e instanceof ThreadPoolTaskExecutor p)
+                System.out.println("pool settings:     core=" + p.getCorePoolSize() + " max=" + p.getMaxPoolSize() + " queue=" + p.getQueueCapacity());
+            System.out.println("caller thread:     " + describe());
+            service.sendEmail();                 // returns at once
+            System.out.println("after sendEmail(): caller did not wait");
+            System.out.println("buildReport ran on: " + service.buildReport().join());
+            Thread.sleep(800);                   // let sendEmail finish
+        };
+    }
+
+    static String describe() {
+        Thread t = Thread.currentThread();
+        return (t.getName().isEmpty() ? t.toString() : t.getName()) + " (virtual=" + t.isVirtual() + ")";
+    }
+
+    static void sleep(long ms) {
+        try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+}</code></pre>
+<p class="label">Output (Spring Boot 4.0.1, Java 21, run once with the flag off and once on)</p>
+<pre><code>== spring.threads.virtual.enabled=false
+executor bean:     applicationTaskExecutor = ThreadPoolTaskExecutor
+pool settings:     core=8 max=2147483647 queue=2147483647
+caller thread:     main (virtual=false)
+after sendEmail(): caller did not wait
+buildReport ran on: task-2 (virtual=false)
+sendEmail ran on:  task-1 (virtual=false)
+== spring.threads.virtual.enabled=true
+executor bean:     applicationTaskExecutor = SimpleAsyncTaskExecutor
+caller thread:     main (virtual=false)
+after sendEmail(): caller did not wait
+buildReport ran on: task-2 (virtual=true)
+sendEmail ran on:  task-1 (virtual=true)</code></pre>
+<p class="label">Code explanation</p>
+<ul>
+<li><code>@SpringBootApplication @EnableAsync</code>: a Boot app with <code>@Async</code> support on. Boot creates the <code>applicationTaskExecutor</code> bean.</li>
+<li><code>sendEmail()</code> is <code>@Async</code> and returns <code>void</code>: the caller gets nothing back and cannot wait for it.</li>
+<li><code>buildReport()</code> is <code>@Async</code> and returns <code>CompletableFuture&lt;String&gt;</code>: the caller gets a future and can <code>join()</code> it (topic 12).</li>
+<li>The <code>CommandLineRunner</code> runs on <code>main</code> after startup. It prints the executor's class and sizes, then calls both methods through the proxy.</li>
+<li><code>describe()</code> prints the current thread's name and whether it is virtual.</li>
+</ul>
+<p class="label">Why this output</p>
+<ul>
+<li><code>after sendEmail(): caller did not wait</code> prints before <code>sendEmail ran on</code>: the call returned at once and <code>task-1</code> ran it 500 ms later.</li>
+<li>Flag off: the executor is a <code>ThreadPoolTaskExecutor</code> with <code>core=8</code>, and max and queue are <code>2147483647</code> (<code>Integer.MAX_VALUE</code>, effectively unlimited). Threads are platform threads.</li>
+<li>Flag on: the same bean name is now a <code>SimpleAsyncTaskExecutor</code>, and <code>task-1</code>, <code>task-2</code> are virtual threads. The caller (<code>main</code>) is still a platform thread.</li>
+</ul>
+<p class="label">Step through it: Plain @Async, virtual threads on</p>
+<div class="sim" data-sim="#routing/Plain%20%40Async%2C%20virtual%20threads%20on" data-title="Plain @Async with no executor name"></div>
+<p class="label">Step through it: Plain @Async</p>
+<div class="sim" data-sim="#routing/Plain%20%40Async" data-title="Plain @Async with no executor name"></div>
+</div>
+
+<h3 id="default-async-pool-risk">The risk in the default pool, and how to change it</h3>
+<ul>
+<li>The queue is unlimited, so the pool never grows past 8 threads (extra workers only start when the queue is full, topic 9) and never rejects a task. Under a flood, tasks pile up in memory and wait.</li>
+<li>With the virtual flag on there is no pool at all: every call starts a new virtual thread, so nothing limits how many run at once. Limit the scarce resource instead (topic 14).</li>
+<li>Change the default pool with properties. Run with <code>--spring.task.execution.pool.core-size=2 --spring.task.execution.pool.max-size=4 --spring.task.execution.pool.queue-capacity=10 --spring.task.execution.thread-name-prefix=mail-</code>, the same program printed:</li>
+</ul>
+<pre><code>pool settings:     core=2 max=4 queue=10
+buildReport ran on: mail-2 (virtual=false)
+sendEmail ran on:  mail-1 (virtual=false)</code></pre>
+<ul>
+<li>For a workload that needs its own limits and rejection policy, use a named executor instead (next sections and topic 17).</li>
+</ul>
 <figure class="diagram"><svg viewBox="0 0 800 398" role="img" aria-labelledby="t16-async-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t16-async-t">An HTTP request runs on a Tomcat virtual thread; the controller calls the @Async method through the Spring proxy, which submits it to paymentExecutor; supplyAsync without an executor runs on the common ForkJoinPool</title><defs><marker id="t16-async-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker><marker id="t16-async-as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="86" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="38" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start">Tomcat request thread</text><text x="16" y="56" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">virtual (flag enabled)</text><rect x="0" y="96" width="800" height="86" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="134" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start">paymentExecutor</text><text x="16" y="152" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">platform: payment-1…4</text><rect x="0" y="192" width="800" height="86" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="230" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start">common ForkJoinPool</text><text x="16" y="248" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">supplyAsync, no executor</text><rect x="206" y="22" width="150" height="42" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="281.0" y="47.5" font-size="12" font-weight="600" fill="#17323b" text-anchor="middle">HTTP GET request</text><rect x="384" y="22" width="200" height="42" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="484.0" y="47.5" font-size="12" font-weight="600" fill="#17323b" text-anchor="middle">controller: process(id)</text><rect x="612" y="22" width="172" height="42" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="698.0" y="47.5" font-size="12" font-weight="700" fill="#6b4a00" text-anchor="middle">Spring @Async proxy</text><line x1="356" y1="43" x2="382" y2="43" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-async-ah)"/><line x1="584" y1="43" x2="610" y2="43" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-async-ah)"/><rect x="384" y="118" width="250" height="42" rx="10" fill="#23816d" stroke="#23816d" stroke-width="1"/><text x="509.0" y="143.50000000000003" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">process() on payment-1, sleeps 5 s</text><polyline points="698,64 698,139 636,139" fill="none" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-async-ah)"/><text x="706" y="108" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="start">submits</text><rect x="384" y="214" width="250" height="42" rx="10" fill="#4586ed" stroke="#4586ed" stroke-width="1"/><text x="509.0" y="239.50000000000003" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">supplier on commonPool-worker-1</text><line x1="509" y1="160" x2="509" y2="212" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t16-async-ah)"/><text x="517" y="190" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="start">supplyAsync(...)</text><rect x="0" y="292" width="800" height="48" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="16" y="312" font-size="12" font-weight="600" fill="#6b4a00" text-anchor="start">Pool full (2 core + 2 extra running, 2 queued): Spring throws TaskRejectedException,</text><text x="16" y="330" font-size="12" font-weight="400" fill="#6b4a00" text-anchor="start">and the controller returns 503 "Payment pool full".</text><rect x="0" y="348" width="800" height="48" rx="10" fill="#fff" stroke="#c4cfd2" stroke-width="1" stroke-dasharray="5 4"/><text x="16" y="368" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">A call from another method of the same bean skips the proxy, so it is not async:</text><text x="16" y="386" font-size="12" font-weight="400" fill="#5a6f76" text-anchor="start">it runs on the caller's thread.</text></svg><figcaption>One request, three executors: Tomcat's virtual thread runs the controller, the @Async proxy hands process() to the payment pool, and supplyAsync without an executor goes to the common pool.</figcaption></figure>
 
 <div class="example">
@@ -3451,7 +3580,7 @@ self-call:          main</code></pre>
 <h3 id="async-proxy-rules">Proxy and named-executor rules</h3>
 <ul>
 <li>Spring's default <code>@Async</code> support works through a <strong>proxy</strong>. A call from another bean goes through it and becomes async.</li>
-<li>A call between methods of the same object skips the proxy, so it is not async (see the first example).</li>
+<li>A call between methods of the same object skips the proxy, so it is not async (see the proxy example above).</li>
 <li>Use a named executor, <code>@Async("employeeExecutor")</code>, when a workload needs its own thread count, queue or rejection behavior.</li>
 <li>To keep payments safe from a flood of notifications (see <a href="#rejection-policies-and-pool-isolation">pool isolation</a>): two named <code>ThreadPoolTaskExecutor</code> beans, with <code>@Async("paymentExecutor")</code> and <code>@Async("notificationExecutor")</code>.</li>
 <li>Under saturation the calling code can catch Spring's <code>TaskRejectedException</code> and choose its response, for example 503.</li>
@@ -3467,6 +3596,8 @@ self-call:          main</code></pre>
 <li>A pool's queue, Tomcat's connections and a payment-provider semaphore are three different limits.</li>
 </ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li>Plain <code>@Async</code> in Spring Boot runs on <code>applicationTaskExecutor</code>: 8 core platform threads (<code>task-1</code>…) with an unbounded queue; with <code>spring.threads.virtual.enabled=true</code> it is a new virtual thread per task.</li>
+<li>A <code>void</code> <code>@Async</code> method gives the caller nothing to wait on; return <code>CompletableFuture</code> when the caller needs the result.</li>
 <li><code>@Async</code> works through a proxy: self-calls on the same object bypass it and run synchronously on the caller's thread.</li>
 <li>Use named executors (<code>@Async("employeeExecutor")</code>) to give a workload its own threads, queue and rejection policy.</li>
 <li><code>spring.threads.virtual.enabled</code> changes Tomcat's request threads (and Boot's default executor), not a custom platform-thread executor bean.</li>
