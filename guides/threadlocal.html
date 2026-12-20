@@ -1,11 +1,13 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ThreadLocal and MDC · Learning Lab</title><link rel="stylesheet" href="guides.css?v=simple1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="threadlocal" open><summary>ThreadLocal and MDC</summary><details class="unit" open><summary>Part 1: ThreadLocal in Java</summary><a href="#threadlocal-stores-a-value-per-thread">What is ThreadLocal?</a><a href="#a-reused-pool-thread-keeps-the-old-value">Reused thread keeps old value</a><a href="#remove-clears-only-the-calling-thread">remove() is per thread</a><a href="#why-threadlocal-leaks-in-pools">Why it leaks in pools</a><a href="#inherit-context-when-a-child-thread-is-created">InheritableThreadLocal</a></details><details class="unit" open><summary>Part 2: Spring Boot</summary><a href="#threadlocal-in-spring-boot-requests">One request, one Tomcat thread</a><a href="#mdc-for-correlated-logs">MDC and logging</a><a href="#filter-sets-and-clears-request-context">Filter sets and clears context</a></details><details class="unit" open><summary>Part 3: @Async</summary><a href="#async-runs-on-another-thread">@Async loses the context</a><a href="#request-flow-and-taskdecorator">TaskDecorator</a><a href="#carry-the-mdc-request-id">MDC request ID to @Async</a><a href="#copy-every-threadlocal">Copy every ThreadLocal</a><a href="#context-to-propagate-across-the-async-boundary">What to copy, what not</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="threadlocal-and-mdc-propagation-across-async">ThreadLocal and
 MDC propagation across @Async</h1>
-<p>This page is in three parts, in the order I learned them:</p>
-<ol>
+<ul>
+<li>A practical guide to ThreadLocal and MDC, from plain Java to request-scoped logging in Spring Boot.</li>
+<li>Three parts, from basic to advanced:<ol>
 <li><strong>ThreadLocal in plain Java</strong>: what it is, how to use it, and why a reused pool thread must clean it up.</li>
 <li><strong>ThreadLocal in Spring Boot</strong>: keep request details (employee name, request ID) for one HTTP request, and print the request ID on every log line with MDC.</li>
 <li><strong>@Async</strong>: the work moves to another thread, so those details are lost. A <code>TaskDecorator</code> carries them across.</li>
-</ol>
+</ol></li>
+</ul>
 
 <h2 id="part-1-threadlocal-in-plain-java">Part 1: ThreadLocal in plain Java</h2>
 <p>No Spring yet: only threads, a thread pool, and <code>java X.java</code> on Java 21.</p>
@@ -168,7 +170,7 @@ Task 2: null</code></pre>
 <ul>
 <li>Without cleanup, task 2 reads the 100 that task 1 left on the worker.</li>
 <li>With <code>remove()</code> in <code>finally</code>, task 2 reads <code>null</code>.</li>
-<li>Task 2 must only read. An earlier version of my exercise also set 100 in task 2, so that output alone did not prove a leak.</li>
+<li>Task 2 must only read. A common mistake is to also set 100 in task 2, so that output alone did not prove a leak.</li>
 </ul>
 <p><strong>Exercise: the failure path.</strong></p>
 <ol>
@@ -357,14 +359,14 @@ logging.pattern.console=[%thread] requestId=%X{requestId} %logger{0} - %msg%n</c
 <li>Now ordinary log statements include the ID, with no manual string building on every line.</li>
 <li>"Correlated logs" means exactly this: all lines of one request share the same ID, so you can search for them together.</li>
 </ul>
-<p>For production troubleshooting, I look for three things in the logs:</p>
+<p>For production troubleshooting, look for three things in the logs:</p>
 <ul>
 <li>A request ID.</li>
 <li>The thread name or executor prefix.</li>
 <li>The operation being performed.</li>
 </ul>
 <ul>
-<li>This lets me follow a request across threads.</li>
+<li>This makes it possible to follow a request across threads.</li>
 <li>It also keeps background failures and pool rejections visible.</li>
 </ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
@@ -482,13 +484,13 @@ Buggy finally:
 </ul>
 </div>
 <ul>
-<li>This was a real bug in my own lab.<ul>
-<li>My filter put the request ID back in <code>finally</code> instead of removing it.</li>
+<li>A real-world bug:<ul>
+<li>The filter put the request ID back in <code>finally</code> instead of removing it.</li>
 <li>The code was <code>if (requestId == null) MDC.remove(...) else MDC.put(...)</code>.</li>
 </ul></li>
 <li>Review caught it. The fix is the unconditional <code>MDC.remove("requestId")</code> above.</li>
 <li>Worker cleanup was verified in a later code change.</li>
-<li>The latest filter version I checked still needed this matching cleanup.</li>
+<li>The latest filter version reviewed still needed this matching cleanup.</li>
 <li>The simulator's cleanup case shows the intended behavior.</li>
 </ul>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
@@ -517,7 +519,7 @@ Buggy finally:
 <p><strong>Question:</strong> The controller sees employee Asha and request ID req-101. The @Async method reads the same two values. What does it log?</p>
 <pre class="java"><code>@SpringBootApplication
 @EnableAsync                      // turns @Async on
-public class TlApp { ... }        // no executor bean of our own
+public class TlApp { ... }        // no custom executor bean
 
 @Service
 public class NotificationService {
@@ -565,7 +567,7 @@ success
 <li>With <code>spring.threads.virtual.enabled=true</code> the same <code>task-1</code>, <code>task-2</code> threads are virtual threads instead of platform threads. The ThreadLocal problem is the same.</li>
 <li>Once the app defines its own executor bean, Boot does not create <code>applicationTaskExecutor</code>.<ul>
 <li>The next section does this with <code>employeeExecutor</code>.</li>
-<li>In my run it printed <code>applicationTaskExecutor bean present: false</code>.</li>
+<li>In a test run it printed <code>applicationTaskExecutor bean present: false</code>.</li>
 <li>A plain <code>@Async</code> then ran on <code>employee-1</code>, the app's only executor.</li>
 </ul></li>
 </ul>
@@ -644,7 +646,7 @@ success
 <li><code>MDC requestId=null</code> on the worker: this decorator copies only <code>EmployeeContext</code>. MDC is a different ThreadLocal; the next section copies it.</li>
 </ul>
 </div>
-<p>How the request flowed in my lab:</p>
+<p>How the request flowed in a test run:</p>
 <ol>
 <li><code>EmployeeFilter</code> read a header and put it into a ThreadLocal.</li>
 <li>Then it called the filter chain (the next filters, and finally the controller).</li>
@@ -657,9 +659,9 @@ success
 <li>That is why the decorator captures context per task: <code>InheritableThreadLocal</code> copies only at thread creation, and a pool reuses threads across tasks.</li>
 </ul>
 
-<h3 id="bug-wrapper-never-calls-run">The bug I hit: the wrapper never called runnable.run()</h3>
+<h3 id="bug-wrapper-never-calls-run">A common bug: the wrapper never called runnable.run()</h3>
 <ul>
-<li>In one revision I commented out <code>runnable.run()</code> inside the wrapper.</li>
+<li>In one revision, <code>runnable.run()</code> was commented out inside the wrapper.</li>
 <li>The wrapper still ran on the worker and set and cleared the value, but the real async method never ran.</li>
 <li>The endpoint still returned <code>success</code>, because an <code>@Async void</code> call does not wait for the work.</li>
 </ul>
@@ -757,7 +759,7 @@ return () -&gt; {
 <li>With a one-entry map, any other keys on that thread (from other filters or libraries) are wiped.</li>
 <li>Copying the <strong>whole</strong> captured map, as the simulator example does, is fine. Building a new one-entry map is not.</li>
 </ul>
-<pre class="java"><code>// What my first version did, in both the filter and the decorator:
+<pre class="java"><code>// A common mistake, in both the filter and the decorator:
 Map&lt;String, String&gt; map = new HashMap&lt;&gt;();
 map.put("requestId", requestId);
 MDC.setContextMap(map);       // replaces the WHOLE MDC of this thread
