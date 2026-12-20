@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=dia1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Thread basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#cores-os-threads-and-scheduling">Cores and scheduling</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#starting-a-thread-and-waiting-for-it">Create, start and join</a></details><details class="unit"><summary>Shared state</summary><a href="#shared-state-visibility-and-atomicity">Visibility and atomicity</a><a href="#monitor-locks-and-the-forms-of-synchronized">Monitor locks</a><a href="#compare-and-set-for-a-conditional-update">Compare-and-set</a><a href="#volatile-flags-and-state-in-spring-beans">State in Spring beans</a><a href="#which-thread-state-am-i-actually-seeing">Thread states and monitors</a><a href="#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a><a href="#reentrantlock-lock-ownership-and-deadlocks">Locks and deadlocks</a><a href="#choose-the-lock-scope">Choosing a lock scope</a></details><details class="unit"><summary>Executors and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools and backpressure</a><a href="#rejection-policies-and-pool-isolation">Rejection and pool isolation</a><a href="#getting-a-callable-result-with-futureget">Callable and Future</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit"><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads</a><a href="#carriers-and-the-virtual-thread-scheduler">Carriers and the scheduler</a><a href="#limit-resources-not-threads">Limit resources, not threads</a><a href="#configure-tomcats-request-threads">Tomcat request threads</a><a href="#size-request-threads-with-littles-law">Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">Spring async executors</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=simple1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Thread basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#cores-os-threads-and-scheduling">Cores and scheduling</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#starting-a-thread-and-waiting-for-it">Create and start</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit"><summary>Shared state</summary><a href="#shared-state-visibility-and-atomicity">Visibility and atomicity</a><a href="#monitor-locks-and-the-forms-of-synchronized">Monitor locks</a><a href="#compare-and-set-for-a-conditional-update">Compare-and-set</a><a href="#volatile-flags-and-state-in-spring-beans">State in Spring beans</a><a href="#which-thread-state-am-i-actually-seeing">Thread states and monitors</a><a href="#producer-and-consumer-with-wait-and-notifyall">wait() and notifyAll()</a><a href="#reentrantlock-lock-ownership-and-deadlocks">Locks and deadlocks</a><a href="#choose-the-lock-scope">Choosing a lock scope</a></details><details class="unit"><summary>Executors and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools and backpressure</a><a href="#rejection-policies-and-pool-isolation">Rejection and pool isolation</a><a href="#getting-a-callable-result-with-futureget">Callable and Future</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit"><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads</a><a href="#carriers-and-the-virtual-thread-scheduler">Carriers and the scheduler</a><a href="#limit-resources-not-threads">Limit resources, not threads</a><a href="#configure-tomcats-request-threads">Tomcat request threads</a><a href="#size-request-threads-with-littles-law">Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">Spring async executors</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
 <p>This guide starts from what a thread is and builds up, one topic at a time, to thread pools, virtual threads and Spring. Each topic uses only what earlier topics taught.</p>
 <p>How to use this guide:</p>
@@ -106,61 +106,41 @@ time.</li>
 <li>Concurrency = tasks in progress; parallelism = tasks executing now (at most the core count).</li>
 <li>A platform thread stack is about 1 MB by default (<code>-Xss</code>), so thousands of them are expensive.</li>
 </ul></div>
-<h2 id="starting-a-thread-and-waiting-for-it">Creating, starting and waiting for a thread</h2>
-<p>A thread is created and run in four steps. Each step below uses only the step before it.</p>
-<h3 id="step-1-describe-the-task">Step 1: describe the task with a Runnable</h3>
+<h2 id="starting-a-thread-and-waiting-for-it">Creating and starting a thread</h2>
 <ul>
-<li>A <strong>Runnable</strong> is a task: an object with one method, <code>run()</code>, which returns nothing.</li>
-<li>With a lambda: <code>Runnable onboarding = () -&gt; System.out.println("Onboarding");</code></li>
-<li>Creating a Runnable runs nothing. It only describes the work.</li>
+<li>A <strong>Runnable</strong> is the work you want done. <code>new Thread(task)</code> wraps it in a thread, but nothing runs yet.</li>
+<li><code>start()</code> runs the task on that new thread. main does not wait; it carries on with its next line.</li>
+<li><code>join()</code> makes main wait until the thread has finished.</li>
 </ul>
-<h3 id="step-2-create-the-thread">Step 2: create the Thread object</h3>
-<ul>
-<li><code>Thread worker = new Thread(onboarding, "onboarding");</code> creates a Thread object and gives it the task and a name.</li>
-<li>Nothing runs yet, and no OS thread exists yet. It is just a Java object on the heap.</li>
-<li>Java calls this stage of a thread's life <code>NEW</code>.</li>
-</ul>
-<h3 id="step-3-start-it">Step 3: start it with start()</h3>
-<ul>
-<li><code>worker.start()</code> asks the JVM to create a real OS thread for this Thread object (the 1:1 backing from the previous topic).</li>
-<li>That new thread calls the task's <code>run()</code>.</li>
-<li><code>start()</code> returns at once. main does not wait. It goes on to its next line.</li>
-<li>From now on main and the worker run at the same time. The OS scheduler decides which one gets a core when, so you cannot predict which one prints first.</li>
-<li>A thread can be started only once. A second <code>start()</code> throws <code>IllegalThreadStateException</code>.</li>
-</ul>
-<p><code>start()</code> versus calling <code>run()</code> yourself:</p>
-<ul>
-<li><code>worker.run()</code> does <strong>not</strong> create a thread. It is an ordinary method call, so the task runs on main.</li>
-<li>Only <code>start()</code> runs the task on a new thread.</li>
-</ul>
-<figure class="diagram"><svg viewBox="0 0 800 200" role="img" aria-labelledby="jt-runstart-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="jt-runstart-t">Calling run() runs the task on the current thread; start() runs it on a new thread while main continues</title><defs><marker id="jt-runstart-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker><marker id="jt-runstart-as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="390" height="200" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><rect x="410" y="0" width="390" height="200" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">task.run(): a plain method call</text><text x="16" y="44" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">No new thread. The task runs on main.</text><text x="16" y="97" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">main</text><rect x="70" y="80" width="80" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="110.0" y="97.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">main</text><rect x="152" y="80" width="138" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="221.0" y="97.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">task.run()</text><rect x="292" y="80" width="82" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="333.0" y="97.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">main</text><line x1="70" y1="150" x2="374" y2="150" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#jt-runstart-ah)"/><text x="222" y="168" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">time</text><text x="426" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">worker.start(): a new thread</text><text x="426" y="44" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">run() executes on worker; main keeps going.</text><text x="426" y="93" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">main</text><text x="426" y="133" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">worker</text><rect x="480" y="76" width="76" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="518.0" y="93.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">start()</text><rect x="558" y="76" width="226" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="671.0" y="93.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">main continues</text><polyline points="518,102 518,129 556,129" fill="none" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#jt-runstart-ah)"/><rect x="558" y="116" width="226" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="671.0" y="133.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">run() on worker</text><line x1="480" y1="160" x2="784" y2="160" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#jt-runstart-ah)"/><text x="632" y="178" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">time</text></svg><figcaption>run() is an ordinary call on the current thread; only start() gives the task its own thread.</figcaption></figure>
-<h3 id="step-4-wait-for-it-with-join">Step 4: wait for it with join()</h3>
-<ul>
-<li>Because <code>start()</code> returns at once, main can reach its next line, or even finish, before the worker is done.</li>
-<li><code>worker.join()</code> makes main stop and wait until the worker has finished.</li>
-<li>After <code>join()</code> returns, the worker's work is complete, so main can safely use what it produced.</li>
-<li>When <code>run()</code> returns, the thread ends. Java calls this stage <code>TERMINATED</code>. A terminated thread cannot be started again.</li>
-</ul>
-<figure class="diagram"><svg viewBox="0 0 800 156" role="img" aria-labelledby="jt-join-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="jt-join-t">main starts the worker, waits in join() until the worker terminates, then continues</title><defs><marker id="jt-join-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker><marker id="jt-join-as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="150" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">Onboarding demo: start(), then join()</text><text x="16" y="67" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">main</text><text x="16" y="123" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">worker</text><rect x="90" y="50" width="150" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="165.0" y="67.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">new Thread(...)</text><rect x="242" y="50" width="58" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="271.0" y="67.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">start()</text><rect x="302" y="50" width="298" height="26" rx="4" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="451.0" y="67.14" font-size="11.5" font-weight="600" fill="#17323b" text-anchor="middle">join(): main waits for the worker</text><rect x="602" y="50" width="182" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="693.0" y="67.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">main continues</text><rect x="90" y="106" width="208" height="26" rx="4" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1" stroke-dasharray="4 3"/><text x="194.0" y="123.14" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">NEW: created, not started</text><rect x="302" y="106" width="298" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="451.0" y="123.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">run(): onboarding work</text><text x="610" y="124" font-size="12" font-weight="700" fill="#5a6f76" text-anchor="start">TERMINATED</text><line x1="300" y1="76" x2="300" y2="104" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#jt-join-ah)"/><text x="308" y="96" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start">starts the worker</text><line x1="600" y1="104" x2="600" y2="78" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#jt-join-ah)"/><text x="608" y="96" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start">finished: join() returns</text></svg><figcaption>join() makes the caller wait until the worker has finished.</figcaption></figure>
-<h3 id="the-four-steps-in-one-program">The four steps in one program</h3>
-<pre class="java"><code>public class FirstThreadDemo {
+<p><strong>Example</strong></p>
+<pre class="java"><code>public class StartThreadDemo {
     public static void main(String[] args) throws InterruptedException {
-        Runnable onboarding = () -&gt; System.out.println(
-                &quot;Onboarding on &quot; + Thread.currentThread().getName());
-        Thread worker = new Thread(onboarding, &quot;onboarding&quot;);
-        System.out.println(worker.getState()); // NEW
+        Runnable task = () -&gt; System.out.println("Task runs on " + Thread.currentThread().getName());
+
+        Thread worker = new Thread(task, "worker-1");
         worker.start();
+
+        System.out.println("main continues on " + Thread.currentThread().getName());
+
         worker.join();
-        System.out.println(worker.getState()); // TERMINATED
+        System.out.println("worker-1 finished, main ends");
     }
 }</code></pre>
+<p class="label">Output</p>
+<pre><code>main continues on main
+Task runs on worker-1
+worker-1 finished, main ends</code></pre>
+<p class="label">Code explanation</p>
 <ul>
-<li><code>getState()</code> returns the stage of its life the thread is in right now.</li>
-<li>Line 1 prints <code>NEW</code>: the Thread object exists, but <code>start()</code> has not been called.</li>
-<li>Then the worker prints <code>Onboarding on onboarding</code>: the task ran on the new thread, whose name is <code>onboarding</code>.</li>
-<li>The last line prints <code>TERMINATED</code>: <code>join()</code> waited until the worker's <code>run()</code> had returned.</li>
-<li>A thread passes through more stages between NEW and TERMINATED, such as waiting for a lock. They get their own topic after locks are covered.</li>
+<li><code>Runnable task = () -&gt; ...</code>: the work. It prints the name of the thread that runs it.</li>
+<li><code>new Thread(task, "worker-1")</code>: creates a thread named <code>worker-1</code> for that work. Nothing runs yet.</li>
+<li><code>worker.start()</code>: worker-1 starts and runs the task. main does not stop here.</li>
+<li>So main and worker-1 now run at the same time. That is why the first two lines can come in either order: in one of my three runs, "Task runs on worker-1" printed first.</li>
+<li><code>worker.join()</code>: main waits here until worker-1 is done.</li>
+<li>So "worker-1 finished, main ends" is always last.</li>
 </ul>
+<figure class="diagram"><svg viewBox="0 0 800 156" role="img" aria-labelledby="jt-join-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="jt-join-t">main starts the worker, waits in join() until the worker terminates, then continues</title><defs><marker id="jt-join-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker><marker id="jt-join-as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="150" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">Onboarding demo: start(), then join()</text><text x="16" y="67" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">main</text><text x="16" y="123" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">worker</text><rect x="90" y="50" width="150" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="165.0" y="67.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">new Thread(...)</text><rect x="242" y="50" width="58" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="271.0" y="67.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">start()</text><rect x="302" y="50" width="298" height="26" rx="4" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="451.0" y="67.14" font-size="11.5" font-weight="600" fill="#17323b" text-anchor="middle">join(): main waits for the worker</text><rect x="602" y="50" width="182" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="693.0" y="67.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">main continues</text><rect x="90" y="106" width="208" height="26" rx="4" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1" stroke-dasharray="4 3"/><text x="194.0" y="123.14" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">NEW: created, not started</text><rect x="302" y="106" width="298" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="451.0" y="123.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">run(): onboarding work</text><text x="610" y="124" font-size="12" font-weight="700" fill="#5a6f76" text-anchor="start">TERMINATED</text><line x1="300" y1="76" x2="300" y2="104" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#jt-join-ah)"/><text x="308" y="96" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start">starts the worker</text><line x1="600" y1="104" x2="600" y2="78" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#jt-join-ah)"/><text x="608" y="96" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start">finished: join() returns</text></svg><figcaption>join() makes the caller wait until the worker has finished.</figcaption></figure>
+<p><strong>Common mistake:</strong> calling <code>worker.run()</code> instead of <code>worker.start()</code>. That is a normal method call, so the task runs on main and no new thread is created. Also, a thread can be started only once.</p>
 <div class="example">
 <h4 id="example-onboarding-in-parallel">Example: Three onboarding steps on three threads</h4>
 <p><strong>Question:</strong> The steps take 3 s, 5 s and 2 s. Does onboarding take about 10 seconds or about 5?</p>
@@ -375,6 +355,83 @@ Onboarding failed: email done = false</code></pre>
 <li><code>join()</code> makes the caller wait until the other thread finishes (TERMINATED).</li>
 <li><code>join()</code> does not pass a worker's exception back; record the result in the worker.</li>
 <li>The JVM exits when only daemon threads are left. Call <code>setDaemon</code> before <code>start()</code>.</li>
+</ul></div>
+<h2 id="thread-lifecycle">Thread lifecycle</h2>
+<ul>
+<li>From creation to finish, a thread is always in one of six states. <code>thread.getState()</code> tells you which one.</li>
+<li>It starts as NEW, becomes RUNNABLE after <code>start()</code>, may wait for a while, and ends as TERMINATED.</li>
+</ul>
+<table>
+<thead><tr class="header"><th>State</th><th>Meaning</th><th>Typical cause</th></tr></thead>
+<tbody>
+<tr class="odd"><td><code>NEW</code></td><td>Created, not started yet</td><td><code>new Thread(task)</code></td></tr>
+<tr class="even"><td><code>RUNNABLE</code></td><td>Running on a core, or ready and waiting for a core</td><td><code>start()</code></td></tr>
+<tr class="odd"><td><code>TIMED_WAITING</code></td><td>Waiting for a fixed time</td><td><code>Thread.sleep(1000)</code>, <code>join(1000)</code></td></tr>
+<tr class="even"><td><code>WAITING</code></td><td>Waiting with no time limit until another thread acts</td><td><code>join()</code></td></tr>
+<tr class="odd"><td><code>BLOCKED</code></td><td>Waiting to get a lock another thread holds</td><td>locks: shown in the <a href="#which-thread-state-am-i-actually-seeing">thread states</a> topic, after locks are taught</td></tr>
+<tr class="even"><td><code>TERMINATED</code></td><td>Finished: <code>run()</code> has returned</td><td>the task ends</td></tr>
+</tbody>
+</table>
+<ul>
+<li>Java has no separate RUNNING state: RUNNABLE covers both "running" and "ready to run".</li>
+<li>While main waits in <code>join()</code>, main itself is in WAITING.</li>
+</ul>
+<div class="example">
+<h4 id="example-states-by-polling">Example: Watch one thread move through its states</h4>
+<p><strong>Question:</strong> The worker sleeps for 1 second. What does main see when it checks the worker's state in the middle of that sleep?</p>
+<pre class="java"><code>public class ThreadStatesDemo {
+    public static void main(String[] args) throws InterruptedException {
+        Thread worker = new Thread(() -&gt; {
+            System.out.println(&quot;Worker sees itself as &quot; + Thread.currentThread().getState());
+            try {
+                Thread.sleep(1_000);
+            } catch (InterruptedException e) {
+                System.out.println(&quot;Worker interrupted&quot;);
+            }
+        }, &quot;worker&quot;);
+
+        System.out.println(&quot;Before start(): &quot; + worker.getState());
+        worker.start();
+        Thread.sleep(300);
+        System.out.println(&quot;While it sleeps: &quot; + worker.getState());
+        worker.join();
+        System.out.println(&quot;After join(): &quot; + worker.getState());
+    }
+}</code></pre>
+<p class="label">Output</p>
+<pre><code>Before start(): NEW
+Worker sees itself as RUNNABLE
+While it sleeps: TIMED_WAITING
+After join(): TERMINATED</code></pre>
+<p class="label">Code explanation</p>
+<ul>
+<li>The worker prints its own state with <code>Thread.currentThread().getState()</code>, then sleeps 1 second.</li>
+<li>main prints <code>worker.getState()</code> three times: before <code>start()</code>, about 300 ms after it, and after <code>join()</code>.</li>
+<li>main's own <code>Thread.sleep(300)</code> just gives the worker time to reach its sleep.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Before <code>start()</code> the Thread is only an object: <code>NEW</code>.</li>
+<li>After <code>start()</code> the worker runs and checks itself: <code>RUNNABLE</code>.</li>
+<li>At 300 ms the worker is inside its 1-second sleep, so main sees <code>TIMED_WAITING</code>.</li>
+<li>At about 1,000 ms the sleep ends, <code>run()</code> returns, and the thread ends. <code>join()</code> returns and main sees <code>TERMINATED</code>.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li>A thread that checks its own state is always running at that moment, so it always sees <code>RUNNABLE</code>.</li>
+<li>Only another thread can catch it in <code>TIMED_WAITING</code>, and only if it looks while the sleep is in progress.</li>
+</ul>
+<p class="label">Remember</p>
+<ul>
+<li><code>getState()</code> is a snapshot of one moment; look at the right time to see a waiting state.</li>
+<li><code>sleep()</code> gives <code>TIMED_WAITING</code>; after <code>join()</code> the state is always <code>TERMINATED</code>.</li>
+</ul>
+</div>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li>Six states: NEW, RUNNABLE, BLOCKED, WAITING, TIMED_WAITING, TERMINATED.</li>
+<li>RUNNABLE means running or ready; there is no RUNNING state.</li>
+<li><code>sleep(ms)</code> gives TIMED_WAITING; <code>join()</code> gives WAITING to the caller.</li>
+<li>A TERMINATED thread cannot be started again.</li>
 </ul></div>
 <h2 id="thread-runnable-and-callable">Runnable and Callable</h2>
 <ul>
@@ -716,7 +773,7 @@ public void stop() { running = false; } // without volatile the worker may never
 <p><code>join()</code> also gives visibility:</p>
 <ul>
 <li>A successful join gives a <strong>happens-before</strong> relationship: what the finished thread did is visible to the joining thread.</li>
-<li>Back to the onboarding pattern from <a href="#starting-a-thread-and-waiting-for-it">Create, start and join</a>: each worker records its own success, then main decides after joining.</li>
+<li>Back to the onboarding pattern from <a href="#starting-a-thread-and-waiting-for-it">Create and start</a><a href="#thread-lifecycle">Thread lifecycle</a>: each worker records its own success, then main decides after joining.</li>
 <li>The flag can be an <code>AtomicBoolean</code>, or a plain <code>boolean</code> field that main reads only after <code>join()</code>, because join gives happens-before.</li>
 </ul>
 <pre class="java"><code>AtomicBoolean emailOk = new AtomicBoolean(false);
@@ -834,57 +891,6 @@ indefinitely.</td>
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 320" role="img" aria-labelledby="jt-states-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="jt-states-t">Thread states: NEW to RUNNABLE on start, RUNNABLE to TERMINATED when run ends, and RUNNABLE to and from BLOCKED, WAITING and TIMED_WAITING</title><defs><marker id="jt-states-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker><marker id="jt-states-as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5a6f76"/></marker></defs><text x="16" y="22" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">The six thread states and what moves a thread between them</text><rect x="20" y="50" width="150" height="56" rx="10" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="95.0" y="75.44999999999999" font-size="13" font-weight="700" fill="#17323b" text-anchor="middle">NEW</text><text x="95.0" y="90.89999999999999" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">created, not started</text><rect x="300" y="44" width="200" height="68" rx="10" fill="#23816d" stroke="#23816d" stroke-width="1"/><text x="400.0" y="75.825" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">RUNNABLE</text><text x="400.0" y="91.575" font-size="11" font-weight="400" fill="#e8f5f1" text-anchor="middle">ready, or running on a core</text><rect x="630" y="50" width="150" height="56" rx="10" fill="#fff" stroke="#c4cfd2" stroke-width="1"/><text x="705.0" y="75.44999999999999" font-size="13" font-weight="700" fill="#17323b" text-anchor="middle">TERMINATED</text><text x="705.0" y="90.89999999999999" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">run() has ended</text><line x1="170" y1="78" x2="298" y2="78" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#jt-states-ah)"/><text x="234" y="70" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">start()</text><line x1="500" y1="78" x2="628" y2="78" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#jt-states-ah)"/><text x="564" y="70" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">run() ends</text><rect x="20" y="186" width="230" height="100" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="135" y="208" font-size="13" font-weight="700" fill="#6b4a00" text-anchor="middle">BLOCKED</text><text x="135" y="230" font-size="11" font-weight="400" fill="#6b4a00" text-anchor="middle">enters synchronized while another</text><text x="135" y="248" font-size="11" font-weight="400" fill="#6b4a00" text-anchor="middle">thread holds the monitor</text><text x="135" y="266" font-size="11" font-weight="400" fill="#6b4a00" text-anchor="middle">back: the monitor is free</text><line x1="350" y1="114" x2="135" y2="184" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#jt-states-ah)" marker-start="url(#jt-states-as)"/><rect x="285" y="186" width="230" height="100" rx="10" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1"/><text x="400" y="208" font-size="13" font-weight="700" fill="#17323b" text-anchor="middle">WAITING</text><text x="400" y="230" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">join(), wait(), park(): no time limit</text><text x="400" y="248" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">back: notify/notifyAll, unpark,</text><text x="400" y="266" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">or the joined thread ends</text><line x1="400" y1="114" x2="400" y2="184" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#jt-states-ah)" marker-start="url(#jt-states-as)"/><rect x="550" y="186" width="230" height="100" rx="10" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1"/><text x="665" y="208" font-size="13" font-weight="700" fill="#17323b" text-anchor="middle">TIMED_WAITING</text><text x="665" y="230" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">sleep(2000), wait(2000),</text><text x="665" y="248" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">join(2000)</text><text x="665" y="266" font-size="11" font-weight="400" fill="#17323b" text-anchor="middle">back: time is up, or the signal</text><line x1="450" y1="114" x2="665" y2="184" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#jt-states-ah)" marker-start="url(#jt-states-as)"/><text x="400" y="312" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle">BLOCKED, WAITING and TIMED_WAITING use no core and return to RUNNABLE when the lock, signal or time arrives.</text></svg><figcaption>A thread leaves RUNNABLE only to wait (for a monitor, a signal or time) and always comes back to RUNNABLE.</figcaption></figure>
 
-<div class="example">
-<h4 id="example-states-by-polling">Example: Watch one thread move through its states</h4>
-<p><strong>Question:</strong> The worker sleeps for 1 second. What does main see when it checks the worker's state in the middle of that sleep?</p>
-<pre class="java"><code>public class ThreadStatesDemo {
-    public static void main(String[] args) throws InterruptedException {
-        Thread worker = new Thread(() -&gt; {
-            System.out.println(&quot;Worker sees itself as &quot; + Thread.currentThread().getState());
-            try {
-                Thread.sleep(1_000);
-            } catch (InterruptedException e) {
-                System.out.println(&quot;Worker interrupted&quot;);
-            }
-        }, &quot;worker&quot;);
-
-        System.out.println(&quot;Before start(): &quot; + worker.getState());
-        worker.start();
-        Thread.sleep(300);
-        System.out.println(&quot;While it sleeps: &quot; + worker.getState());
-        worker.join();
-        System.out.println(&quot;After join(): &quot; + worker.getState());
-    }
-}</code></pre>
-<p class="label">Output</p>
-<pre><code>Before start(): NEW
-Worker sees itself as RUNNABLE
-While it sleeps: TIMED_WAITING
-After join(): TERMINATED</code></pre>
-<p class="label">What the code does</p>
-<ul>
-<li>The worker prints its own state with <code>Thread.currentThread().getState()</code>, then sleeps 1 second.</li>
-<li>main prints <code>worker.getState()</code> three times: before <code>start()</code>, about 300 ms after it, and after <code>join()</code>.</li>
-<li>main's own <code>Thread.sleep(300)</code> just gives the worker time to reach its sleep.</li>
-</ul>
-<p class="label">What happens, step by step</p>
-<ol>
-<li>Before <code>start()</code> the Thread is only an object: <code>NEW</code>.</li>
-<li>After <code>start()</code> the worker runs and checks itself: <code>RUNNABLE</code>.</li>
-<li>At 300 ms the worker is inside its 1-second sleep, so main sees <code>TIMED_WAITING</code>.</li>
-<li>At about 1,000 ms the sleep ends, <code>run()</code> returns, and the thread ends. <code>join()</code> returns and main sees <code>TERMINATED</code>.</li>
-</ol>
-<p class="label">Why this output</p>
-<ul>
-<li>A thread that checks its own state is always running at that moment, so it always sees <code>RUNNABLE</code>.</li>
-<li>Only another thread can catch it in <code>TIMED_WAITING</code>, and only if it looks while the sleep is in progress.</li>
-</ul>
-<p class="label">Remember</p>
-<ul>
-<li><code>getState()</code> is a snapshot of one moment; look at the right time to see a waiting state.</li>
-<li><code>sleep()</code> gives <code>TIMED_WAITING</code>; after <code>join()</code> the state is always <code>TERMINATED</code>.</li>
-</ul>
-</div>
 
 <div class="example">
 <h4 id="example-sleep-and-contention">Example: Waiting while holding a lock</h4>
