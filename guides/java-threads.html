@@ -44,28 +44,6 @@ Spring Boot threads, executors, and scheduling</h1>
 <li>A thread that sleeps, waits for another thread, or waits for disk or network uses <strong>no core</strong> while it waits.</li>
 <li>Only threads that are ready to run compete for a core.</li>
 </ul>
-<ul>
-<li><strong>Who shares the CPU?</strong>
-<ul>
-<li>Application threads, such as Java and Chrome threads, share the same CPUs as background system threads.</li>
-<li>Kernel threads do work inside the operating system, such as handling some device and network tasks. System services can also run in their own processes.</li>
-</ul>
-</li>
-<li><strong>What does the OS scheduler do?</strong>
-<ul>
-<li>The OS scheduler is part of the operating system’s kernel. The scheduler chooses which ready OS thread runs on each logical CPU.</li>
-<li>The scheduler can choose another thread when the running thread starts waiting, finishes, or uses up its <strong>time slice</strong> (a short turn on the CPU).</li>
-<li><strong>Preemptive scheduling</strong> lets the OS pause a running thread and give another thread a turn. For example, Chrome can still run while IntelliJ is busy indexing.</li>
-</ul>
-</li>
-<li><strong>What happens during a context switch?</strong>
-<ul>
-<li>The OS saves the outgoing thread’s CPU state, including where that thread should resume.</li>
-<li>The OS restores the incoming thread’s CPU state so that thread can continue.</li>
-<li>Saving and restoring CPU state takes a little time.</li>
-</ul>
-</li>
-</ul>
 <p>Who manages what:</p>
 <ul>
 <li>The CPU does not manage threads. It only executes instructions.</li>
