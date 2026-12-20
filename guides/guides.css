@@ -112,3 +112,5 @@ figure.diagram{margin:22px 0 26px}
 figure.diagram svg{display:block;width:100%;max-width:800px;height:auto;margin:0 auto}
 figure.diagram figcaption{text-align:center;margin-top:8px}
 article td:first-child code{white-space:nowrap}
+
+article table.wrap-code td code{white-space:normal;overflow-wrap:anywhere}

@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=simple1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Java threads and Spring pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=kinds1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#kinds-of-executors">Kinds of executors</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
 <ul>
 <li>A practical guide to Java concurrency, from the first thread to production Spring Boot.</li>
@@ -6,7 +6,7 @@ Spring Boot threads, executors, and scheduling</h1>
 <ul>
 <li>threads: what a thread is, starting one, <code>Runnable</code> and <code>Callable</code>, its lifecycle</li>
 <li>shared data: race conditions, locks, <code>volatile</code>, atomics, <code>wait</code>/<code>notify</code></li>
-<li>thread pools and async results: executors, <code>Future</code>, <code>CompletableFuture</code>, scheduling</li>
+<li>thread pools and async results: executors and their kinds, <code>Future</code>, <code>CompletableFuture</code>, scheduling</li>
 <li>virtual threads and Spring: Tomcat, <code>@Async</code>, custom pools</li>
 </ul></li>
 <li>Every topic follows the same format:
@@ -2292,6 +2292,171 @@ ThreadPoolExecutor notifications = new ThreadPoolExecutor(20, 25, 60, TimeUnit.S
 <li><code>shutdown()</code> lets accepted work finish; <code>shutdownNow()</code> interrupts and returns unstarted tasks. Forgetting shutdown keeps the JVM alive.</li>
 <li>Separate pools isolate workloads; they still share CPU and memory.</li>
 </ul></div>
+<h2 id="kinds-of-executors">Kinds of executors: Executors, ThreadPoolExecutor and ThreadPoolTaskExecutor</h2>
+<ul>
+<li><code>Executor</code> and <code>ExecutorService</code> are interfaces. They say what a pool can do, not how.</li>
+<li>Four classes do the real work: <code>ThreadPoolExecutor</code>, <code>ScheduledThreadPoolExecutor</code>, <code>ForkJoinPool</code> and <code>ThreadPerTaskExecutor</code>.</li>
+<li><code>Executors.newXxx()</code> are shortcut methods. Each one builds one of those classes with preset settings.</li>
+<li>Spring's <code>ThreadPoolTaskExecutor</code> is a Spring bean that builds and wraps a <code>ThreadPoolExecutor</code>.</li>
+</ul>
+<figure class="diagram"><svg viewBox="0 0 800 372" role="img" aria-labelledby="t10-kinds-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t10-kinds-t">Executor and ExecutorService are interfaces. Four classes do the work: ThreadPoolExecutor, ScheduledThreadPoolExecutor, ForkJoinPool and ThreadPerTaskExecutor. Each Executors factory method returns one of them.</title><defs><marker id="t10-kinds-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="260" y="4" width="280" height="44" rx="10" fill="#f3f8f8" stroke="#b9cfd3" stroke-width="1.5"/><text x="400" y="23" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">Executor (interface)</text><text x="400" y="40" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">execute(Runnable)</text><rect x="220" y="72" width="360" height="44" rx="10" fill="#f3f8f8" stroke="#b9cfd3" stroke-width="1.5"/><text x="400" y="91" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">ExecutorService (interface)</text><text x="400" y="108" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">adds shutdown(), close(), submit()</text><line x1="400" y1="48" x2="400" y2="70" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t10-kinds-ah)"/><line x1="400" y1="116" x2="94.0" y2="140" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t10-kinds-ah)"/><rect x="0" y="142" width="188" height="206" rx="10" fill="#eaf2fd" stroke="#4586ed" stroke-width="1.5"/><text x="94.0" y="164" font-size="12" font-weight="700" fill="#4586ed" text-anchor="middle">ThreadPoolExecutor</text><text x="94.0" y="188" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">newFixedThreadPool(n)</text><text x="94.0" y="207" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">newSingleThread-</text><text x="94.0" y="226" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">Executor() *</text><text x="94.0" y="245" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">newCachedThreadPool()</text><text x="94.0" y="264" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">new ThreadPool-</text><text x="94.0" y="283" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">Executor(...)</text><text x="94.0" y="302" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">Spring ThreadPool-</text><text x="94.0" y="321" font-size="10.5" font-weight="400" fill="#5a6f76" text-anchor="middle">TaskExecutor (Spring)</text><line x1="400" y1="116" x2="298.0" y2="140" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t10-kinds-ah)"/><rect x="204" y="142" width="188" height="206" rx="10" fill="#e6f6ee" stroke="#2ab67a" stroke-width="1.5"/><text x="298.0" y="164" font-size="12" font-weight="700" fill="#2ab67a" text-anchor="middle">ScheduledThreadPool-</text><text x="298.0" y="180" font-size="12" font-weight="700" fill="#2ab67a" text-anchor="middle">Executor</text><text x="298.0" y="204" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">newScheduled-</text><text x="298.0" y="223" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">ThreadPool(n)</text><text x="298.0" y="242" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">newSingleThread-</text><text x="298.0" y="261" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">ScheduledExecutor() *</text><text x="298.0" y="280" font-size="10.5" font-weight="400" fill="#5a6f76" text-anchor="middle">runs tasks later</text><text x="298.0" y="299" font-size="10.5" font-weight="400" fill="#5a6f76" text-anchor="middle">or repeats them</text><line x1="400" y1="116" x2="502.0" y2="140" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t10-kinds-ah)"/><rect x="408" y="142" width="188" height="206" rx="10" fill="#fff6e0" stroke="#b07d1c" stroke-width="1.5"/><text x="502.0" y="164" font-size="12" font-weight="700" fill="#b07d1c" text-anchor="middle">ForkJoinPool</text><text x="502.0" y="188" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">ForkJoinPool.</text><text x="502.0" y="207" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">commonPool()</text><text x="502.0" y="226" font-size="10.5" font-weight="400" fill="#5a6f76" text-anchor="middle">one shared pool</text><text x="502.0" y="245" font-size="10.5" font-weight="400" fill="#5a6f76" text-anchor="middle">for the whole JVM</text><text x="502.0" y="264" font-size="10.5" font-weight="400" fill="#5a6f76" text-anchor="middle">supplyAsync uses it</text><text x="502.0" y="283" font-size="10.5" font-weight="400" fill="#5a6f76" text-anchor="middle">when you pass no executor</text><line x1="400" y1="116" x2="706.0" y2="140" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t10-kinds-ah)"/><rect x="612" y="142" width="188" height="206" rx="10" fill="#f0ecfd" stroke="#7a5ae0" stroke-width="1.5"/><text x="706.0" y="164" font-size="12" font-weight="700" fill="#7a5ae0" text-anchor="middle">ThreadPerTaskExecutor</text><text x="706.0" y="188" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">newVirtualThread-</text><text x="706.0" y="207" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">PerTaskExecutor()</text><text x="706.0" y="226" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">newThreadPerTask-</text><text x="706.0" y="245" font-size="10.5" font-weight="400" fill="#17323b" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace">Executor(factory)</text><text x="706.0" y="264" font-size="10.5" font-weight="400" fill="#5a6f76" text-anchor="middle">no pool: a new</text><text x="706.0" y="283" font-size="10.5" font-weight="400" fill="#5a6f76" text-anchor="middle">thread for every task</text><text x="400" y="366" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">* a wrapper around the class above it, so its size cannot be changed later</text></svg><figcaption>Every Executors shortcut returns one of four classes. Spring's ThreadPoolTaskExecutor wraps a ThreadPoolExecutor.</figcaption></figure>
+
+<div class="example">
+<h4 id="example-what-each-executor-really-is">Example: What each Executors method really creates</h4>
+<p><strong>Question:</strong> For each shortcut, which class do you get, with which core size, max size and queue? Which thread runs a task?</p>
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class ExecutorKinds {
+
+    public static void main(String[] args) throws Exception {
+        show("newFixedThreadPool(2)", Executors.newFixedThreadPool(2));
+        show("newSingleThreadExecutor()", Executors.newSingleThreadExecutor());
+        show("newCachedThreadPool()", Executors.newCachedThreadPool());
+        show("newScheduledThreadPool(2)", Executors.newScheduledThreadPool(2));
+        show("newSingleThreadScheduledExecutor()", Executors.newSingleThreadScheduledExecutor());
+        show("newVirtualThreadPerTaskExecutor()", Executors.newVirtualThreadPerTaskExecutor());
+        show("new ThreadPoolExecutor(2, 4, ...)",
+                new ThreadPoolExecutor(2, 4, 30, TimeUnit.SECONDS, new ArrayBlockingQueue&lt;&gt;(10)));
+
+        // The common pool is shared by the whole JVM: it cannot be closed, so wait with a latch.
+        ForkJoinPool common = ForkJoinPool.commonPool();
+        System.out.println("ForkJoinPool.commonPool()");
+        System.out.println("  class:   ForkJoinPool, parallelism=" + common.getParallelism());
+        CountDownLatch done = new CountDownLatch(1);
+        common.execute(() -&gt; { System.out.println("  task on: " + thread()); done.countDown(); });
+        done.await();
+    }
+
+    static void show(String label, ExecutorService pool) {
+        System.out.println(label);
+        String type = pool.getClass().getSimpleName();
+        if (pool instanceof ThreadPoolExecutor tpe) {
+            int max = tpe.getMaximumPoolSize();
+            type += ", core=" + tpe.getCorePoolSize()
+                    + ", max=" + (max == Integer.MAX_VALUE ? "unlimited" : max)
+                    + ", queue=" + tpe.getQueue().getClass().getSimpleName();
+        }
+        System.out.println("  class:   " + type);
+        pool.execute(() -&gt; System.out.println("  task on: " + thread()));
+        pool.close();                                  // waits for the task, then shuts down
+    }
+
+    static String thread() {
+        Thread t = Thread.currentThread();
+        return t.isVirtual() ? "a virtual thread " + t : t.getName();
+    }
+}</code></pre>
+<p class="label">Output (Java 21, 8 cores)</p>
+<pre><code>newFixedThreadPool(2)
+  class:   ThreadPoolExecutor, core=2, max=2, queue=LinkedBlockingQueue
+  task on: pool-1-thread-1
+newSingleThreadExecutor()
+  class:   AutoShutdownDelegatedExecutorService
+  task on: pool-2-thread-1
+newCachedThreadPool()
+  class:   ThreadPoolExecutor, core=0, max=unlimited, queue=SynchronousQueue
+  task on: pool-3-thread-1
+newScheduledThreadPool(2)
+  class:   ScheduledThreadPoolExecutor, core=2, max=unlimited, queue=DelayedWorkQueue
+  task on: pool-4-thread-1
+newSingleThreadScheduledExecutor()
+  class:   DelegatedScheduledExecutorService
+  task on: pool-5-thread-1
+newVirtualThreadPerTaskExecutor()
+  class:   ThreadPerTaskExecutor
+  task on: a virtual thread VirtualThread[#28]/runnable@ForkJoinPool-1-worker-1
+new ThreadPoolExecutor(2, 4, ...)
+  class:   ThreadPoolExecutor, core=2, max=4, queue=ArrayBlockingQueue
+  task on: pool-6-thread-1
+ForkJoinPool.commonPool()
+  class:   ForkJoinPool, parallelism=7
+  task on: ForkJoinPool.commonPool-worker-1</code></pre>
+<p class="label">Code explanation</p>
+<ul>
+<li><code>show()</code> prints the executor's class. For a <code>ThreadPoolExecutor</code> it also prints core size, max size and queue type.</li>
+<li>Each pool runs one task with <code>execute()</code>. The task prints its thread's name.</li>
+<li><code>pool.close()</code> waits for that task, then shuts the pool down.</li>
+<li>The common pool belongs to the whole JVM and cannot be closed. So main waits with a <code>CountDownLatch</code> instead.</li>
+</ul>
+<p class="label">Why this output</p>
+<ul>
+<li><code>newFixedThreadPool(2)</code>: a <code>ThreadPoolExecutor</code> with core 2 and max 2. Its <code>LinkedBlockingQueue</code> has no size limit.</li>
+<li><code>newCachedThreadPool()</code>: core 0, max unlimited, and a <code>SynchronousQueue</code> that holds no task. So every task without an idle thread gets a new thread.</li>
+<li><code>newSingleThreadExecutor()</code> and <code>newSingleThreadScheduledExecutor()</code> print only a wrapper class. Looking inside them (with reflection) showed:
+<pre><code>AutoShutdownDelegatedExecutorService wraps ThreadPoolExecutor, core=1, max=1, queue=LinkedBlockingQueue
+DelegatedScheduledExecutorService wraps ScheduledThreadPoolExecutor, core=1, max=unlimited, queue=DelayedWorkQueue</code></pre></li>
+<li><code>newVirtualThreadPerTaskExecutor()</code>: <code>ThreadPerTaskExecutor</code>, no pool at all. The task ran on a virtual thread.</li>
+<li><code>ForkJoinPool.commonPool()</code>: parallelism 7 on an 8-core machine (cores minus one).</li>
+<li>Platform pools name their threads <code>pool-N-thread-M</code>: N counts pools, M counts threads in that pool.</li>
+</ul>
+</div>
+
+<h3 id="executor-kinds-table">Every kind side by side</h3>
+<table class="wrap-code">
+<thead><tr><th>You write</th><th>What you get</th><th>Use it for</th><th>Watch out</th></tr></thead>
+<tbody>
+<tr><td><code>newFixedThreadPool(n)</code></td><td><code>ThreadPoolExecutor</code>: core n, max n, unbounded queue</td><td>A fixed number of workers for short tasks</td><td>The queue never fills, so it never rejects. Tasks pile up in memory.</td></tr>
+<tr><td><code>newSingleThreadExecutor()</code></td><td>Wrapper around a <code>ThreadPoolExecutor</code>: core 1, max 1, unbounded queue</td><td>Tasks that must run one at a time, in order</td><td>Same unbounded queue. One slow task delays all the others.</td></tr>
+<tr><td><code>newCachedThreadPool()</code></td><td><code>ThreadPoolExecutor</code>: core 0, max unlimited, <code>SynchronousQueue</code>; idle threads end after 60 s</td><td>Many short tasks that arrive in bursts</td><td>No limit: a flood of tasks creates a flood of threads.</td></tr>
+<tr><td><code>new ThreadPoolExecutor(...)</code></td><td>Exactly the settings you pass, plus an optional rejection policy</td><td>Production pools: bounded queue and a clear rejection rule</td><td>You must choose every number (see <a href="#example-bounded-pool">the bounded pool example</a>).</td></tr>
+<tr><td><code>newScheduledThreadPool(n)</code><br><code>newSingleThreadScheduledExecutor()</code></td><td><code>ScheduledThreadPoolExecutor</code>: core n (or 1)</td><td>Run a task later, or repeat it</td><td>Covered in <a href="#scheduling-and-cancellation">Scheduling and cancellation</a>.</td></tr>
+<tr><td><code>ForkJoinPool.commonPool()</code></td><td>One shared <code>ForkJoinPool</code> per JVM, parallelism = cores − 1</td><td><code>CompletableFuture.supplyAsync</code> when you pass no executor</td><td>Shared by everything in the JVM. Do not block it. See <a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a>.</td></tr>
+<tr><td><code>newVirtualThreadPerTaskExecutor()</code><br><code>newThreadPerTaskExecutor(factory)</code></td><td><code>ThreadPerTaskExecutor</code>: no pool, one new thread per task</td><td>Many tasks that mostly wait (I/O)</td><td>Nothing limits how many run. Covered in <a href="#virtual-threads-and-scarce-resources">Virtual threads</a>.</td></tr>
+<tr><td>Spring <code>ThreadPoolTaskExecutor</code></td><td>A Spring bean that builds a <code>ThreadPoolExecutor</code> from setters</td><td>Named pools for <code>@Async</code> in Spring Boot</td><td>Covered in <a href="#async-named-executors-and-virtual-http-handlers">@Async and named executors</a> and <a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a>.</td></tr>
+</tbody>
+</table>
+
+<div class="example">
+<h4 id="example-threadpooltaskexecutor-wraps-threadpoolexecutor">Example: Spring's ThreadPoolTaskExecutor is a ThreadPoolExecutor inside</h4>
+<p><strong>Question:</strong> A <code>ThreadPoolTaskExecutor</code> is set to core 2, max 4, queue 10 and name prefix <code>payment-</code>. What does it build inside, and which thread runs a task?</p>
+<pre class="java"><code>import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+
+public class TaskExecutorKind {
+    public static void main(String[] args) throws Exception {
+        var executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(10);
+        executor.setThreadNamePrefix("payment-");
+        executor.initialize();                       // builds the ThreadPoolExecutor inside
+
+        var inside = executor.getThreadPoolExecutor();
+        System.out.println("wraps:   " + inside.getClass().getSuperclass().getSimpleName()    // Spring uses a small subclass
+                + ", core=" + inside.getCorePoolSize() + ", max=" + inside.getMaximumPoolSize()
+                + ", queue=" + inside.getQueue().getClass().getSimpleName() + "(" + inside.getQueue().remainingCapacity() + ")");
+        var done = new java.util.concurrent.CountDownLatch(1);
+        executor.execute(() -&gt; { System.out.println("task on: " + Thread.currentThread().getName()); done.countDown(); });
+        done.await();
+        executor.shutdown();
+    }
+}</code></pre>
+<p class="label">Output (Java 21, spring-context 7.0.2)</p>
+<pre><code>wraps:   ThreadPoolExecutor, core=2, max=4, queue=LinkedBlockingQueue(10)
+task on: payment-1</code></pre>
+<p class="label">Code explanation</p>
+<ul>
+<li>The setters only store settings. Nothing is built yet.</li>
+<li><code>initialize()</code> builds the real <code>ThreadPoolExecutor</code>. In a Spring app, Spring calls it for you when the bean starts.</li>
+<li><code>getThreadPoolExecutor()</code> returns that inner pool, so the program can print its settings.</li>
+</ul>
+<p class="label">Why this output</p>
+<ul>
+<li>Inside is a <code>ThreadPoolExecutor</code> with core 2 and max 4, the same class as <a href="#example-bounded-pool">the bounded pool example</a>.</li>
+<li><code>setQueueCapacity(10)</code> became a <code>LinkedBlockingQueue</code> with room for 10 tasks.</li>
+<li>The thread is named <code>payment-1</code> because of <code>setThreadNamePrefix("payment-")</code>.</li>
+</ul>
+</div>
+
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
+<li><code>Executor</code> and <code>ExecutorService</code> are interfaces; <code>Executors</code> is a class of shortcut methods.</li>
+<li><code>newFixedThreadPool</code> and <code>newSingleThreadExecutor</code> use an unbounded queue: they never reject, so tasks can pile up.</li>
+<li><code>newCachedThreadPool</code> has no thread limit: core 0, max unlimited, <code>SynchronousQueue</code>.</li>
+<li>For production, build a <code>ThreadPoolExecutor</code> (or Spring <code>ThreadPoolTaskExecutor</code>) with a bounded queue and a rejection policy.</li>
+<li><code>ThreadPoolTaskExecutor</code> is Spring's wrapper: its setters become a <code>ThreadPoolExecutor</code> when <code>initialize()</code> runs.</li>
+<li><code>ForkJoinPool.commonPool()</code> is shared by the whole JVM; <code>newVirtualThreadPerTaskExecutor()</code> is not a pool at all.</li>
+</ul>
+</div>
+
 <h2 id="getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</h2>
 <ul>
 <li>Recap from <a href="#thread-runnable-and-callable">Runnable and Callable</a>: a <code>Callable</code>'s <code>call()</code> returns a value and may throw a checked exception. This topic runs Callables on a pool.</li>
