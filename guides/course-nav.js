@@ -35,27 +35,37 @@ for (const img of document.querySelectorAll('article img')) {
     img.addEventListener('click', () => window.open(img.src, '_blank'));
 }
 
-// Open/close the topics sidebar on desktop; the choice is remembered.
+// Menu icon (left of the logo) opens and closes the topics sidebar, like a regular docs site.
+// Desktop: hides/shows the sidebar column (remembered). Phone: opens/closes the topics list.
 (() => {
     const bar = document.querySelector('.bar');
-    if (!bar || !document.querySelector('.guide-nav')) return;
+    if (!bar || !courseNav) return;
     document.body.classList.add('has-guide-nav');
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'nav-toggle';
+    toggle.innerHTML = '<span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>';
     const key = 'guide-nav-closed';
     let closed = false;
     try { closed = localStorage.getItem(key) === '1'; } catch {}
     function render() {
+        const open = phone.matches ? courseNav.open : !closed;
         document.body.classList.toggle('nav-closed', closed);
-        toggle.textContent = closed ? '☰ Show topics' : '✕ Hide topics';
-        toggle.setAttribute('aria-expanded', String(!closed));
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.setAttribute('aria-label', open ? 'Close topics menu' : 'Open topics menu');
+        toggle.title = toggle.getAttribute('aria-label');
     }
     toggle.addEventListener('click', () => {
-        closed = !closed;
-        try { localStorage.setItem(key, closed ? '1' : '0'); } catch {}
+        if (phone.matches) {
+            courseNav.open = !courseNav.open;
+        } else {
+            closed = !closed;
+            try { localStorage.setItem(key, closed ? '1' : '0'); } catch {}
+        }
         render();
     });
-    bar.querySelector('.brand').after(toggle);
+    courseNav.addEventListener('toggle', render);
+    phone.addEventListener('change', render);
+    bar.prepend(toggle);
     render();
 })();

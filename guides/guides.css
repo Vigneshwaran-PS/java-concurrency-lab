@@ -89,14 +89,19 @@ article img{display:block;width:100%;max-width:640px;margin:18px auto;cursor:zoo
 .table-scroll{overflow-x:auto}
 table.wide{display:table;width:100%;min-width:640px}
 table.wide td:nth-child(3){min-width:240px}
-/* Sidebar open/close (desktop). On phones the "Topics" dropdown does the same job. */
-.nav-toggle{display:none;align-items:center;gap:6px;margin-right:auto;margin-left:-4px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text);font:600 14px/1.2 system-ui,sans-serif;cursor:pointer}
-.nav-toggle:hover{background:#eef5f5}
+/* Menu icon left of the logo opens/closes the topics sidebar. */
+.bar{justify-content:flex-start}
+.bar>nav{margin-left:auto}
+.nav-toggle{display:none;flex-direction:column;justify-content:center;gap:4px;width:36px;height:36px;margin:-4px 2px -4px -6px;padding:0 8px;border:0;border-radius:8px;background:transparent;cursor:pointer}
+.nav-toggle span{display:block;height:2px;border-radius:2px;background:var(--text)}
+.nav-toggle:hover{background:#e3eef0}
 .nav-toggle:focus-visible{outline:2px solid #23816d;outline-offset:2px}
+.has-guide-nav .nav-toggle{display:flex}
+@media(max-width:760px){.has-guide-nav .course-nav>summary{display:none}}
 @media(min-width:761px){
- .has-guide-nav .nav-toggle{display:inline-flex}
  .nav-closed .guide-nav{display:none}
  .nav-closed .reader:not(.course-home){grid-template-columns:minmax(0,1fr)}
  .nav-closed .exercise-rail{grid-column:auto}
 }
 @media(min-width:1100px){.nav-closed .reader:not(.course-home){grid-template-columns:minmax(0,1fr) clamp(185px,15vw,234px)}}
+@media(max-width:760px){.has-guide-nav .guide-nav:has(.course-nav:not([open])){display:none}}
