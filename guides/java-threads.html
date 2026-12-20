@@ -19,10 +19,10 @@ Spring Boot threads, executors, and scheduling</h1>
 </ul>
 <h2 id="what-is-a-thread">What is a thread?</h2>
 <ul>
-<li><strong>Process</strong> = a running instance of an application with its own memory. A running Java app and a running MySQL server are two examples.</li>
-<li><strong>Thread</strong> = a path of work inside a process. A Java app can have a main thread and a worker thread.</li>
-<li><strong>Stack</strong> = each thread’s own space for method calls and local variables.</li>
-<li><strong>Heap</strong> = where Java objects live. Threads in the same JVM share the heap.</li>
+<li>A <strong>process</strong> is a running instance of an application with its own memory. A running Java app and a running MySQL server are two examples.</li>
+<li>A <strong>thread</strong> is a path of execution inside a process. A Java app can have a main thread and a worker thread.</li>
+<li>Each thread has its own <strong>stack</strong> for method calls and local variables.</li>
+<li>The <strong>heap</strong> is where Java objects live. Threads in the same JVM share the heap.</li>
 </ul>
 
 <h3 id="cores-os-threads-and-scheduling">Cores, OS threads and the scheduler</h3>
