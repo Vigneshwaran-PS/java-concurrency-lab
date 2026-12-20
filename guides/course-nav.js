@@ -34,3 +34,28 @@ for (const img of document.querySelectorAll('article img')) {
     img.title = 'Click to open full size';
     img.addEventListener('click', () => window.open(img.src, '_blank'));
 }
+
+// Open/close the topics sidebar on desktop; the choice is remembered.
+(() => {
+    const bar = document.querySelector('.bar');
+    if (!bar || !document.querySelector('.guide-nav')) return;
+    document.body.classList.add('has-guide-nav');
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'nav-toggle';
+    const key = 'guide-nav-closed';
+    let closed = false;
+    try { closed = localStorage.getItem(key) === '1'; } catch {}
+    function render() {
+        document.body.classList.toggle('nav-closed', closed);
+        toggle.textContent = closed ? '☰ Show topics' : '✕ Hide topics';
+        toggle.setAttribute('aria-expanded', String(!closed));
+    }
+    toggle.addEventListener('click', () => {
+        closed = !closed;
+        try { localStorage.setItem(key, closed ? '1' : '0'); } catch {}
+        render();
+    });
+    bar.querySelector('.brand').after(toggle);
+    render();
+})();
