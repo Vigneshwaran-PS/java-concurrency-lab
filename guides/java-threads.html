@@ -341,7 +341,7 @@ Onboarding failed: email done = false</code></pre>
 <p class="label">What the code does</p>
 <ul>
 <li>The worker runs <code>Thread.sleep(500)</code> and then prints <code>Worker finished</code>. So it needs some time before it prints.</li>
-<li>An interrupt is a request from another thread to stop waiting. <code>sleep()</code> answers it by throwing <code>InterruptedException</code> and clearing the thread's interrupt flag. The <code>catch</code> block calls <code>Thread.currentThread().interrupt()</code> to set the flag again. This is the standard pattern.</li>
+<li>As in the interrupt example above, <code>sleep()</code> answers an interrupt by throwing <code>InterruptedException</code>, which also clears the thread's interrupt flag. The <code>catch</code> block calls <code>Thread.currentThread().interrupt()</code> to set the flag again. This is the standard pattern.</li>
 <li><code>worker.setDaemon(true)</code> makes it a daemon (background) thread. The JVM does not wait for daemon threads before it exits. It must be called before <code>start()</code>.</li>
 <li><code>worker.join()</code> runs only when you pass the argument <code>join</code>. This lets you run the same program both ways.</li>
 <li><code>System.out.println("Main finished")</code> is the last line of main.</li>
