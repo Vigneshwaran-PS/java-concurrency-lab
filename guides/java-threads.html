@@ -2172,6 +2172,42 @@ Elapsed = 3014 ms</code></pre>
 <h4 id="example-bounded-pool">Example: Bounded thread pool: queue, grow, reject</h4>
 <p><strong>Question:</strong> How many tasks run, queue, or get rejected?</p>
 <div class="sim" data-sim="#executor" data-title="Bounded thread pool: queue, grow, reject"></div>
+<h5 id="bounded-pool-twenty-task-code">Java example with 20 tasks</h5>
+<p>This program uses 2 core workers, 5 maximum workers, and 10 queue slots. Set the experiment to the same values to compare.</p>
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class BoundedPoolTwentyTasks {
+    public static void main(String[] args) {
+        var release = new CountDownLatch(1);
+        try (var pool = new ThreadPoolExecutor(
+                2, 5, 10, TimeUnit.SECONDS,
+                new ArrayBlockingQueue&lt;&gt;(10),
+                new ThreadPoolExecutor.AbortPolicy())) {
+            try {
+                for (int id = 1; id &lt;= 20; id++) {
+                    int task = id;
+                    try {
+                        pool.execute(() -&gt; {
+                            try {
+                                release.await();
+                                System.out.println(&quot;Ran &quot; + task + &quot; on &quot;
+                                        + Thread.currentThread().getName());
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                        });
+                        System.out.printf(&quot;Accepted %d | workers=%d queue=%d%n&quot;,
+                                task, pool.getPoolSize(), pool.getQueue().size());
+                    } catch (RejectedExecutionException e) {
+                        System.out.println(&quot;Rejected &quot; + task);
+                    }
+                }
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+}</code></pre>
 <p class="label">Code explanation</p>
 <ul>
 <li><code>new ThreadPoolExecutor(2, 5, 10, TimeUnit.SECONDS, new ArrayBlockingQueue&lt;&gt;(10), new ThreadPoolExecutor.AbortPolicy())</code> means:<ul>
@@ -2191,7 +2227,7 @@ Elapsed = 3014 ms</code></pre>
 <li>Tasks 3 to 12: <code>queue=1</code> up to <code>queue=10</code>. The core workers are busy, so the queue fills.</li>
 <li>Tasks 13 to 15: <code>workers=3</code> to <code>workers=5</code>. The queue is full, so the pool adds workers 3, 4 and 5, which run these tasks directly.</li>
 <li>Tasks 16 to 20: <code>Rejected</code>. 5 workers and a full queue.</li>
-<li>15 <code>Ran</code> lines. <code>Ran 13 on pool-1-thread-3</code>: task 13 got a new worker before the queued tasks 3 to 12 ran.</li>
+<li>There are 15 <code>Ran</code> lines once the latch opens. Task 13 is assigned directly to a new worker. The order of the printed lines can vary.</li>
 <li>Timeline (1,000 ms per task):<ul>
 <li>At 1,000 ms tasks 1, 2, 13, 14, 15 finish, and workers take 3 to 7.</li>
 <li>At 2,000 ms they take 8 to 12.</li>
