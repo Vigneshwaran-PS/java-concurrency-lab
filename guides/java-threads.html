@@ -1020,6 +1020,7 @@ Final balance: 3000</code></pre>
 <li>A thread waiting to enter a synchronized block is <code>BLOCKED</code>.</li>
 </ul></div>
 <h2 id="reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</h2>
+<p>With <code>synchronized</code>, Java acquires the monitor when the thread enters the synchronized method or block and releases it automatically when the thread exits, even if an exception is thrown. With <code>ReentrantLock</code>, you write the calls to acquire and release the lock yourself. Put <code>unlock()</code> in <code>finally</code> after acquiring the lock successfully.</p>
 <ul>
 <li>A <strong>ReentrantLock</strong> lets a thread explicitly acquire and release a lock. Suppose <code>withdraw()</code> holds the account’s lock and calls a helper that acquires the same lock. The same thread can acquire the lock again. Each successful acquisition needs a matching <code>unlock()</code>. Use <code>ReentrantLock</code> when you need options such as trying to acquire a lock without waiting.</li>
 <li>Use <strong><code>lock()</code></strong> when an operation must wait its turn, such as updating an account balance. Call <code>lock()</code> before <code>try</code>, put the balance check and update inside <code>try</code>, and call <code>unlock()</code> in <code>finally</code> so the lock is released even if the update throws.</li>
