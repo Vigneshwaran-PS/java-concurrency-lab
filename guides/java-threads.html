@@ -780,67 +780,117 @@ synchronized: expected 400000, got 400000</code></pre>
 <thead><tr><th>Form</th><th>Which object is locked?</th></tr></thead>
 <tbody>
 <tr><td>Synchronized instance method</td><td>The instance the method was called on (<code>this</code>).</td></tr>
-<tr><td>Synchronized static method</td><td>The class object (<code>MonitorLockDemo.class</code>).</td></tr>
+<tr><td>Synchronized static method</td><td>The class object (<code>StaticMethodDemo.class</code>).</td></tr>
 <tr><td>Synchronized block on an object</td><td>The object in parentheses. <code>synchronized (this)</code> uses the same lock as a synchronized instance method on that object.</td></tr>
 <tr><td>Synchronized block on a dedicated lock object</td><td>The object created for locking. A <code>static final</code> lock field lets all instances use the same object.</td></tr>
 </tbody>
 </table>
 <div class="example">
-<h4 id="example-four-synchronized-forms">Example. Four ways to use a monitor lock</h4>
-<p>Both threads use the same instance. The first two methods guard the same instance counter with the same monitor. The static method and the dedicated lock each guard a separate shared counter.</p>
-<pre class="java"><code>public class MonitorLockDemo {
-    private int instanceCount;
-    private static int classCount;
-    private static int customCount;
-    private static final Object LOCK = new Object();
+<h4 id="example-four-synchronized-forms">Example 1. Synchronized instance method</h4>
+<p>Both threads call <code>increment()</code> on the same counter. The method locks that counter object (<code>this</code>).</p>
+<pre class="java"><code>public class InstanceMethodDemo {
+    private int count;
 
-    public synchronized void incrementWithInstanceMethod() {
-        instanceCount++;
-    }
-
-    public void incrementWithObjectBlock() {
-        synchronized (this) {
-            instanceCount++;
-        }
-    }
-
-    public static synchronized void incrementWithStaticMethod() {
-        classCount++;
-    }
-
-    public void incrementWithCustomLock() {
-        synchronized (LOCK) {
-            customCount++;
-        }
+    public synchronized void increment() {
+        count++;
     }
 
     public static void main(String[] args) throws InterruptedException {
-        MonitorLockDemo demo = new MonitorLockDemo();
-        Thread first = new Thread(() -&gt; {
-            demo.incrementWithInstanceMethod();
-            incrementWithStaticMethod();
-            demo.incrementWithCustomLock();
-        });
-        Thread second = new Thread(() -&gt; {
-            demo.incrementWithObjectBlock();
-            incrementWithStaticMethod();
-            demo.incrementWithCustomLock();
-        });
+        InstanceMethodDemo counter = new InstanceMethodDemo();
+        Thread first = new Thread(counter::increment);
+        Thread second = new Thread(counter::increment);
 
         first.start();
         second.start();
         first.join();
         second.join();
 
-        System.out.println("Instance count: " + demo.instanceCount);
-        System.out.println("Class count: " + classCount);
-        System.out.println("Custom-lock count: " + customCount);
+        System.out.println("Count: " + counter.count);
     }
 }</code></pre>
-<p class="label">Expected output</p>
-<pre><code>Instance count: 2
-Class count: 2
-Custom-lock count: 2</code></pre>
+<p><strong>Expected output</strong> <code>Count: 2</code></p>
+</div>
+
+<div class="example">
+<h4 id="example-synchronized-static-method">Example 2. Synchronized static method</h4>
+<p>Both threads update the same static counter. The method locks <code>StaticMethodDemo.class</code>.</p>
+<pre class="java"><code>public class StaticMethodDemo {
+    private static int count;
+
+    public static synchronized void increment() {
+        count++;
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        Thread first = new Thread(StaticMethodDemo::increment);
+        Thread second = new Thread(StaticMethodDemo::increment);
+
+        first.start();
+        second.start();
+        first.join();
+        second.join();
+
+        System.out.println("Count: " + count);
+    }
+}</code></pre>
+<p><strong>Expected output</strong> <code>Count: 2</code></p>
+</div>
+
+<div class="example">
+<h4 id="example-synchronized-object-block">Example 3. Synchronized block on this</h4>
+<p>Both threads use the same counter object. <code>synchronized (this)</code> takes the same lock as the instance method in Example 1, and releases the lock when the block ends.</p>
+<pre class="java"><code>public class ObjectBlockDemo {
+    private int count;
+
+    public void increment() {
+        synchronized (this) {
+            count++;
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        ObjectBlockDemo counter = new ObjectBlockDemo();
+        Thread first = new Thread(counter::increment);
+        Thread second = new Thread(counter::increment);
+
+        first.start();
+        second.start();
+        first.join();
+        second.join();
+
+        System.out.println("Count: " + counter.count);
+    }
+}</code></pre>
+<p><strong>Expected output</strong> <code>Count: 2</code></p>
+</div>
+
+<div class="example">
+<h4 id="example-synchronized-custom-lock">Example 4. Synchronized block on a dedicated lock</h4>
+<p>Both threads synchronize on the same <code>lock</code> object. This counter has one dedicated lock, created when the counter is created.</p>
+<pre class="java"><code>public class CustomLockDemo {
+    private final Object lock = new Object();
+    private int count;
+
+    public void increment() {
+        synchronized (lock) {
+            count++;
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        CustomLockDemo counter = new CustomLockDemo();
+        Thread first = new Thread(counter::increment);
+        Thread second = new Thread(counter::increment);
+
+        first.start();
+        second.start();
+        first.join();
+        second.join();
+
+        System.out.println("Count: " + counter.count);
+    }
+}</code></pre>
+<p><strong>Expected output</strong> <code>Count: 2</code></p>
 </div>
 
 <div class="example">
