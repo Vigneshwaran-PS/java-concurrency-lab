@@ -3688,25 +3688,97 @@ Token after executor closes: 0</code></pre>
 
 
 <h3 id="shut-down-a-scheduler">Shut down the whole scheduler</h3>
-<p><code>shutdown()</code> closes the scheduler to new submissions. With the default policies of <code>ScheduledThreadPoolExecutor</code>, already scheduled one-time tasks still run and future periodic runs are canceled. Use <code>awaitTermination()</code> to wait up to a limit. <code>shutdownNow()</code> drains waiting tasks and attempts to interrupt active work.</p>
-<pre class="java"><code>import java.util.concurrent.*;
+<p>Use <code>shutdown()</code> to finish accepted one-time work and stop future repeats. Use <code>shutdownNow()</code> when you want to remove waiting work and ask running work to stop. Both stop taking new tasks and return without waiting for termination. The table uses the default policies of Java’s <code>ScheduledThreadPoolExecutor</code>.</p>
+<table id="scheduler-shutdown-comparison">
+<thead><tr><th>What the scheduler has</th><th><code>shutdown()</code></th><th><code>shutdownNow()</code></th></tr></thead>
+<tbody>
+<tr><th scope="row">Pending one-time <code>schedule()</code></th><td>Still runs when its delay expires and a worker is available.</td><td>Removed from the queue and returned in the list of waiting tasks.</td></tr>
+<tr><th scope="row">Pending <code>scheduleAtFixedRate()</code> run</th><td>Future runs are canceled, including the first run if the job has yet to start.</td><td>The waiting job is removed and returned. Its next run never starts.</td></tr>
+<tr><th scope="row">Pending <code>scheduleWithFixedDelay()</code> run</th><td>Future runs are canceled, including the first run if the job has yet to start.</td><td>The waiting job is removed and returned. Its next run never starts.</td></tr>
+<tr><th scope="row">A run is already in progress</th><td>That run can finish. A periodic job has no later runs.</td><td>The scheduler requests interruption. The run can keep going if it ignores interruption.</td></tr>
+</tbody>
+</table>
+<figure class="diagram" style="max-width:44rem;margin:1rem auto">
+<svg viewBox="0 0 660 185" role="img" aria-labelledby="sched-stop-title" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
+<title id="sched-stop-title">Shutdown lets the pending one-time job run and stops repeats. Shutdown now removes all three waiting jobs and interrupts the worker.</title>
+<g fill="#f3f8f8" stroke="#b9cfd3"><rect x="4" y="4" width="652" height="83" rx="10"/><rect x="4" y="98" width="652" height="83" rx="10"/></g>
+<g fill="#17323b" font-size="16"><text x="20" y="32" font-weight="700">shutdown()</text><text x="20" y="63">One-time job runs</text><text x="227" y="63">Fixed rate stops repeating</text><text x="440" y="63">Fixed delay stops repeating</text><text x="20" y="126" font-weight="700">shutdownNow()</text><text x="20" y="157">All three waiting jobs leave the queue</text><text x="362" y="157">Running worker gets an interrupt request</text></g>
+</svg>
+</figure>
+<h4 id="scheduler-orderly-shutdown-example">Example. Let the one-time job finish</h4>
+<pre class="java"><code>import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 public class SchedulerShutdownDemo {
-    public static void main(String[] args) throws Exception {
+    public static void main(String[] args) throws InterruptedException {
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+
         scheduler.schedule(() -&gt; System.out.println("One-time task ran"),
                 500, TimeUnit.MILLISECONDS);
-        ScheduledFuture&lt;?&gt; repeating = scheduler.scheduleAtFixedRate(
-                () -&gt; System.out.println("Periodic task ran"), 5, 1, TimeUnit.SECONDS);
+        ScheduledFuture&lt;?&gt; fixedRate = scheduler.scheduleAtFixedRate(
+                () -&gt; System.out.println("Fixed-rate task ran"), 5, 1, TimeUnit.SECONDS);
+        ScheduledFuture&lt;?&gt; fixedDelay = scheduler.scheduleWithFixedDelay(
+                () -&gt; System.out.println("Fixed-delay task ran"), 5, 1, TimeUnit.SECONDS);
 
         scheduler.shutdown();
-        System.out.println("Periodic task canceled: " + repeating.isCancelled());
-        System.out.println("Scheduler terminated: "
-                + scheduler.awaitTermination(3, TimeUnit.SECONDS));
+        System.out.println("Fixed rate canceled: " + fixedRate.isCancelled());
+        System.out.println("Fixed delay canceled: " + fixedDelay.isCancelled());
+        System.out.println("Terminated: " + scheduler.awaitTermination(3, TimeUnit.SECONDS));
     }
 }</code></pre>
+<p class="label">Typical output</p>
+<pre><code>Fixed rate canceled: true
+Fixed delay canceled: true
+One-time task ran
+Terminated: true</code></pre>
+<p>The two repeating jobs are due in five seconds. Shutdown cancels their future runs. The one-time job still runs after about half a second. <code>awaitTermination()</code> waits for the scheduler to finish.</p>
+<h4 id="scheduler-immediate-shutdown-example">Example. Remove waiting jobs and interrupt active work</h4>
+<pre class="java"><code>import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
-<p>The one-time task still prints. The periodic job is canceled before its first run. A scheduler used for a single block of work can also be closed with try-with-resources in Java 19 or later.</p>
+public class SchedulerShutdownNowDemo {
+    public static void main(String[] args) throws InterruptedException {
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        CountDownLatch started = new CountDownLatch(1);
+
+        scheduler.execute(() -&gt; {
+            started.countDown();
+            try {
+                Thread.sleep(10_000);
+            } catch (InterruptedException e) {
+                System.out.println("Running task interrupted");
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        scheduler.schedule(() -&gt; System.out.println("One-time task ran"),
+                5, TimeUnit.SECONDS);
+        scheduler.scheduleAtFixedRate(() -&gt; System.out.println("Fixed-rate task ran"),
+                5, 1, TimeUnit.SECONDS);
+        scheduler.scheduleWithFixedDelay(() -&gt; System.out.println("Fixed-delay task ran"),
+                5, 1, TimeUnit.SECONDS);
+
+        List&lt;Runnable&gt; waiting;
+        try {
+            started.await(); // Wait until the worker starts the long task.
+        } finally {
+            waiting = scheduler.shutdownNow();
+        }
+        System.out.println("Waiting tasks removed: " + waiting.size());
+        System.out.println("Terminated: " + scheduler.awaitTermination(3, TimeUnit.SECONDS));
+    }
+}</code></pre>
+<p class="label">One possible output</p>
+<pre><code>Running task interrupted
+Waiting tasks removed: 3
+Terminated: true</code></pre>
+<p>The worker is running the long task when <code>main</code> calls <code>shutdownNow()</code>. The three scheduled jobs are still waiting, so all three appear in the returned list. The interruption message and the removal count can print in either order. Removing a queued task does not necessarily mark its <code>ScheduledFuture</code> canceled. If you still hold its future and need it to complete as canceled, call <code>cancel(false)</code> on it.</p>
+<p>A scheduler used for one block of work can also be closed with try-with-resources in Java 19 or later. See the <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ScheduledThreadPoolExecutor.html">Java API documentation</a> for the configurable shutdown policies.</p>
 <h2 id="virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</h2>
 <ul>
 <li><strong>Virtual thread</strong> = A JVM-managed thread that runs on a platform-thread carrier.</li>
