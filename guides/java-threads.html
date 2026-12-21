@@ -2977,17 +2977,19 @@ results.get(2) = 20 (discount)</code></pre>
 <li><code>invokeAll</code> blocks until all finish and returns futures in submission order.</li>
 </ul></div>
 <h2 id="completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</h2>
-<p><strong>Do you need to create a thread pool?</strong> No. <code>supplyAsync(task)</code> uses Java’s default async executor, usually <code>ForkJoinPool.commonPool()</code>. <code>supplyAsync(task, pool)</code> uses the executor you pass to that call. Use a custom pool when you want to control the workers or separate work such as blocking payment lookups.</p>
-<p>You can also start with an existing value using <code>completedFuture(value)</code>. A simple chain like <code>completedFuture(123).thenApply(id -&gt; "Order " + id)</code> needs no async submission. Plain <code>thenApply</code> and <code>thenCompose</code> do not schedule their callbacks on a new executor by themselves.</p>
-<ul>
-<li><strong>CompletableFuture</strong> = Holds a result and lets another stage depend on it.</li>
-<li><strong><code>thenApply()</code></strong> = Turns a completed value into another value.</li>
-<li><strong><code>thenCompose()</code></strong> = Starts a dependent operation and flattens its returned future.</li>
-<li><strong><code>thenCombine()</code></strong> = Combines two independently started results.</li>
-<li><strong><code>allOf()</code></strong> = Waits for the group. Read each future to get its value.</li>
-<li><strong>Failure and execution</strong> = Handle failed stages explicitly and choose an executor for async stages when isolation matters.</li>
-</ul>
-<figure class="diagram"><svg viewBox="0 0 800 183" role="img" aria-labelledby="t12-cf-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif"><title id="t12-cf-t">CompletableFuture: chain and combine results</title><defs><marker id="t12-cf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker><marker id="t12-cf-as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs><rect x="1" y="1" width="798" height="181" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/><rect x="18.0" y="13" width="237.3" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="136.7" y="38" font-size="14" text-anchor="middle" fill="#17323b">One value</text><path d="M259.3 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t12-cf-ah)"/><rect x="281.3" y="13" width="237.3" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="400.0" y="38" font-size="14" text-anchor="middle" fill="#17323b">thenApply</text><path d="M522.7 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t12-cf-ah)"/><rect x="544.7" y="13" width="237.3" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="663.3" y="38" font-size="14" text-anchor="middle" fill="#17323b">New value</text><rect x="18.0" y="66" width="237.3" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="136.7" y="91" font-size="14" text-anchor="middle" fill="#17323b">Async dependency</text><path d="M259.3 86h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t12-cf-ah)"/><rect x="281.3" y="66" width="237.3" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="400.0" y="91" font-size="14" text-anchor="middle" fill="#17323b">thenCompose</text><path d="M522.7 86h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t12-cf-ah)"/><rect x="544.7" y="66" width="237.3" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="663.3" y="91" font-size="14" text-anchor="middle" fill="#17323b">Flat Future</text><rect x="18.0" y="119" width="237.3" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="136.7" y="144" font-size="14" text-anchor="middle" fill="#17323b">Independent pair</text><path d="M259.3 139h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t12-cf-ah)"/><rect x="281.3" y="119" width="237.3" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="400.0" y="144" font-size="14" text-anchor="middle" fill="#17323b">thenCombine</text><path d="M522.7 139h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t12-cf-ah)"/><rect x="544.7" y="119" width="237.3" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="663.3" y="144" font-size="14" text-anchor="middle" fill="#17323b">Combined value</text></svg><figcaption>One value → thenApply → New value / Async dependency → thenCompose → Flat Future / Independent pair → thenCombine → Combined value.</figcaption></figure>
+<p>A <strong><code>CompletableFuture</code></strong> holds the result of work that may still be running. You can tell Java what to do with the result when it’s ready.</p>
+<p>For example, fetch order ID <code>123</code>, then turn it into <code>Order 123</code>.</p>
+<pre class="java"><code>import java.util.concurrent.CompletableFuture;
+
+public class OrderFutureDemo {
+    public static void main(String[] args) {
+        var orderId = CompletableFuture.supplyAsync(() -&gt; 123);
+        var message = orderId.thenApply(id -&gt; "Order " + id);
+        System.out.println(message.join());
+    }
+}</code></pre>
+<p><code>thenApply()</code> formats the ID when it’s ready. <code>join()</code> waits for the final message if needed. The program prints <code>Order 123</code>.</p>
+<p><code>supplyAsync(task)</code> uses Java’s default executor. Pass a pool as the second argument if you want to choose where the task runs.</p>
 
 <div class="example">
 <h4 id="example-compose-then-apply">Example: thenCompose, then thenApply</h4>
