@@ -346,31 +346,52 @@ main: still running</code></pre>
 </div>
 <h3 id="what-is-a-daemon-thread">What is a daemon thread?</h3>
 <ul>
-<li>Every thread is either a normal (non-daemon) thread or a <strong>daemon</strong> (background) thread. New threads are non-daemon by default, and main is non-daemon.</li>
+<li>Every thread is either a normal (non-daemon) thread or a <strong>daemon</strong> (background) thread. The <code>main</code> thread is non-daemon. A new platform thread normally inherits daemon status from the thread that creates it.</li>
 <li>The JVM keeps running while at least one non-daemon thread is alive.</li>
 <li>When only daemon threads are left, the JVM exits and cuts them off, even in the middle of their work.</li>
-<li><code>worker.setDaemon(true)</code> makes a thread a daemon. Call it before <code>start()</code>; after start it throws <code>IllegalThreadStateException</code>. For two workers, call it on each one.</li>
+<li><code>worker.setDaemon(true)</code> makes a thread a daemon. Set the daemon status before calling <code>start()</code>.</li>
 <li>You can still <code>join()</code> a daemon thread if you want to wait for it.</li>
 <li>Do not use a daemon thread for work that must finish, such as writing a file or saving an onboarding step.</li>
 </ul>
-<figure class="diagram"><svg viewBox="0 0 800 250" role="img" aria-labelledby="t02-daemon-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t02-daemon-t">Without join the JVM exits while the daemon worker sleeps; with join main waits and the worker finishes</title><defs><marker id="t02-daemon-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="250" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >Daemon worker that sleeps 500 ms, then prints "Worker finished"</text><text x="16" y="56" font-size="13" font-weight="700" fill="#17323b" text-anchor="start" >Without join()</text><text x="16" y="84" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >main</text><text x="16" y="118" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >worker</text><rect x="90" y="68" width="170" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="175.0" y="85" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >start(), "Main finished"</text><rect x="90" y="102" width="170" height="26" rx="4" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="175.0" y="119" font-size="11.5" font-weight="600" fill="#17323b" text-anchor="middle" >sleeping ...</text><line x1="264" y1="64" x2="264" y2="132" stroke="#e0a83d" stroke-width="2"/><text x="274" y="84" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >main ends. Only a daemon thread is left,</text><text x="274" y="101" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >so the JVM exits and cuts the worker off.</text><text x="274" y="118" font-size="12" font-weight="400" fill="#5a6f76" text-anchor="start" >"Worker finished" never prints.</text><text x="16" y="160" font-size="13" font-weight="700" fill="#17323b" text-anchor="start" >With join()</text><text x="16" y="188" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >main</text><text x="16" y="222" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >worker</text><rect x="90" y="172" width="60" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="120.0" y="189" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >start()</text><rect x="152" y="172" width="300" height="26" rx="4" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="302.0" y="189" font-size="11.5" font-weight="600" fill="#17323b" text-anchor="middle" >join(): main waits, so the JVM stays up</text><rect x="454" y="172" width="150" height="26" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="529.0" y="189" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >"Main finished"</text><rect x="152" y="206" width="170" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="237.0" y="223" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >sleeping 500 ms</text><rect x="324" y="206" width="128" height="26" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="388.0" y="223" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >"Worker finished"</text></svg><figcaption>Without join() the JVM exits while the daemon worker sleeps; with join() main waits and the worker finishes.</figcaption></figure>
 <div class="example">
-<h4 id="example-daemon-and-join">Example: Daemon worker with and without join()</h4>
-<p><strong>Question:</strong> Does "Worker finished" print if main does not call <code>join()</code>?</p>
-<div class="sim" data-sim="#start/Daemon%20and%20join" data-title="Daemon worker with and without join()"></div>
-<p class="label">Code explanation</p>
-<ul>
-<li>The worker runs <code>Thread.sleep(500)</code>, then prints <code>Worker finished</code>.</li>
-<li>Its <code>catch</code> calls <code>Thread.currentThread().interrupt()</code> to set the interrupt flag again: the standard pattern from above.</li>
-<li><code>worker.setDaemon(true)</code> before <code>start()</code> makes it a daemon.</li>
-<li><code>worker.join()</code> runs only when you pass the argument <code>join</code>, so the same program runs both ways.</li>
-<li><code>System.out.println("Main finished")</code> is the last line of main.</li>
-</ul>
-<p class="label">Why this output</p>
-<ul>
-<li><code>java DaemonThreadDemo</code> prints only <code>Main finished</code>. main ends straight away, only a daemon is left, and the JVM exits before the worker wakes up.</li>
-<li><code>java DaemonThreadDemo join</code> prints <code>Worker finished</code>, then <code>Main finished</code>: main stayed alive in <code>join()</code> until the worker was done.</li>
-</ul>
+<h4 id="example-daemon-and-join">Example 1. Daemon worker with <code>setDaemon(true)</code></h4>
+<pre class="java"><code>public class DaemonWorkerDemo {
+    public static void main(String[] args) {
+        Thread worker = new Thread(() -&gt; {
+            try {
+                Thread.sleep(1_000);
+                System.out.println("Worker finished");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        worker.setDaemon(true);
+        worker.start();
+        System.out.println("Main finished");
+    }
+}</code></pre>
+<p><strong>Expected output.</strong> <code>Main finished</code>. Once <code>main</code> ends, the JVM can exit while the daemon worker is still sleeping.</p>
+</div>
+<div class="example">
+<h4 id="example-non-daemon-worker">Example 2. Non-daemon worker with <code>setDaemon(false)</code></h4>
+<pre class="java"><code>public class NonDaemonWorkerDemo {
+    public static void main(String[] args) {
+        Thread worker = new Thread(() -&gt; {
+            try {
+                Thread.sleep(1_000);
+                System.out.println("Worker finished");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        worker.setDaemon(false);
+        worker.start();
+        System.out.println("Main finished");
+    }
+}</code></pre>
+<p><strong>Expected output.</strong> <code>Main finished</code>, followed by <code>Worker finished</code>. The worker keeps the JVM alive until the worker finishes.</p>
 </div>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li><code>new Thread(task)</code> only creates an object. <code>start()</code> creates the real thread and runs <code>run()</code> on it.</li>
