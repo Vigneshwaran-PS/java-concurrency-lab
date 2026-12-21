@@ -650,11 +650,12 @@ slow is TERMINATED</code></pre>
 <li>A TERMINATED thread cannot be started again.</li>
 </ul></div>
 <h2 id="interrupt-a-sleeping-thread">Interrupting a thread</h2>
-<ul>
-<li><code>worker.interrupt()</code> asks another thread to stop what it is doing. It does not kill the thread.</li>
-<li>If that thread is inside <code>Thread.sleep()</code>, the sleep ends at once with an <code>InterruptedException</code>, and the thread decides what to do in its <code>catch</code> block.</li>
-<li>Throwing <code>InterruptedException</code> also clears the thread's interrupt flag. If the code cannot handle it, the standard fix is to set it again: <code>Thread.currentThread().interrupt()</code>.</li>
-</ul>
+<p>Suppose an email worker is sleeping for five seconds. After one second, <code>main</code> wants the worker to stop waiting.</p>
+<ol>
+<li><code>main</code> calls <code>emailWorker.interrupt()</code>. That sends an interrupt request to the email worker.</li>
+<li>The email worker’s <code>sleep()</code> ends early and throws <code>InterruptedException</code> inside the worker.</li>
+<li>The worker jumps to its <code>catch</code> block. In this example, the worker prints a message and finishes. The code in the worker decides how to respond.</li>
+</ol>
 <div class="example">
 <h4 id="example-onboarding-interrupt">Example. Interrupt a sleeping worker</h4>
 <p>The email worker sleeps for five seconds to simulate work. After one second, <code>main</code> interrupts the worker.</p>
