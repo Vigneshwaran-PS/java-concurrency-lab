@@ -3786,22 +3786,40 @@ Terminated: true</code></pre>
 <p>The worker is running the long task when <code>main</code> calls <code>shutdownNow()</code>. The three scheduled jobs are still waiting, so all three appear in the returned list. The interruption message and the removal count can print in either order. Removing a queued task does not necessarily mark its <code>ScheduledFuture</code> canceled. If you still hold its future and need it to complete as canceled, call <code>cancel(false)</code> on it.</p>
 <p>A scheduler used for one block of work can also be closed with try-with-resources in Java 19 or later. See the <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ScheduledThreadPoolExecutor.html">Java API documentation</a> for the configurable shutdown policies.</p>
 <h2 id="virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</h2>
-<ul>
-<li><strong>Virtual thread</strong> = A JVM-managed thread that runs on a platform-thread carrier.</li>
-<li><strong>Parking</strong> = A compatible blocking call frees the carrier for another virtual thread.</li>
-<li><strong>Resuming</strong> = A ready virtual thread can mount on a different carrier.</li>
-<li><strong>CPU-bound work</strong> = Still competes for the available CPU cores.</li>
-<li><strong>Pinning</strong> = Some blocking operations hold the carrier. Java 21 can pin during blocking inside <code>synchronized</code>.</li>
-<li><strong>Semaphore</strong> = Limits calls to a scarce service even when tasks use virtual threads.</li>
-</ul>
-<figure class="compact-topic-diagram" style="max-width:34rem;margin:1rem auto;padding:.65rem;border:1px solid #b9cfd3;border-radius:.7rem">
-<figcaption style="text-align:left;font-weight:700;margin:0 0 .5rem">What happens during a compatible wait</figcaption>
-<div style="display:grid;gap:.3rem;font-size:.92rem;line-height:1.4">
-<div style="padding:.38rem .55rem;border-radius:.4rem;background:#e5efff;color:#17385d"><strong>Virtual thread</strong><div>Runs on a platform carrier.</div></div>
-<div style="padding:.38rem .55rem;border-radius:.4rem;background:#fff0df;color:#633512"><strong>While waiting</strong><div>Can unmount, freeing the carrier for another virtual thread.</div></div>
-<div style="padding:.38rem .55rem;border-radius:.4rem;background:#e3f4ea;color:#204635"><strong>When ready</strong><div>Resumes on an available carrier.</div></div>
-</div>
+<p>A <strong>virtual thread is a lightweight Java thread</strong>, available as a standard feature since Java 21. Use it when a task spends much of its time waiting, such as an order handler waiting for a payment API.</p>
+<h3 id="why-virtual-threads-are-lightweight">Why is it lightweight?</h3>
+<p>A platform thread is backed by an operating-system thread, which has a native stack. A virtual thread has no dedicated OS thread. The JVM stores a parked virtual thread’s call stack in chunks on the Java heap. The chunks grow as needed, and the virtual thread can share an OS thread with other virtual threads over time.</p>
+<h3 id="mount-park-and-unmount">What are a carrier, mounting, parking, and unmounting?</h3>
+<table>
+<thead><tr><th>Term</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><th scope="row">Carrier</th><td>A platform thread the JVM uses to execute a virtual thread. The OS schedules the carrier on a CPU.</td></tr>
+<tr><th scope="row">Mount</th><td>The JVM scheduler puts a ready virtual thread on an available carrier so its Java code can run.</td></tr>
+<tr><th scope="row">Park</th><td>The virtual thread pauses until something happens, such as a timer expiring or a supported socket operation becoming ready.</td></tr>
+<tr><th scope="row">Unmount</th><td>During a wait that supports unmounting, the JVM saves the virtual thread’s execution state and frees the carrier to run other work.</td></tr>
+<tr><th scope="row">Resume</th><td>When the virtual thread becomes ready, the scheduler mounts it again, possibly on another carrier. It continues where it paused.</td></tr>
+</tbody>
+</table>
+<figure class="diagram" style="max-width:44rem;margin:1rem auto">
+<svg viewBox="0 0 650 200" role="img" aria-labelledby="vt-wait-timeline" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
+<title id="vt-wait-timeline">Virtual thread 1 starts on Carrier A, waits while Carrier A runs virtual thread 2, then resumes on Carrier B.</title>
+<defs><marker id="vt-wait-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#516a75"/></marker></defs>
+<rect x="2" y="2" width="646" height="196" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/>
+<g fill="#17323b" font-size="14" font-weight="700" text-anchor="middle"><text x="167" y="29">Mount</text><text x="351" y="29">Park and unmount</text><text x="535" y="29">Mount again</text></g>
+<g stroke="#516a75" stroke-width="2" marker-end="url(#vt-wait-arrow)"><path d="M251 66H265"/><path d="M435 66H449"/></g>
+<g fill="#dcecff" stroke="#9eb8d1"><rect x="85" y="45" width="164" height="45" rx="6"/><rect x="269" y="45" width="164" height="45" rx="6" fill="#fff0df"/><rect x="453" y="45" width="164" height="45" rx="6" fill="#e3f4ea"/></g>
+<g fill="#17323b" font-size="13" text-anchor="middle"><text x="167" y="72">Send payment request</text><text x="351" y="72">Wait for reply</text><text x="535" y="72">Continue with reply</text></g>
+<g fill="#17323b" font-size="12" font-weight="700"><text x="10" y="72">Thread 1</text><text x="10" y="124">Carrier A</text><text x="10" y="169">Carrier B</text></g>
+<g fill="#dcecff" stroke="#9eb8d1"><rect x="85" y="105" width="164" height="30" rx="5"/><rect x="269" y="105" width="164" height="30" rx="5" fill="#f0eafa"/><rect x="453" y="150" width="164" height="30" rx="5" fill="#e3f4ea"/></g>
+<g fill="#17323b" font-size="13" text-anchor="middle"><text x="167" y="125">Runs Thread 1</text><text x="351" y="125">Can run Thread 2</text><text x="535" y="170">Runs Thread 1</text></g>
+</svg>
+<figcaption>While Thread 1 waits for the payment reply, Carrier A can run another virtual thread. When the reply is ready, Thread 1 can continue on Carrier B.</figcaption>
 </figure>
+<h3 id="virtual-thread-concurrency-and-limits">Why can Java run so many virtual threads?</h3>
+<p>With eight carriers, the JVM can start a batch of payment calls and reuse carriers as each virtual thread waits. Many calls can be <strong>in progress</strong> while only a small number are executing Java code at once. The I/O layer notices when a reply is ready and the waiting virtual thread becomes eligible to run again.</p>
+<p><strong>The benefit is throughput for work that waits.</strong> More requests can make progress with the same carrier pool. One payment API call still takes as long as the API takes, and CPU-heavy work still competes for the available CPU time.</p>
+<p>A per-task executor can create a virtual thread for each submitted task. Heap, CPU, sockets, and downstream capacity still limit the application. For example, a 20-connection DB pool still permits only 20 connections in use. Use a connection pool or semaphore to control access to a scarce service.</p>
+<p>Some waits keep the carrier occupied. That’s covered below in <a href="#check-cpu-concurrency-and-the-carrier-experiment">the pinning example</a>, including the difference between Java 21 and Java 24. <a href="https://docs.oracle.com/en/java/javase/24/core/virtual-threads.html">Java virtual thread documentation</a>.</p>
 
 <div class="example">
 <h4 id="example-virtual-thread-basics">Example: What a virtual thread looks like</h4>
@@ -3902,7 +3920,7 @@ Named: payment-worker-2</code></pre>
 <h3 id="carriers-and-the-virtual-thread-scheduler">Carriers and the virtual thread scheduler</h3>
 <ul>
 <li>The JVM runs virtual threads on a small <code>ForkJoinPool</code> of platform threads. These are the <strong>carriers</strong>. (A ForkJoinPool is work-stealing: an idle worker takes tasks from a busy one.)</li>
-<li>By default there are about as many carriers as processors. An 8-core machine gets about 8 carriers, however much RAM it has.</li>
+<li>The scheduler targets the number of processors available to the JVM by default. The actual number of carriers can vary.</li>
 <li>Carrier count follows CPU count. RAM limits how many threads and objects fit in memory. They are different things.</li>
 <li>The pool supplies the carriers. The <strong>scheduler</strong> decides which runnable virtual thread mounts on which carrier.</li>
 <li>A carrier is not tied to one virtual thread. With 4 carriers and 10 virtual threads: VT-2 unmounts, VT-5 takes carrier 2. Later VT-2 resumes on whichever carrier is free.</li>
@@ -3931,9 +3949,9 @@ System.out.println(&quot;Virtual: &quot; + Thread.currentThread().isVirtual());<
 <p>Changing the carrier count (JVM options, not Spring properties):</p>
 <ul>
 <li><code>-Djdk.virtualThreadScheduler.parallelism=16</code>: the target number of carriers. Default = number of processors.</li>
-<li><code>-Djdk.virtualThreadScheduler.maxPoolSize=64</code>: the most carriers the scheduler may add while carriers are pinned or blocked.</li>
+<li><code>-Djdk.virtualThreadScheduler.maxPoolSize=64</code>: the upper bound on carrier pool size. The scheduler can grow the pool to compensate for certain blocking operations. Pinning itself does not trigger that compensation.</li>
 <li>16 carriers on 8 cores still give at most 8 running at the same instant. The OS shares the 8 cores between the 16 carriers.</li>
-<li>More carriers help only when carriers are stuck in operations that cannot unmount.</li>
+<li>Extra carriers can help when eligible blocking operations temporarily tie up the existing carriers.</li>
 <li>In IntelliJ, put <code>-D</code> flags in Run Configuration → VM options, not program arguments.</li>
 </ul>
 
@@ -3972,7 +3990,7 @@ System.out.println(&quot;Virtual: &quot; + Thread.currentThread().isVirtual());<
 <table>
 <thead><tr><th>Workload</th><th>Benefit from virtual threads</th></tr></thead>
 <tbody>
-<tr><td>Waiting on a database, HTTP API, Redis or a queue</td><td>Large. Waiting no longer holds a platform thread.</td></tr>
+<tr><td>Waiting on a database, HTTP API, Redis or a queue</td><td>Often large when those waits let a virtual thread release its carrier.</td></tr>
 <tr><td>File and network I/O</td><td>Often helps.</td></tr>
 <tr><td>CPU-heavy calculation</td><td>Little or none. A running virtual thread keeps its carrier, and there are still only as many cores.</td></tr>
 <tr><td>A limited downstream, such as a database that allows 20 connections</td><td>None for that limit. More threads wait for the same 20 connections.</td></tr>
