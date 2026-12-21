@@ -2977,6 +2977,8 @@ results.get(2) = 20 (discount)</code></pre>
 <li><code>invokeAll</code> blocks until all finish and returns futures in submission order.</li>
 </ul></div>
 <h2 id="completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</h2>
+<p><strong>Do you need to create a thread pool?</strong> No. <code>supplyAsync(task)</code> uses Java’s default async executor, usually <code>ForkJoinPool.commonPool()</code>. <code>supplyAsync(task, pool)</code> uses the executor you pass to that call. Use a custom pool when you want to control the workers or separate work such as blocking payment lookups.</p>
+<p>You can also start with an existing value using <code>completedFuture(value)</code>. A simple chain like <code>completedFuture(123).thenApply(id -&gt; "Order " + id)</code> needs no async submission. Plain <code>thenApply</code> and <code>thenCompose</code> do not schedule their callbacks on a new executor by themselves.</p>
 <ul>
 <li><strong>CompletableFuture</strong> = Holds a result and lets another stage depend on it.</li>
 <li><strong><code>thenApply()</code></strong> = Turns a completed value into another value.</li>
@@ -2993,7 +2995,7 @@ results.get(2) = 20 (discount)</code></pre>
 <div class="sim" data-sim="#future/Compose%20then%20apply" data-title="thenCompose, then thenApply"></div>
 <p class="label">Code explanation</p>
 <ul>
-<li><code>CompletableFuture.supplyAsync(() -&gt; 123, pool)</code>: the first stage returns order ID 123 on the pool.</li>
+<li><code>CompletableFuture.supplyAsync(() -&gt; 123)</code> returns the order ID using the default async executor.</li>
 <li><code>thenCompose(id -&gt; CompletableFuture.supplyAsync(...))</code>: the payment lookup needs the ID and itself returns a future. <code>thenCompose</code> flattens it, so you get <code>CompletableFuture&lt;String&gt;</code>, not a future inside a future.</li>
 <li><code>thenApply(status -&gt; "Payment: " + status)</code>: changes the value once it is ready.</li>
 <li><code>exceptionally(error -&gt; "Payment status unavailable")</code>: runs only if an earlier stage failed, and gives a fallback value.</li>
@@ -3055,7 +3057,7 @@ Payment status unavailable</code></pre>
 <div class="sim" data-sim="#future/Combine%20tax%20and%20fees" data-title="Combine two results with thenCombine"></div>
 <p class="label">Code explanation</p>
 <ul>
-<li><code>tax</code> and <code>fee</code> are two independent <code>supplyAsync</code> calls on the same two-thread pool. They return 50 and 100.</li>
+<li><code>tax</code> and <code>fee</code> are two independent <code>supplyAsync</code> calls using the default async executor. They return 50 and 100.</li>
 <li><code>tax.thenCombine(fee, (a, b) -&gt; 1000 + a + b)</code>: the function runs only when <strong>both</strong> have completed. <code>a</code> is the tax, <code>b</code> is the fee.</li>
 <li><code>join()</code> waits for the combined result.</li>
 </ul>
@@ -3081,7 +3083,7 @@ Payment status unavailable</code></pre>
 <li>Using <code>thenApply</code> with a lambda that returns a future gives <code>CompletableFuture&lt;CompletableFuture&lt;String&gt;&gt;</code>, and you need two joins. <code>thenCompose</code> flattens it.</li>
 <li>Whether you "change the result", need <code>synchronized</code>, or want async does not decide it. Only the return type does.</li>
 <li>Neither <code>thenApply</code> nor <code>thenCompose</code> blocks the caller. Each registers a callback and returns at once.</li>
-<li><code>thenCompose</code> does not start a thread. The inner <code>supplyAsync</code> does. Neither method picks a new executor by itself.</li>
+<li><code>thenCompose</code> does not start a thread. The inner <code>supplyAsync</code> schedules the lookup on an executor. Neither method picks a new executor by itself.</li>
 <li>Both run only if the stage before them succeeded.</li>
 <li>If the earlier stage is already complete, the callback may run right away on the calling thread.</li>
 <li>Put a simulated delay (<code>sleep</code>) inside the <code>supplyAsync</code> lambda, not before the call, or the caller sleeps instead of the worker.</li>
