@@ -1322,7 +1322,7 @@ jstack &lt;pid&gt;</code></pre>
 <figure class="compact-topic-diagram" style="max-width:34rem;margin:1rem auto;padding:.65rem;border:1px solid #b9cfd3;border-radius:.7rem">
 <figcaption style="text-align:left;font-weight:700;margin:0 0 .55rem">Will the worker see the stop request?</figcaption>
 <div style="display:grid;gap:.4rem;font-size:.92rem;line-height:1.4">
-<div style="padding:.45rem .6rem;border-radius:.4rem;background:#e5efff;color:#17385d"><strong>Same setup</strong><div>The worker loops while <code>stop</code> is <code>false</code>. The main thread sets <code>stop = true</code>.</div></div>
+<div style="padding:.45rem .6rem;border-radius:.4rem;background:#e5efff;color:#17385d"><strong>The stop flag</strong><div>The worker keeps working while the flag is <code>false</code>. When the main thread wants the worker to stop, it changes the flag to <code>true</code>.</div></div>
 <div style="padding:.45rem .6rem;border-radius:.4rem;background:#fff0df;color:#633512"><strong>Plain <code>boolean stop</code></strong><div>With no synchronization, the worker may keep seeing <code>false</code> and keep looping.</div></div>
 <div style="padding:.45rem .6rem;border-radius:.4rem;background:#e3f4ea;color:#204635"><strong><code>volatile boolean stop</code></strong><div>When the worker reads the flag after the write, Java guarantees the worker sees <code>true</code>. The loop exits.</div></div>
 </div>
