@@ -2022,20 +2022,21 @@ notifyAll() inside synchronized (lock): ok</code></pre>
 <li>Prefer <code>BlockingQueue</code>, <code>CountDownLatch</code> or <code>CompletableFuture</code> over hand-written wait/notify.</li>
 </ul></div>
 <h2 id="executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</h2>
-<ul>
-<li><strong>Thread pool</strong> = Reuses workers to process submitted tasks.</li>
-<li><strong>Admission</strong> = Start core workers first, then queue tasks, then grow toward the maximum if the queue refuses a task.</li>
-<li><strong>Unbounded queue</strong> = Normally keeps the pool at core size while waiting tasks grow.</li>
-<li><strong>Rejection</strong> = Runs the configured handler when the pool cannot accept a task.</li>
-<li><strong>Shutdown</strong> = Stop accepting new tasks and decide whether queued tasks should finish.</li>
-<li><strong>Troubleshooting</strong> = Read active workers, queue size, and rejection counts together.</li>
-</ul>
-<figure class="compact-topic-diagram" style="max-width:34rem;margin:1rem auto;padding:.65rem;border:1px solid #b9cfd3;border-radius:.7rem">
-<figcaption style="text-align:left;font-weight:700;margin:0 0 .5rem">Where a submitted task goes</figcaption>
-<div style="display:grid;gap:.3rem;font-size:.92rem;line-height:1.4">
-<div style="padding:.38rem .55rem;border-radius:.4rem;background:#e5efff;color:#17385d"><strong>Executor</strong><div>Starts a core worker if below the core size. Otherwise, it tries the queue.</div></div>
-<div style="padding:.38rem .55rem;border-radius:.4rem;background:#fff0df;color:#633512"><strong>If the queue cannot accept the task</strong><div>The executor tries to start an extra worker up to the maximum. If that fails, it applies the rejection policy.</div></div>
-</div>
+<h3>What is a thread pool?</h3>
+<p>A thread pool is a group of worker threads that run the tasks you submit. When a worker finishes one task, it can take another. Reusing workers saves the cost of creating a new thread for each task and lets you limit how many workers run at once.</p>
+<h3>What is the task queue?</h3>
+<p>The queue holds tasks that have been accepted but haven't started yet. When a worker is free, it can take a task from the queue. A bounded queue has a fixed number of waiting slots. An unbounded queue can keep growing when tasks arrive faster than workers finish them, increasing wait time and memory use.</p>
+<h3>When would you use one?</h3>
+<p>Imagine a Spring Boot app that sends confirmation emails after orders are placed. The request handler can submit the email task to a background pool and continue handling the response. A small pool limits how many emails are sent at once, and the queue absorbs short bursts of orders.</p>
+<figure class="compact-topic-diagram" style="max-width:34rem;margin:1rem auto;padding:.7rem 1rem;border:1px solid #b9cfd3;border-radius:.7rem">
+<figcaption style="text-align:left;font-weight:700;margin:0 0 .5rem">Five email tasks arrive before any finishes</figcaption>
+<p style="margin:.4rem 0">The pool has 2 core workers, 1 queue slot, and a maximum of 3 workers.</p>
+<ol style="margin:.4rem 0;padding-left:1.4rem">
+<li>Tasks 1 and 2 each start on a core worker.</li>
+<li>Task 3 waits in the queue.</li>
+<li>Task 4 starts on an extra worker because the queue is full.</li>
+<li>Task 5 triggers the rejection policy because all 3 workers are busy and the queue is full. With <code>AbortPolicy</code>, the submission throws <code>RejectedExecutionException</code>.</li>
+</ol>
 </figure>
 
 <div class="example">
