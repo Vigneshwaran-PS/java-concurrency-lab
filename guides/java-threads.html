@@ -1318,11 +1318,9 @@ jstack &lt;pid&gt;</code></pre>
 </ul></div>
 <h2 id="volatile-visibility">volatile: making a write visible</h2>
 <ul>
-<li><strong>Visibility</strong> = A reader must see a write from another thread.</li>
-<li><strong><code>volatile</code></strong> = A write is visible to later reads of that same field.</li>
-<li><strong>Stop flag</strong> = One writer sets the flag and a looping worker reads it.</li>
-<li><strong>Compound update</strong> = <code>volatile</code> leaves the read, add, and write in <code>count++</code> separate.</li>
-<li><strong>Shared fields</strong> = Use a lock for a change that must keep multiple values consistent. See <a href="#atomic-classes-and-cas">Atomic classes and CAS</a> for single-value updates.</li>
+<li><strong><code>volatile</code> makes changes to a shared field visible to other threads.</strong> If one thread changes the field, a later read of that same field sees the change.</li>
+<li><strong>Use it for a shared flag.</strong> For example, declare <code>volatile boolean stop;</code> so a worker checking the flag sees when the main thread sets it to <code>true</code>.</li>
+<li><strong><code>count++</code> still needs protection.</strong> Two threads can read the same count and overwrite each other’s updates. Use <a href="#atomic-classes-and-cas"><code>AtomicInteger</code></a> for a shared counter or a lock for changes that must keep several fields consistent.</li>
 </ul>
 <figure class="compact-topic-diagram" style="max-width:34rem;margin:1rem auto;padding:.65rem;border:1px solid #b9cfd3;border-radius:.7rem">
 <figcaption style="text-align:left;font-weight:700;margin:0 0 .55rem">Will the worker see the stop request?</figcaption>
