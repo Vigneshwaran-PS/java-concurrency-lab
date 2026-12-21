@@ -21,6 +21,7 @@ Spring Boot threads, executors, and scheduling</h1>
 <ul>
 <li>A <strong>process</strong> is a running instance of an application with its own memory. A running Java app and a running MySQL server are two examples.</li>
 <li>A <strong>thread</strong> is a path of execution inside a process. A Java app can have a main thread and a worker thread.</li>
+<li>A <strong>task</strong> is a piece of work, such as sending a welcome email. A thread runs the task. In Java, a <code>Runnable</code> can describe that work.</li>
 <li>Each thread has its own <strong>stack</strong> for method calls and local variables.</li>
 <li>The <strong>heap</strong> is where Java objects live. Threads in the same JVM share the heap.</li>
 </ul>
