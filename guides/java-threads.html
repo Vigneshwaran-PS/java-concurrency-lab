@@ -1325,10 +1325,11 @@ jstack &lt;pid&gt;</code></pre>
 <li><strong>Shared fields</strong> = Use a lock for a change that must keep multiple values consistent. See <a href="#atomic-classes-and-cas">Atomic classes and CAS</a> for single-value updates.</li>
 </ul>
 <figure class="compact-topic-diagram" style="max-width:34rem;margin:1rem auto;padding:.65rem;border:1px solid #b9cfd3;border-radius:.7rem">
-<figcaption style="text-align:left;font-weight:700;margin:0 0 .5rem">A worker sees a stop request</figcaption>
-<div style="display:grid;gap:.3rem;font-size:.92rem;line-height:1.4">
-<div style="padding:.38rem .55rem;border-radius:.4rem;background:#e5efff;color:#17385d"><strong>Main thread</strong><div>Writes <code>stop = true</code>.</div></div>
-<div style="padding:.38rem .55rem;border-radius:.4rem;background:#fff0df;color:#633512"><strong>Worker thread</strong><div>Reads the volatile flag again, sees <code>true</code>, and leaves the loop.</div></div>
+<figcaption style="text-align:left;font-weight:700;margin:0 0 .55rem">Will the worker see the stop request?</figcaption>
+<div style="display:grid;gap:.4rem;font-size:.92rem;line-height:1.4">
+<div style="padding:.45rem .6rem;border-radius:.4rem;background:#e5efff;color:#17385d"><strong>Same setup</strong><div>The worker loops while <code>stop</code> is <code>false</code>. The main thread sets <code>stop = true</code>.</div></div>
+<div style="padding:.45rem .6rem;border-radius:.4rem;background:#fff0df;color:#633512"><strong>Plain <code>boolean stop</code></strong><div>With no synchronization, the worker may keep seeing <code>false</code> and keep looping.</div></div>
+<div style="padding:.45rem .6rem;border-radius:.4rem;background:#e3f4ea;color:#204635"><strong><code>volatile boolean stop</code></strong><div>When the worker reads the flag after the write, Java guarantees the worker sees <code>true</code>. The loop exits.</div></div>
 </div>
 </figure>
 
