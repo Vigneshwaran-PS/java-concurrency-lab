@@ -2310,16 +2310,27 @@ import java.util.concurrent.TimeUnit;
 public class ExecutorsShutdownDemo {
     public static void main(String[] args) throws InterruptedException {
         ExecutorService pool = Executors.newSingleThreadExecutor();
-        pool.execute(() -&gt; System.out.println("Worker: Task 1 finished"));
-        pool.execute(() -&gt; System.out.println("Worker: Task 2 finished"));
+        pool.execute(() -&gt; runTask(1));
+        pool.execute(() -&gt; runTask(2));
 
         pool.shutdown();
+        System.out.println("Main: shutdown() returned");
         boolean terminated = pool.awaitTermination(5, TimeUnit.SECONDS);
         System.out.println("Main: Pool terminated: " + terminated);
     }
+
+    private static void runTask(int task) {
+        try {
+            Thread.sleep(1_000);
+            System.out.println("Worker: Task " + task + " finished");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
 }</code></pre>
-<p class="label">Output when the pool terminates within five seconds</p>
-<pre><code>Worker: Task 1 finished
+<p class="label">Typical output</p>
+<pre><code>Main: shutdown() returned
+Worker: Task 1 finished
 Worker: Task 2 finished
 Main: Pool terminated: true</code></pre>
 </div>
@@ -2335,20 +2346,36 @@ public class ThreadPoolShutdownDemo {
                 1, 1, 0, TimeUnit.SECONDS,
                 new ArrayBlockingQueue&lt;&gt;(1),
                 new ThreadPoolExecutor.AbortPolicy());
-        pool.execute(() -&gt; System.out.println("Worker: Task 1 finished"));
-        pool.execute(() -&gt; System.out.println("Worker: Task 2 finished"));
+        pool.execute(() -&gt; runTask(1));
+        pool.execute(() -&gt; runTask(2));
 
         pool.shutdown();
+        System.out.println("Main: shutdown() returned");
         boolean terminated = pool.awaitTermination(5, TimeUnit.SECONDS);
         System.out.println("Main: Pool terminated: " + terminated);
     }
+
+    private static void runTask(int task) {
+        try {
+            Thread.sleep(1_000);
+            System.out.println("Worker: Task " + task + " finished");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
 }</code></pre>
-<p class="label">Output when the pool terminates within five seconds</p>
-<pre><code>Worker: Task 1 finished
+<p class="label">Typical output</p>
+<pre><code>Main: shutdown() returned
+Worker: Task 1 finished
 Worker: Task 2 finished
 Main: Pool terminated: true</code></pre>
 </div>
-<p>In both programs, the single worker prints the first two lines. <code>shutdown()</code> returns without waiting and lets both accepted tasks finish. <code>main</code> then waits in <code>awaitTermination()</code>. A result of <code>true</code> means the pool has already terminated, so both task messages appear before that status line. If the wait times out, <code>main</code> prints <code>false</code> and accepted tasks can still finish afterward.</p>
+<ol>
+<li><code>main</code> submits two tasks to one worker. Each task sleeps for one second, so the tasks take about two seconds in total.</li>
+<li><code>main</code> calls <code>shutdown()</code> and prints that it returned. The pool stops taking new work. The worker can still finish both accepted tasks.</li>
+<li><code>main</code> calls <code>awaitTermination()</code> and waits up to five seconds. The worker finishes Task 1, then Task 2. Once the pool terminates, <code>main</code> prints <code>true</code>. If five seconds pass first, <code>main</code> prints <code>false</code> and the worker can keep running.</li>
+</ol>
+<p>The first line shows the usual timing. If <code>main</code> is delayed, a worker message can appear before the shutdown message.</p>
 <div class="example"><h4>shutdownNow() requests interruption and drains the queue</h4>
 <pre class="java"><code>import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
