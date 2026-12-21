@@ -2173,67 +2173,48 @@ Elapsed = 3014 ms</code></pre>
 <p><strong>Question:</strong> How many tasks run, queue, or get rejected?</p>
 <div class="sim" data-sim="#executor" data-title="Bounded thread pool: queue, grow, reject"></div>
 <h5 id="bounded-pool-twenty-task-code">Java example with 20 tasks</h5>
-<p>This program uses 2 core workers, 5 maximum workers, and 10 queue slots. Set the experiment to the same values to compare.</p>
-<pre class="java"><code>import java.util.concurrent.*;
+<p>The main thread submits 20 tasks. Each worker sleeps for one second to simulate slow work. A sleeping worker stays occupied until its task finishes.</p>
+<pre class="java"><code>import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 public class BoundedPoolTwentyTasks {
     public static void main(String[] args) {
-        var release = new CountDownLatch(1);
         try (var pool = new ThreadPoolExecutor(
                 2, 5, 10, TimeUnit.SECONDS,
                 new ArrayBlockingQueue&lt;&gt;(10),
                 new ThreadPoolExecutor.AbortPolicy())) {
-            try {
-                for (int id = 1; id &lt;= 20; id++) {
-                    int task = id;
-                    try {
-                        pool.execute(() -&gt; {
-                            try {
-                                release.await();
-                                System.out.println(&quot;Ran &quot; + task + &quot; on &quot;
-                                        + Thread.currentThread().getName());
-                            } catch (InterruptedException e) {
-                                Thread.currentThread().interrupt();
-                            }
-                        });
-                        System.out.printf(&quot;Accepted %d | workers=%d queue=%d%n&quot;,
-                                task, pool.getPoolSize(), pool.getQueue().size());
-                    } catch (RejectedExecutionException e) {
-                        System.out.println(&quot;Rejected &quot; + task);
-                    }
+            for (int id = 1; id &lt;= 20; id++) {
+                int task = id;
+                try {
+                    pool.execute(() -&gt; runTask(task));
+                    System.out.printf("Accepted %d | workers=%d queue=%d%n",
+                            task, pool.getPoolSize(), pool.getQueue().size());
+                } catch (RejectedExecutionException e) {
+                    System.out.println("Rejected " + task);
                 }
-            } finally {
-                release.countDown();
             }
         }
     }
+
+    private static void runTask(int task) {
+        try {
+            Thread.sleep(1_000);
+            System.out.println("Ran " + task + " on " + Thread.currentThread().getName());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
 }</code></pre>
-<p class="label">Code explanation</p>
+<p class="label">What to expect</p>
+<p>If main submits all 20 tasks before any task finishes, 5 tasks occupy workers, 10 wait in the queue, and the last 5 are rejected.</p>
 <ul>
-<li><code>new ThreadPoolExecutor(2, 5, 10, TimeUnit.SECONDS, new ArrayBlockingQueue&lt;&gt;(10), new ThreadPoolExecutor.AbortPolicy())</code> means:<ul>
-<li>2 core workers, at most 5 workers</li>
-<li>extra workers stop after 10 idle seconds</li>
-<li>the queue holds 10 tasks</li>
-<li>AbortPolicy throws when everything is full</li>
-</ul></li>
-<li>Every task waits on <code>release.await()</code> (a <code>CountDownLatch</code>, <a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a>), so no task finishes while main is submitting. This makes the sizes easy to see.</li>
-<li>The loop submits 20 tasks with <code>pool.execute()</code> and prints <code>Accepted</code> with <code>getPoolSize()</code> and <code>getQueue().size()</code>.</li>
-<li>A full pool throws <code>RejectedExecutionException</code>, which prints <code>Rejected</code> and the task number.</li>
-<li>In <code>finally</code>, <code>release.countDown()</code> lets all accepted tasks run. Closing the pool waits for them.</li>
+<li>Tasks 1 and 2 get the core workers. Tasks 3 through 12 fill the queue.</li>
+<li>Tasks 13 through 15 get extra workers. Those workers can start their tasks while earlier tasks are still queued.</li>
+<li>Tasks 16 through 20 trigger <code>AbortPolicy</code> if the pool and queue are still full.</li>
 </ul>
-<p class="label">Why this output</p>
-<ul>
-<li>Tasks 1 and 2: <code>workers=1</code>, then <code>workers=2</code>. Core workers were created.</li>
-<li>Tasks 3 to 12: <code>queue=1</code> up to <code>queue=10</code>. The core workers are busy, so the queue fills.</li>
-<li>Tasks 13 to 15: <code>workers=3</code> to <code>workers=5</code>. The queue is full, so the pool adds workers 3, 4 and 5, which run these tasks directly.</li>
-<li>Tasks 16 to 20: <code>Rejected</code>. 5 workers and a full queue.</li>
-<li>There are 15 <code>Ran</code> lines once the latch opens. Task 13 is assigned directly to a new worker. The order of the printed lines can vary.</li>
-<li>Timeline (1,000 ms per task):<ul>
-<li>At 1,000 ms tasks 1, 2, 13, 14, 15 finish, and workers take 3 to 7.</li>
-<li>At 2,000 ms they take 8 to 12.</li>
-<li>At 3,000 ms all done.</li>
-</ul></li>
-</ul>
+<p>If a worker finishes during submission, space can open up and more tasks may be accepted. The latch in the smaller example below holds workers until submissions finish, so its saturation result is repeatable.</p>
 <p class="label">Step through it: Rejected when full</p>
 <div class="sim" data-sim="#poolissues/Rejected%20when%20full" data-title="Seven tasks into a pool with core 2, max 4, queue 2"></div>
 </div>
