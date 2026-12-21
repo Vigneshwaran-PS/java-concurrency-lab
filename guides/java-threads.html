@@ -2301,22 +2301,54 @@ Accepted 7 | workers=2 queue=5</code></pre>
 </tbody>
 </table>
 <p>All three stop accepting new tasks. <code>isShutdown()</code> tells you shutdown has started. <code>isTerminated()</code> tells you the executor has finished shutting down.</p>
-<div class="example"><h4>shutdown() lets accepted tasks finish</h4>
-<pre class="java"><code>import java.util.concurrent.Executors;
+<div class="example"><h4 id="shutdown-executors-example">Shutdown with the Executors factory</h4>
+<p>Use this when you want a ready-made executor. <code>Executors</code> creates the executor. Call <code>shutdown()</code> on the returned <code>ExecutorService</code>.</p>
+<pre class="java"><code>import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
-public class ShutdownDemo {
+public class ExecutorsShutdownDemo {
     public static void main(String[] args) throws InterruptedException {
-        var pool = Executors.newSingleThreadExecutor();
-        pool.execute(() -&gt; System.out.println("Task 1 finished"));
-        pool.execute(() -&gt; System.out.println("Task 2 finished"));
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        pool.execute(() -&gt; System.out.println("Worker: Task 1 finished"));
+        pool.execute(() -&gt; System.out.println("Worker: Task 2 finished"));
 
         pool.shutdown();
-        boolean finished = pool.awaitTermination(5, TimeUnit.SECONDS);
-        System.out.println("Pool terminated: " + finished);
+        boolean terminated = pool.awaitTermination(5, TimeUnit.SECONDS);
+        System.out.println("Main: Pool terminated: " + terminated);
     }
 }</code></pre>
-<p>Both tasks normally print, followed by <code>Pool terminated: true</code>. The five-second wait is separate from <code>shutdown()</code>.</p></div>
+<p class="label">Output when the pool terminates within five seconds</p>
+<pre><code>Worker: Task 1 finished
+Worker: Task 2 finished
+Main: Pool terminated: true</code></pre>
+</div>
+<div class="example"><h4 id="shutdown-thread-pool-example">Shutdown with a custom ThreadPoolExecutor</h4>
+<p>Use this when you need to choose the worker limit, queue size, and rejection policy. This pool has one worker and one queue slot. Its <code>shutdown()</code> follows the same rules.</p>
+<pre class="java"><code>import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+public class ThreadPoolShutdownDemo {
+    public static void main(String[] args) throws InterruptedException {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                1, 1, 0, TimeUnit.SECONDS,
+                new ArrayBlockingQueue&lt;&gt;(1),
+                new ThreadPoolExecutor.AbortPolicy());
+        pool.execute(() -&gt; System.out.println("Worker: Task 1 finished"));
+        pool.execute(() -&gt; System.out.println("Worker: Task 2 finished"));
+
+        pool.shutdown();
+        boolean terminated = pool.awaitTermination(5, TimeUnit.SECONDS);
+        System.out.println("Main: Pool terminated: " + terminated);
+    }
+}</code></pre>
+<p class="label">Output when the pool terminates within five seconds</p>
+<pre><code>Worker: Task 1 finished
+Worker: Task 2 finished
+Main: Pool terminated: true</code></pre>
+</div>
+<p>In both programs, the single worker prints the first two lines. <code>shutdown()</code> returns without waiting and lets both accepted tasks finish. <code>main</code> then waits in <code>awaitTermination()</code>. A result of <code>true</code> means the pool has already terminated, so both task messages appear before that status line. If the wait times out, <code>main</code> prints <code>false</code> and accepted tasks can still finish afterward.</p>
 <div class="example"><h4>shutdownNow() requests interruption and drains the queue</h4>
 <pre class="java"><code>import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
