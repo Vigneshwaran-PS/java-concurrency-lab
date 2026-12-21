@@ -3326,6 +3326,48 @@ public class FixedRateDemo {
 
 <div class="sim" data-sim="#scheduling/Fixed%20rate" data-title="scheduleAtFixedRate with a 500 ms check"></div>
 
+<h4 id="example-fixed-rate-multiple-jobs">Example. Register two repeating jobs with a for loop</h4>
+<p>The loop calls <code>scheduleAtFixedRate()</code> twice, once for each job. Each call registers a separate schedule that repeats every four seconds. The two jobs share one worker.</p>
+<pre class="java"><code>import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+public class MultipleFixedRateJobs {
+    public static void main(String[] args) throws InterruptedException {
+        try (ScheduledExecutorService scheduler =
+                Executors.newSingleThreadScheduledExecutor()) {
+            long start = System.nanoTime();
+
+            for (int job = 1; job &lt;= 2; job++) {
+                int jobId = job;
+                int initialDelay = (jobId - 1) * 500;
+                scheduler.scheduleAtFixedRate(() -&gt; runJob(jobId, start),
+                        initialDelay, 4_000, TimeUnit.MILLISECONDS);
+            }
+
+            Thread.sleep(6_000); // Watch two rounds before the scheduler closes.
+        }
+    }
+
+    private static void runJob(int jobId, long start) {
+        long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        System.out.println("Job " + jobId + " started at " + elapsed + " ms");
+        try {
+            Thread.sleep(1_500);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}</code></pre>
+<table>
+<thead><tr><th>Job</th><th>Target starts</th><th>Typical actual starts</th></tr></thead>
+<tbody>
+<tr><td>Job 1</td><td>0 ms, 4,000 ms</td><td>About 0 ms, 4,000 ms</td></tr>
+<tr><td>Job 2</td><td>500 ms, 4,500 ms</td><td>About 1,500 ms, 5,500 ms</td></tr>
+</tbody>
+</table>
+<p>Job 2 is due at 500 ms, but Job 1 holds the only worker for about 1,500 ms. Job 2 starts when Job 1 finishes. The same thing happens in the second round. The loop registers the jobs once. The scheduler handles their repeats.</p>
+
 <h4 id="example-fixed-rate-running-late">Example. A run takes longer than the period</h4>
 <p>Keep the period at one second and make each check take 1.5 seconds. Run 2 is due at 1 s, but Run 1 is still using the worker, so Run 2 starts around 1.5 s. Run 3 is due at 2 s and starts around 3 s. Runs of the same periodic task never overlap.</p>
 <figure class="diagram" style="max-width:34rem;margin:1rem auto">
