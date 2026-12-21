@@ -3245,12 +3245,12 @@ Total = 1060 after 3009 ms</code></pre>
 <h2 id="scheduling-and-cancellation">Scheduling and cancellation</h2>
 <p>Use a scheduler when work should run later or repeat. For example, submit an unpaid-order reminder now and let the scheduler run it in two seconds. The submitting thread can continue immediately.</p>
 <p><code>ScheduledExecutorService</code> is Java’s scheduling interface. Use <code>Executors.newSingleThreadScheduledExecutor()</code> for one worker or <code>Executors.newScheduledThreadPool(n)</code> when different jobs can run on multiple workers. Both offer the same three scheduling methods.</p>
-<table>
-<thead><tr><th>Mode</th><th>Java method</th><th>When to use it</th><th>How timing works</th></tr></thead>
+<table id="scheduling-method-arguments">
+<thead><tr><th>Java method</th><th>Arguments in order</th><th>When to use it</th></tr></thead>
 <tbody>
-<tr><td>One-time</td><td><code>schedule()</code></td><td>Send a reminder once.</td><td>A Runnable or Callable becomes eligible after the delay.</td></tr>
-<tr><td>Fixed rate</td><td><code>scheduleAtFixedRate()</code></td><td>Sample a metric on a regular cadence.</td><td>Start times target the initial delay plus successive multiples of the period.</td></tr>
-<tr><td>Fixed delay</td><td><code>scheduleWithFixedDelay()</code></td><td>Poll a service and give it a pause after each call.</td><td>The next delay starts when the previous run finishes.</td></tr>
+<tr><td><code>schedule(task, delay, unit)</code></td><td><strong>task</strong> is a Runnable for an action or a Callable for a result.<br><strong>delay</strong> is how long to wait before the task can start.<br><strong>unit</strong> tells Java how to read the delay, such as <code>TimeUnit.SECONDS</code>.</td><td>Run once. <code>schedule(report, 2, TimeUnit.SECONDS)</code> makes the report eligible after two seconds.</td></tr>
+<tr><td><code>scheduleAtFixedRate(task, initialDelay, period, unit)</code></td><td><strong>task</strong> is the Runnable to repeat.<br><strong>initialDelay</strong> is the wait before the first run can start.<br><strong>period</strong> is the gap between scheduled start times.<br><strong>unit</strong> applies to both time arguments.</td><td>Run on a cadence. With <code>(check, 0, 1, TimeUnit.SECONDS)</code>, target starts are 0 s, 1 s, 2 s, and so on. A busy worker can make a run start later.</td></tr>
+<tr><td><code>scheduleWithFixedDelay(task, initialDelay, delay, unit)</code></td><td><strong>task</strong> is the Runnable to repeat.<br><strong>initialDelay</strong> is the wait before the first run can start.<br><strong>delay</strong> is the pause after a run finishes and before the next can start.<br><strong>unit</strong> applies to both time arguments.</td><td>Give each run a break. With <code>(check, 0, 1, TimeUnit.SECONDS)</code>, a 500 ms check starts around 0 s, 1.5 s, and 3 s.</td></tr>
 </tbody>
 </table>
 <p>Think of a scheduled time as the earliest a task can start. A busy worker can make it start later. These examples use relative delays, such as two seconds from now.</p>
