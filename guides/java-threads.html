@@ -1317,14 +1317,13 @@ jstack &lt;pid&gt;</code></pre>
 <li>JVM locks protect one process only; across instances, rely on the database (and idempotency).</li>
 </ul></div>
 <h2 id="volatile-visibility">volatile: making a write visible</h2>
-<p><code>volatile</code> makes changes to a shared variable visible to other threads.</p>
-<p>For example, the main thread sets <code>stop</code> to <code>true</code>. The worker sees <code>true</code> the next time it checks the flag and exits the loop.</p>
-<figure class="compact-topic-diagram" style="max-width:34rem;margin:1rem auto;padding:.65rem;border:1px solid #b9cfd3;border-radius:.7rem">
-<figcaption style="text-align:left;font-weight:700;margin:0 0 .55rem">Will the worker see the stop request?</figcaption>
-<div style="display:grid;gap:.4rem;font-size:.92rem;line-height:1.4">
-<div style="padding:.45rem .6rem;border-radius:.4rem;background:#e5efff;color:#17385d"><strong>The stop flag</strong><div>The worker keeps working while the flag is <code>false</code>. When the main thread wants the worker to stop, it changes the flag to <code>true</code>.</div></div>
-<div style="padding:.45rem .6rem;border-radius:.4rem;background:#fff0df;color:#633512"><strong>Plain <code>boolean stop</code></strong><div>With no synchronization, the worker may keep seeing <code>false</code> and keep looping.</div></div>
-<div style="padding:.45rem .6rem;border-radius:.4rem;background:#e3f4ea;color:#204635"><strong><code>volatile boolean stop</code></strong><div>When the worker reads the flag after the write, Java guarantees the worker sees <code>true</code>. The loop exits.</div></div>
+<p><strong><code>volatile</code> provides visibility.</strong> When one thread updates a shared <code>volatile</code> field, other threads see the new value when they read that same field after the update.</p>
+<figure class="compact-topic-diagram" style="max-width:28rem;margin:1rem auto;padding:.65rem;border:1px solid #b9cfd3;border-radius:.7rem">
+<figcaption style="text-align:left;margin:0 0 .5rem">Both threads read <code>a</code> on the same object.</figcaption>
+<div style="display:grid;gap:.35rem;line-height:1.4">
+<div style="padding:.45rem .6rem;border-radius:.4rem;background:#e5efff;color:#17385d"><strong>1. Start with <code>volatile int a = 10;</code></strong><div>Thread 1 reads <strong>10</strong>.</div><div>Thread 2 reads <strong>10</strong>.</div></div>
+<div style="padding:.45rem .6rem;border-radius:.4rem;background:#fff0df;color:#633512"><strong>2. Main updates the field</strong><div><code>a = 20;</code></div></div>
+<div style="padding:.45rem .6rem;border-radius:.4rem;background:#e3f4ea;color:#204635"><strong>3. Both threads read again</strong><div>Thread 1 reads <strong>20</strong>.</div><div>Thread 2 reads <strong>20</strong>.</div></div>
 </div>
 </figure>
 
