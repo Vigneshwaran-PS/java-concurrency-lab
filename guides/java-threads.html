@@ -3284,14 +3284,7 @@ public class ScheduleOnceDemo {
 </ol>
 
 <h3 id="example-fixed-rate">2. Run on a cadence with scheduleAtFixedRate()</h3>
-<p>The check takes 500 ms. The period is one second, measured on the schedule’s timeline. </p>
-<figure style="max-width:38rem;margin:1rem auto;padding:.7rem;border:1px solid #b9cfd3;border-radius:.6rem">
-<figcaption style="text-align:left;font-weight:700;margin-bottom:.4rem">Fixed rate with a one-second period</figcaption>
-<ol style="margin:0;padding-left:1.5rem">
-<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>0.0 s</strong> First check starts and finishes around 0.5 s.</li>
-<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>1.0 s</strong> Second check targets the next scheduled start.</li>
-<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>2.0 s</strong> Third check targets the following scheduled start.</li>
-</ol></figure>
+<p>With a one-second period, fixed rate aims to start at 0 s, 1 s, 2 s, and so on.</p>
 
 <pre class="java"><code>import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -3323,14 +3316,7 @@ public class FixedRateDemo {
 <div class="sim" data-sim="#scheduling/Fixed%20rate" data-title="scheduleAtFixedRate with a 500 ms check"></div>
 
 <h3 id="example-fixed-delay">3. Pause after each run with scheduleWithFixedDelay()</h3>
-<p>The same 500 ms check now takes a full one-second break after it finishes.</p>
-<figure style="max-width:38rem;margin:1rem auto;padding:.7rem;border:1px solid #b9cfd3;border-radius:.6rem">
-<figcaption style="text-align:left;font-weight:700;margin-bottom:.4rem">Fixed delay with a one-second pause</figcaption>
-<ol style="margin:0;padding-left:1.5rem">
-<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>0.0 s</strong> First check starts.</li>
-<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>0.5 s</strong> First check finishes. The one-second delay begins.</li>
-<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>1.5 s</strong> Second check starts. The third starts around 3.0 s.</li>
-</ol></figure>
+<p>With 500 ms of work and a one-second pause after each run, fixed delay starts around 0 s, 1.5 s, 3 s, and so on.</p>
 
 <pre class="java"><code>import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
