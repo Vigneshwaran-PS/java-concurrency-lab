@@ -2531,6 +2531,51 @@ Task 4 runs on pool-1-thread-1</code></pre>
 <li>If many threads submit at once, several of them can run overflow tasks at the same time, outside the pool.</li>
 <li>That matters when the pool was meant to protect a downstream service (a service your code calls) from too many calls.</li>
 </ul>
+<div class="example">
+<h4 id="example-abort-policy">Example. AbortPolicy rejects the overflow task</h4>
+<p>Use <code>AbortPolicy</code> when the caller needs to know immediately that the pool is full. This is the same setup as the <a href="#example-caller-runs">CallerRunsPolicy example</a>. One worker runs tasks, one task can wait, and each task sleeps for one second.</p>
+<pre class="java"><code>import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+public class AbortPolicyDemo {
+    public static void main(String[] args) {
+        try (var pool = new ThreadPoolExecutor(
+                1, 1, 0, TimeUnit.SECONDS,
+                new ArrayBlockingQueue&lt;&gt;(1),
+                new ThreadPoolExecutor.AbortPolicy())) {
+            for (int task = 1; task &lt;= 4; task++) {
+                int id = task;
+                try {
+                    pool.execute(() -&gt; work(id));
+                    System.out.println(&quot;main submitted task &quot; + id);
+                } catch (RejectedExecutionException e) {
+                    System.out.println(&quot;main caught rejection for task &quot; + id);
+                }
+            }
+        }
+    }
+
+    private static void work(int id) {
+        System.out.println(&quot;Task &quot; + id + &quot; runs on &quot; + Thread.currentThread().getName());
+        try {
+            Thread.sleep(1_000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}</code></pre>
+<p class="label">One possible output</p>
+<pre><code>main submitted task 1
+main submitted task 2
+main caught rejection for task 3
+main caught rejection for task 4
+Task 1 runs on pool-1-thread-1
+Task 2 runs on pool-1-thread-1</code></pre>
+<p>If all four submissions arrive before Task 1 finishes, Task 1 gets the worker and Task 2 takes the queue slot. When <code>main</code> submits Task 3, <code>execute()</code> throws <code>RejectedExecutionException</code> on <code>main</code>. Task 4 is rejected for the same reason. The two accepted tasks still finish. The first worker message can appear earlier in the output.</p>
+<p>With <code>CallerRunsPolicy</code>, <code>main</code> spends about a second running Task 3 before submitting Task 4. With <code>AbortPolicy</code>, the exception returns control to <code>main</code> immediately, so Task 4 can arrive while the pool is still full.</p>
+</div>
 <h3 id="reproduce-caller-backpressure-from-the-production-example">Caller backpressure with real numbers</h3>
 <ul>
 <li>Production question: max 100 workers, queue 1,000, each task 10 s, 1,150 tasks submitted fast.</li>
