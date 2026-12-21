@@ -2872,51 +2872,34 @@ pool.shutdown();</code></pre>
 </div>
 <figure class="diagram"><svg viewBox="0 0 800 344" role="img" aria-labelledby="t11-future-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t11-future-t">With both tasks submitted first, tax and fee overlap and the bill is ready at about 3 seconds; calling get before submitting the fee runs them one after the other, about 5 seconds</title><defs><marker id="t11-future-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker><marker id="t11-future-as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="164" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="24" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">Submit both, then get(): about 3 s</text><text x="16" y="56" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">main</text><text x="16" y="86" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">worker 1</text><text x="16" y="116" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">worker 2</text><rect x="100" y="68" width="218" height="24" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="209.0" y="84.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">tax: 2 s → ₹50</text><rect x="100" y="98" width="330" height="24" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="265.0" y="114.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">fee: 3 s → ₹100</text><rect x="100" y="38" width="330" height="24" rx="4" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="265.0" y="54.14" font-size="11.5" font-weight="600" fill="#17323b" text-anchor="middle">tax.get(), then fee.get() wait</text><text x="438" y="55" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start">₹1,150 at about 3 s</text><line x1="100" y1="136" x2="660" y2="136" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#t11-future-ah)"/><line x1="100" y1="132" x2="100" y2="140" stroke="#5a6f76" stroke-width="1"/><text x="100" y="152" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">0 s</text><line x1="210" y1="132" x2="210" y2="140" stroke="#5a6f76" stroke-width="1"/><text x="210" y="152" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">1 s</text><line x1="320" y1="132" x2="320" y2="140" stroke="#5a6f76" stroke-width="1"/><text x="320" y="152" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">2 s</text><line x1="430" y1="132" x2="430" y2="140" stroke="#5a6f76" stroke-width="1"/><text x="430" y="152" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">3 s</text><line x1="540" y1="132" x2="540" y2="140" stroke="#5a6f76" stroke-width="1"/><text x="540" y="152" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">4 s</text><line x1="650" y1="132" x2="650" y2="140" stroke="#5a6f76" stroke-width="1"/><text x="650" y="152" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">5 s</text><rect x="0" y="178" width="800" height="164" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="202" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">get() before submitting the fee: about 5 s</text><text x="16" y="234" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">main</text><text x="16" y="264" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">worker 1</text><text x="16" y="294" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">worker 2</text><rect x="100" y="246" width="218" height="24" rx="4" fill="#23816d" stroke="none" stroke-width="1"/><text x="209.0" y="262.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">tax: 2 s → ₹50</text><rect x="100" y="276" width="218" height="24" rx="4" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1" stroke-dasharray="4 3"/><text x="209.0" y="292.14" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">idle</text><rect x="320" y="276" width="330" height="24" rx="4" fill="#4586ed" stroke="none" stroke-width="1"/><text x="485.0" y="292.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">fee: 3 s → ₹100</text><rect x="100" y="216" width="218" height="24" rx="4" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="209.0" y="232.14" font-size="11.5" font-weight="600" fill="#17323b" text-anchor="middle">tax.get() waits</text><rect x="320" y="216" width="330" height="24" rx="4" fill="#c4cfd2" stroke="none" stroke-width="1"/><text x="485.0" y="232.14" font-size="11.5" font-weight="600" fill="#17323b" text-anchor="middle">submit fee, fee.get() waits</text><text x="658" y="233" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="start">₹1,150</text><line x1="100" y1="314" x2="660" y2="314" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#t11-future-ah)"/><line x1="100" y1="310" x2="100" y2="318" stroke="#5a6f76" stroke-width="1"/><text x="100" y="330" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">0 s</text><line x1="210" y1="310" x2="210" y2="318" stroke="#5a6f76" stroke-width="1"/><text x="210" y="330" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">1 s</text><line x1="320" y1="310" x2="320" y2="318" stroke="#5a6f76" stroke-width="1"/><text x="320" y="330" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">2 s</text><line x1="430" y1="310" x2="430" y2="318" stroke="#5a6f76" stroke-width="1"/><text x="430" y="330" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">3 s</text><line x1="540" y1="310" x2="540" y2="318" stroke="#5a6f76" stroke-width="1"/><text x="540" y="330" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">4 s</text><line x1="650" y1="310" x2="650" y2="318" stroke="#5a6f76" stroke-width="1"/><text x="650" y="330" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle">5 s</text></svg>
 <figcaption>Submit all independent tasks before the first get(), or the second worker sits idle.</figcaption></figure>
-<h3 id="run-the-complete-bill-example">Run the complete bill example</h3>
-<pre class="java"><code>import java.util.concurrent.*;
+<h3 id="run-the-complete-bill-example">Calculate a bill with two futures</h3>
+<p>The bill starts at 1,000. The tax task returns 50 after two seconds. The service fee task returns 100 after three seconds.</p>
+<pre class="java"><code>import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 public class BillFutureLab {
-    public static void main(String[] args) throws InterruptedException {
-        String mode = args.length == 0 ? &quot;parallel&quot; : args[0];
-        Callable&lt;Integer&gt; tax = () -&gt; {
-            Thread.sleep(2_000);
-            if (&quot;fail&quot;.equals(mode)) throw new IllegalStateException(&quot;Tax unavailable&quot;);
-            return 50;
-        };
-        Callable&lt;Integer&gt; service = () -&gt; {
-            Thread.sleep(3_000);
-            return 100;
-        };
-
-        long start = System.nanoTime();
+    public static void main(String[] args)
+            throws InterruptedException, ExecutionException {
         try (var pool = Executors.newFixedThreadPool(2)) {
-            Future&lt;Integer&gt; taxFuture = pool.submit(tax);
-            Future&lt;Integer&gt; serviceFuture = &quot;serial&quot;.equals(mode) ? null : pool.submit(service);
-            int taxAmount = taxFuture.get();
-            if (serviceFuture == null) serviceFuture = pool.submit(service);
-            System.out.println(&quot;Bill = &quot; + (1_000 + taxAmount + serviceFuture.get()));
-        } catch (ExecutionException e) {
-            System.out.println(&quot;Worker failed: &quot; + e.getCause());
+            Future&lt;Integer&gt; tax = pool.submit(() -&gt; {
+                Thread.sleep(2_000);
+                return 50;
+            });
+            Future&lt;Integer&gt; serviceFee = pool.submit(() -&gt; {
+                Thread.sleep(3_000);
+                return 100;
+            });
+
+            int taxAmount = tax.get();
+            int feeAmount = serviceFee.get();
+            System.out.println("Bill = " + (1_000 + taxAmount + feeAmount));
         }
-        System.out.printf(&quot;Elapsed = %d ms%n&quot;,
-                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
     }
 }</code></pre>
-<p class="label">Output (<code>java BillFutureLab.java</code>, then <code>serial</code>, then <code>fail</code>)</p>
-<pre><code>Bill = 1150
-Elapsed = 3006 ms
-
-Bill = 1150
-Elapsed = 5011 ms
-
-Worker failed: java.lang.IllegalStateException: Tax unavailable
-Elapsed = 3005 ms</code></pre>
-<ul>
-<li><code>parallel</code>: both submitted first, about 3 s.</li>
-<li><code>serial</code>: <code>get()</code> on tax before submitting service, about 5 s.</li>
-<li><code>fail</code>: the tax task throws. <code>get()</code> throws <code>ExecutionException</code>, and <code>getCause()</code> is the real error.</li>
-<li>Why 3 s in fail mode? The error comes at 2 s, but closing the pool waits for the service task that is still running.</li>
-</ul>
+<p class="label">Output</p>
+<pre><code>Bill = 1150</code></pre>
+<p>Submit both tasks first so the two workers can start together. Each <code>get()</code> waits for its result if needed. The waits overlap, so the bill is ready in about three seconds.</p>
 <h3 id="future-get-failures-and-timeouts">Failures and timeouts</h3>
 <ul>
 <li>Unlike <code>Thread.join()</code> (<a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a>), <code>get()</code> brings the worker's exception back to the caller, wrapped in <code>ExecutionException</code>.</li>
