@@ -3274,6 +3274,14 @@ public class ScheduleOnceDemo {
         }
     }
 }</code></pre>
+<p class="label">Output</p>
+<pre><code>Report ready</code></pre>
+<p class="label">Why this output?</p>
+<ol>
+<li><code>main</code> calls <code>schedule()</code> with a two-second delay. The call returns a <code>ScheduledFuture&lt;String&gt;</code> before the report task runs.</li>
+<li><code>main</code> calls <code>report.get()</code> and waits for the result. After about two seconds, the scheduler thread runs the task once and returns <code>"Report ready"</code>.</li>
+<li><code>get()</code> gives that string to <code>main</code>, which prints it once. The scheduler closes when the block ends.</li>
+</ol>
 
 <h3 id="example-fixed-rate">2. Run on a cadence with scheduleAtFixedRate()</h3>
 <p>The check takes 500 ms. The period is one second, measured on the schedule’s timeline. The latch lets the demo stop after three completed checks.</p>
