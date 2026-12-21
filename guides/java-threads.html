@@ -1317,11 +1317,8 @@ jstack &lt;pid&gt;</code></pre>
 <li>JVM locks protect one process only; across instances, rely on the database (and idempotency).</li>
 </ul></div>
 <h2 id="volatile-visibility">volatile: making a write visible</h2>
-<ul>
-<li><strong><code>volatile</code> makes changes to a shared field visible to other threads.</strong> If one thread changes the field, a later read of that same field sees the change.</li>
-<li><strong>Use it for a shared flag.</strong> For example, declare <code>volatile boolean stop;</code> so a worker checking the flag sees when the main thread sets it to <code>true</code>.</li>
-<li><strong><code>count++</code> still needs protection.</strong> Two threads can read the same count and overwrite each other’s updates. Use <a href="#atomic-classes-and-cas"><code>AtomicInteger</code></a> for a shared counter or a lock for changes that must keep several fields consistent.</li>
-</ul>
+<p><code>volatile</code> makes changes to a shared variable visible to other threads.</p>
+<p>For example, the main thread sets <code>stop</code> to <code>true</code>. The worker sees <code>true</code> the next time it checks the flag and exits the loop.</p>
 <figure class="compact-topic-diagram" style="max-width:34rem;margin:1rem auto;padding:.65rem;border:1px solid #b9cfd3;border-radius:.7rem">
 <figcaption style="text-align:left;font-weight:700;margin:0 0 .55rem">Will the worker see the stop request?</figcaption>
 <div style="display:grid;gap:.4rem;font-size:.92rem;line-height:1.4">
