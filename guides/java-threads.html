@@ -3284,7 +3284,18 @@ public class ScheduleOnceDemo {
 </ol>
 
 <h3 id="example-fixed-rate">2. Run on a cadence with scheduleAtFixedRate()</h3>
-<p>With a one-second period, fixed rate aims to start at 0 s, 1 s, 2 s, and so on.</p>
+<p>Call <code>scheduleAtFixedRate()</code> once. The scheduler repeats that same task. With a one-second period, it aims to start at 0 s, 1 s, 2 s, and so on.</p>
+<figure class="diagram" style="max-width:34rem;margin:1rem auto">
+<svg viewBox="0 0 580 115" role="img" aria-labelledby="fixed-rate-fast-timeline" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
+<title id="fixed-rate-fast-timeline">Each run takes 0.5 s, so the worker is free at the next target start. Target starts at 0, 1 and 2 seconds. Actual starts at 0, 1, 2 seconds.</title>
+<rect x="1" y="1" width="578" height="113" rx="10" fill="#f3f8f8" stroke="#b9cfd3"/>
+<g fill="#17323b" font-size="14"><text x="12" y="30">Target starts</text><text x="12" y="71">Worker</text></g>
+<path d="M104 35V80" stroke="#82969e" stroke-dasharray="3 4"/><circle cx="104" cy="26" r="4" fill="#315d89"/><path d="M205 35V80" stroke="#82969e" stroke-dasharray="3 4"/><circle cx="205" cy="26" r="4" fill="#315d89"/><path d="M306 35V80" stroke="#82969e" stroke-dasharray="3 4"/><circle cx="306" cy="26" r="4" fill="#315d89"/>
+<rect x="104" y="49" width="48.5" height="31" rx="5" fill="#dcecff" stroke="#7893aa"/><text x="129.25" y="69" fill="#17323b" font-size="13" text-anchor="middle">Run 1</text><rect x="205" y="49" width="48.5" height="31" rx="5" fill="#ffead7" stroke="#7893aa"/><text x="230.25" y="69" fill="#17323b" font-size="13" text-anchor="middle">Run 2</text><rect x="306" y="49" width="48.5" height="31" rx="5" fill="#dcecff" stroke="#7893aa"/><text x="331.25" y="69" fill="#17323b" font-size="13" text-anchor="middle">Run 3</text>
+<text x="104" y="101" fill="#17323b" font-size="12" text-anchor="middle">0 s</text><text x="205" y="101" fill="#17323b" font-size="12" text-anchor="middle">1 s</text><text x="306" y="101" fill="#17323b" font-size="12" text-anchor="middle">2 s</text><text x="356.5" y="101" fill="#17323b" font-size="12" text-anchor="middle">2.5 s</text><text x="407" y="101" fill="#17323b" font-size="12" text-anchor="middle">3 s</text>
+</svg>
+<figcaption>Each run takes 0.5 s, so the worker is free at the next target start</figcaption>
+</figure>
 
 <pre class="java"><code>import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -3315,6 +3326,48 @@ public class FixedRateDemo {
 
 <div class="sim" data-sim="#scheduling/Fixed%20rate" data-title="scheduleAtFixedRate with a 500 ms check"></div>
 
+<h4 id="example-fixed-rate-running-late">Example. A run takes longer than the period</h4>
+<p>Keep the period at one second and make each check take 1.5 seconds. Run 2 is due at 1 s, but Run 1 is still using the worker, so Run 2 starts around 1.5 s. Run 3 is due at 2 s and starts around 3 s. Runs of the same periodic task never overlap.</p>
+<figure class="diagram" style="max-width:34rem;margin:1rem auto">
+<svg viewBox="0 0 580 115" role="img" aria-labelledby="fixed-rate-slow-timeline" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
+<title id="fixed-rate-slow-timeline">Each run takes 1.5 s, so later runs start as soon as the previous run finishes. Target starts at 0, 1 and 2 seconds. Actual starts at 0, 1.5, 3 seconds.</title>
+<rect x="1" y="1" width="578" height="113" rx="10" fill="#f3f8f8" stroke="#b9cfd3"/>
+<g fill="#17323b" font-size="14"><text x="12" y="30">Target starts</text><text x="12" y="71">Worker</text></g>
+<path d="M104 35V80" stroke="#82969e" stroke-dasharray="3 4"/><circle cx="104" cy="26" r="4" fill="#315d89"/><path d="M205 35V80" stroke="#82969e" stroke-dasharray="3 4"/><circle cx="205" cy="26" r="4" fill="#315d89"/><path d="M306 35V80" stroke="#82969e" stroke-dasharray="3 4"/><circle cx="306" cy="26" r="4" fill="#315d89"/>
+<rect x="104" y="49" width="149.5" height="31" rx="5" fill="#dcecff" stroke="#7893aa"/><text x="179.75" y="69" fill="#17323b" font-size="13" text-anchor="middle">Run 1</text><rect x="255.5" y="49" width="149.5" height="31" rx="5" fill="#ffead7" stroke="#7893aa"/><text x="331.25" y="69" fill="#17323b" font-size="13" text-anchor="middle">Run 2</text><rect x="407" y="49" width="149.5" height="31" rx="5" fill="#dcecff" stroke="#7893aa"/><text x="482.75" y="69" fill="#17323b" font-size="13" text-anchor="middle">Run 3</text>
+<text x="104" y="101" fill="#17323b" font-size="12" text-anchor="middle">0 s</text><text x="205" y="101" fill="#17323b" font-size="12" text-anchor="middle">1 s</text><text x="255.5" y="101" fill="#17323b" font-size="12" text-anchor="middle">1.5 s</text><text x="306" y="101" fill="#17323b" font-size="12" text-anchor="middle">2 s</text><text x="407" y="101" fill="#17323b" font-size="12" text-anchor="middle">3 s</text><text x="558.5" y="101" fill="#17323b" font-size="12" text-anchor="middle">4.5 s</text>
+</svg>
+<figcaption>Each run takes 1.5 s, so later runs start as soon as the previous run finishes</figcaption>
+</figure>
+<pre class="java"><code>import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+public class SlowFixedRateDemo {
+    public static void main(String[] args) throws InterruptedException {
+        try (ScheduledExecutorService scheduler =
+                Executors.newSingleThreadScheduledExecutor()) {
+            long start = System.nanoTime();
+
+            scheduler.scheduleAtFixedRate(() -&gt; {
+                long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+                System.out.println("Check started at " + elapsed + " ms");
+                try {
+                    Thread.sleep(1_500);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }, 0, 1, TimeUnit.SECONDS);
+
+            Thread.sleep(4_000);
+        }
+    }
+}</code></pre>
+<p class="label">Typical output</p>
+<pre><code>Check started at 3 ms
+Check started at 1505 ms
+Check started at 3006 ms</code></pre>
+<p>The scheduler still targets 0, 1, and 2 seconds. It starts overdue runs as soon as it can, with no extra one-second pause between them. The sleeps inside the checks hold the worker. The sleep in <code>main</code> gives us time to observe them.</p>
 <h3 id="example-fixed-delay">3. Pause after each run with scheduleWithFixedDelay()</h3>
 <p>With 500 ms of work and a one-second pause after each run, fixed delay starts around 0 s, 1.5 s, 3 s, and so on.</p>
 
