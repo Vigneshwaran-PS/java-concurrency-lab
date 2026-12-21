@@ -2135,16 +2135,20 @@ Elapsed = 3014 ms</code></pre>
 <li>An <strong>executor</strong> is anything that accepts tasks and runs them. <code>Executor</code> has only <code>execute(Runnable)</code>. <code>ExecutorService</code> adds shutdown and <code>submit()</code> (which returns a result handle, covered in <a href="#getting-a-callable-result-with-futureget">Callable and Future</a>).</li>
 </ul>
 <h3 id="how-a-pool-admits-a-task">
-<figure class="compact-topic-diagram" style="max-width:34rem;margin:1rem auto;padding:.7rem 1rem;border:1px solid #b9cfd3;border-radius:.7rem">
-<figcaption style="text-align:left;font-weight:700;margin:0 0 .5rem">Five email tasks arrive before any finishes</figcaption>
-<p style="margin:.4rem 0">The pool has 2 core workers, 1 queue slot, and a maximum of 3 workers.</p>
-<ol style="margin:.4rem 0;padding-left:1.4rem">
-<li>Tasks 1 and 2 each start on a core worker.</li>
-<li>Task 3 waits in the queue.</li>
-<li>Task 4 starts on an extra worker because the queue is full.</li>
-<li>Task 5 triggers the rejection policy because all 3 workers are busy and the queue is full. With <code>AbortPolicy</code>, the submission throws <code>RejectedExecutionException</code>.</li>
-</ol>
-</figure>How a pool decides: core, queue, max, reject</h3>
+<div style="max-width:45rem;margin:1rem 0;padding:.75rem 1rem;border:1px solid #b9cfd3;border-radius:.7rem">
+<p style="margin:0 0 .5rem"><strong>Five email tasks arrive before any finishes</strong></p>
+<p style="margin:0 0 .5rem">The pool starts with no workers. Its core size is 2, its maximum is 3 workers total, and the queue has 1 waiting slot.</p>
+<div style="overflow-x:auto"><table style="margin:.5rem 0">
+<thead><tr><th scope="col">Task</th><th scope="col">What happens on arrival</th><th scope="col">Running tasks</th><th scope="col">Queue</th></tr></thead>
+<tbody><tr><th scope="row">1</th><td>Starts on Worker 1.</td><td>1</td><td>Empty</td></tr>
+<tr><th scope="row">2</th><td>Starts on Worker 2.</td><td>1, 2</td><td>Empty</td></tr>
+<tr><th scope="row">3</th><td>Both core workers are busy, so Task 3 takes the queue slot.</td><td>1, 2</td><td>3</td></tr>
+<tr><th scope="row">4</th><td>The queue is full, so the pool starts Worker 3 for Task 4.</td><td>1, 2, 4</td><td>3</td></tr>
+<tr><th scope="row">5</th><td>All three workers are busy and the queue is full. Task 5 is rejected.</td><td>1, 2, 4</td><td>3</td></tr></tbody>
+</table></div>
+<p style="margin:.6rem 0"><strong>Why does Task 4 start before Task 3?</strong> Worker 3 is created to run Task 4. Task 3 stays in the queue until a worker finishes its current task and takes it.</p>
+<p style="margin:0">With <code>AbortPolicy</code>, submitting Task 5 throws <code>RejectedExecutionException</code>.</p>
+</div>How a pool decides: core, queue, max, reject</h3>
 <p>You can build the pool yourself and set every limit:</p>
 <pre class="java"><code>new ThreadPoolExecutor(
         2,                               // corePoolSize
