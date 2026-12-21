@@ -1318,6 +1318,7 @@ jstack &lt;pid&gt;</code></pre>
 </ul></div>
 <h2 id="volatile-visibility">volatile: making a write visible</h2>
 <p><strong><code>volatile</code> provides visibility.</strong> When one thread updates a shared <code>volatile</code> field, other threads see the new value when they read that same field after the update.</p>
+<p>In Java, <code>volatile</code> applies only to fields. A field is a variable declared in the class body, outside methods and constructors. Both instance fields and <code>static</code> fields can be volatile. Classes, methods, parameters, and local variables cannot be declared <code>volatile</code>.</p>
 <figure class="compact-topic-diagram" style="max-width:28rem;margin:1rem auto;padding:.65rem;border:1px solid #b9cfd3;border-radius:.7rem">
 <figcaption style="text-align:left;margin:0 0 .5rem">Both threads read <code>a</code> on the same object.</figcaption>
 <div style="display:grid;gap:.35rem;line-height:1.4">
