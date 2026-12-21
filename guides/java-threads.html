@@ -2028,26 +2028,28 @@ notifyAll() inside synchronized (lock): ok</code></pre>
 <p>The queue holds tasks that have been accepted but haven't started yet. When a worker is free, it can take a task from the queue. A bounded queue has a fixed number of waiting slots. An unbounded queue can keep growing when tasks arrive faster than workers finish them, increasing wait time and memory use.</p>
 <h3>When would you use one?</h3>
 <p>Imagine a Spring Boot app that sends confirmation emails after orders are placed. The request handler can submit the email task to a background pool and continue handling the response. A small pool limits how many emails are sent at once, and the queue absorbs short bursts of orders.</p>
-<figure class="compact-topic-diagram" style="max-width:34rem;margin:1rem auto;padding:.7rem 1rem;border:1px solid #b9cfd3;border-radius:.7rem">
-<figcaption style="text-align:left;font-weight:700;margin:0 0 .5rem">Five email tasks arrive before any finishes</figcaption>
-<p style="margin:.4rem 0">The pool has 2 core workers, 1 queue slot, and a maximum of 3 workers.</p>
-<ol style="margin:.4rem 0;padding-left:1.4rem">
-<li>Tasks 1 and 2 each start on a core worker.</li>
-<li>Task 3 waits in the queue.</li>
-<li>Task 4 starts on an extra worker because the queue is full.</li>
-<li>Task 5 triggers the rejection policy because all 3 workers are busy and the queue is full. With <code>AbortPolicy</code>, the submission throws <code>RejectedExecutionException</code>.</li>
-</ol>
+<h3 id="executor-executors-intro">Executor, ExecutorService and Executors</h3>
+<p>Start with ordinary platform threads. <code>Executors.newFixedThreadPool(2)</code> creates a pool that can reuse up to two platform worker threads. You hand the pool a task with <code>execute()</code>, and a worker runs it.</p>
+<figure style="max-width:38rem;margin:1rem auto">
+<figcaption style="text-align:left;font-weight:700;margin-bottom:.5rem">Create a pool, then hand it a task</figcaption>
+<div style="display:grid;gap:.35rem">
+<div style="padding:.55rem .75rem;border-radius:.5rem;background:#e5efff;color:#17323b"><strong><code>Executors</code></strong><div>A utility class that creates executors.</div><div style="display:flex;flex-wrap:wrap;gap:.25rem .65rem;margin-top:.2rem"><code>newFixedThreadPool(2)</code><code>newSingleThreadExecutor()</code></div></div>
+<div style="text-align:center;font-size:.9rem;font-weight:600">↓ returns</div><div style="padding:.55rem .75rem;border-radius:.5rem;background:#e3f4ea;color:#17323b"><strong><code>ExecutorService</code></strong><div>The interface for submitting tasks, getting results, and managing shutdown.</div><div style="display:flex;flex-wrap:wrap;gap:.25rem .65rem;margin-top:.2rem"><code>submit(task)</code><code>shutdown()</code><code>awaitTermination(...)</code></div></div>
+<div style="text-align:center;font-size:.9rem;font-weight:600">↓ extends</div><div style="padding:.55rem .75rem;border-radius:.5rem;background:#fff0df;color:#17323b"><strong><code>Executor</code></strong><div>The basic interface for handing off a task. ExecutorService extends it and inherits execute().</div><div style="display:flex;flex-wrap:wrap;gap:.25rem .65rem;margin-top:.2rem"><code>execute(Runnable)</code></div></div>
+</div>
 </figure>
+<p>In the first example, you choose only the number of workers. The next sections explain how to configure the queue, add workers under load, and handle rejection.</p>
 
 <div class="example">
 <h4 id="example-fixed-pool">Example: Six tasks on a fixed pool of two workers</h4>
 <p><strong>Question:</strong> Each task sleeps 1 second. Which threads run the six tasks, and how long does it take?</p>
-<pre class="java"><code>import java.util.concurrent.Executors;
+<pre class="java"><code>import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class FixedPoolDemo {
     public static void main(String[] args) {
         long start = System.currentTimeMillis();
-        try (var pool = Executors.newFixedThreadPool(2)) {
+        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
             for (int i = 1; i &lt;= 6; i++) {
                 int task = i;
                 pool.execute(() -&gt; {
@@ -2076,14 +2078,14 @@ Elapsed = 3014 ms</code></pre>
 <p class="label">Code explanation</p>
 <ul>
 <li><code>Executors.newFixedThreadPool(2)</code>: a pool with exactly 2 workers.</li>
-<li><code>pool.execute(runnable)</code>: hands the Runnable to the pool and returns at once. It does not create a thread and does not run the task on main.</li>
+<li><code>pool.execute(runnable)</code>: hands the Runnable to the pool. The pool starts a worker if needed, and a worker runs the task.</li>
 <li><code>int task = i;</code>: the lambda needs a variable that does not change, so each loop round copies <code>i</code>.</li>
-<li><code>try (var pool = ...)</code>: try-with-resources. When the block ends, the pool is closed: it takes no new tasks and waits for the accepted ones to finish.</li>
+<li><code>try (ExecutorService pool = ...)</code> uses try-with-resources. When the block ends, the pool is closed: it takes no new tasks and waits for the accepted ones to finish.</li>
 <li><code>Thread.currentThread().getName()</code>: pool workers are named <code>pool-1-thread-1</code>, <code>pool-1-thread-2</code>.</li>
 </ul>
 <p class="label">Why this output</p>
 <ul>
-<li>main prints first: <code>execute()</code> only hands over work, so main keeps going without waiting. (In a test run the line was <code>Above task running parallely</code>.)</li>
+<li>The main thread keeps submitting tasks without waiting for them to finish. Its message can appear before or after the workers’ first messages.</li>
 <li>Only two names appear: tasks 3 to 6 do not get new threads. The first worker that becomes free takes the next task from the queue.</li>
 <li>6 one-second tasks on 2 workers = 3 rounds, about 3,000 ms (3,014 here; 3,043 ms in another test run).</li>
 <li>Which of two workers prints first can change from run to run.</li>
@@ -2114,7 +2116,17 @@ Elapsed = 3014 ms</code></pre>
 <li>A sleeping task still occupies its worker. The worker is not given back while the task sleeps.</li>
 <li>An <strong>executor</strong> is anything that accepts tasks and runs them. <code>Executor</code> has only <code>execute(Runnable)</code>. <code>ExecutorService</code> adds shutdown and <code>submit()</code> (which returns a result handle, covered in <a href="#getting-a-callable-result-with-futureget">Callable and Future</a>).</li>
 </ul>
-<h3 id="how-a-pool-admits-a-task">How a pool decides: core, queue, max, reject</h3>
+<h3 id="how-a-pool-admits-a-task">
+<figure class="compact-topic-diagram" style="max-width:34rem;margin:1rem auto;padding:.7rem 1rem;border:1px solid #b9cfd3;border-radius:.7rem">
+<figcaption style="text-align:left;font-weight:700;margin:0 0 .5rem">Five email tasks arrive before any finishes</figcaption>
+<p style="margin:.4rem 0">The pool has 2 core workers, 1 queue slot, and a maximum of 3 workers.</p>
+<ol style="margin:.4rem 0;padding-left:1.4rem">
+<li>Tasks 1 and 2 each start on a core worker.</li>
+<li>Task 3 waits in the queue.</li>
+<li>Task 4 starts on an extra worker because the queue is full.</li>
+<li>Task 5 triggers the rejection policy because all 3 workers are busy and the queue is full. With <code>AbortPolicy</code>, the submission throws <code>RejectedExecutionException</code>.</li>
+</ol>
+</figure>How a pool decides: core, queue, max, reject</h3>
 <p>You can build the pool yourself and set every limit:</p>
 <pre class="java"><code>new ThreadPoolExecutor(
         2,                               // corePoolSize
