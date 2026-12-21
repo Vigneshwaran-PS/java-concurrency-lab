@@ -3698,11 +3698,16 @@ Token after executor closes: 0</code></pre>
 <tr><th scope="row">A run is already in progress</th><td>That run can finish. A periodic job has no later runs.</td><td>The scheduler requests interruption. The run can keep going if it ignores interruption.</td></tr>
 </tbody>
 </table>
-<figure class="diagram" style="max-width:44rem;margin:1rem auto">
-<svg viewBox="0 0 660 185" role="img" aria-labelledby="sched-stop-title" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
-<title id="sched-stop-title">Shutdown lets the pending one-time job run and stops repeats. Shutdown now removes all three waiting jobs and interrupts the worker.</title>
-<g fill="#f3f8f8" stroke="#b9cfd3"><rect x="4" y="4" width="652" height="83" rx="10"/><rect x="4" y="98" width="652" height="83" rx="10"/></g>
-<g fill="#17323b" font-size="16"><text x="20" y="32" font-weight="700">shutdown()</text><text x="20" y="63">One-time job runs</text><text x="227" y="63">Fixed rate stops repeating</text><text x="440" y="63">Fixed delay stops repeating</text><text x="20" y="126" font-weight="700">shutdownNow()</text><text x="20" y="157">All three waiting jobs leave the queue</text><text x="362" y="157">Running worker gets an interrupt request</text></g>
+<figure class="diagram" style="max-width:39rem;margin:1rem auto">
+<svg viewBox="0 0 560 220" role="img" aria-labelledby="sched-stop-title" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
+<title id="sched-stop-title">Orderly shutdown keeps one-time work and stops repeats. Immediate shutdown removes all waiting work and requests interruption of the running task.</title>
+<defs><marker id="sched-stop-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#526d78"/></marker></defs>
+<g fill="#e5efff" stroke="#a2bdd2"><rect x="171" y="5" width="218" height="38" rx="8"/><rect x="8" y="75" width="260" height="44" rx="8"/></g>
+<rect x="292" y="75" width="260" height="44" rx="8" fill="#fff0df" stroke="#d7b182"/>
+<g stroke="#526d78" stroke-width="2" fill="none" marker-end="url(#sched-stop-arrow)"><path d="M280 43V59H138V73"/><path d="M280 43V59H422V73"/><path d="M138 119V143"/><path d="M422 119V143"/></g>
+<rect x="8" y="145" width="260" height="69" rx="8" fill="#e3f4ea" stroke="#9ac4b0"/>
+<rect x="292" y="145" width="260" height="69" rx="8" fill="#fff0df" stroke="#d7b182"/>
+<g fill="#17323b" text-anchor="middle" font-size="14"><text x="280" y="30" font-weight="700">Scheduler has accepted work</text><text x="138" y="102" font-weight="700">shutdown()</text><text x="422" y="102" font-weight="700">shutdownNow()</text><text x="138" y="173">Pending one-time job still runs</text><text x="138" y="195">Future repeats stop</text><text x="422" y="173">Waiting jobs are returned</text><text x="422" y="195">Active run gets an interrupt request</text></g>
 </svg>
 </figure>
 <h4 id="scheduler-orderly-shutdown-example">Example. Let the one-time job finish</h4>
