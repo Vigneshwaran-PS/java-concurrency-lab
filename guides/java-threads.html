@@ -3821,6 +3821,7 @@ Terminated: true</code></pre>
 <p>A per-task executor can create a virtual thread for each submitted task. Heap, CPU, sockets, and downstream capacity still limit the application. For example, a 20-connection DB pool still permits only 20 connections in use. Use a connection pool or semaphore to control access to a scarce service.</p>
 <p>Some waits keep the carrier occupied. That’s covered below in <a href="#check-cpu-concurrency-and-the-carrier-experiment">the pinning example</a>, including the difference between Java 21 and Java 24. <a href="https://docs.oracle.com/en/java/javase/24/core/virtual-threads.html">Java virtual thread documentation</a>.</p>
 
+<p>To enable and verify virtual threads in a Spring MVC app, see <a href="#virtual-request-threads">the Spring Boot and Tomcat setup</a>.</p>
 <div class="example">
 <h4 id="example-virtual-thread-basics">Example: What a virtual thread looks like</h4>
 <p><strong>Question:</strong> Is a virtual thread a daemon thread? Does it have a name? What does it print as?</p>
@@ -4295,27 +4296,61 @@ server.tomcat.accept-count=25</code></pre>
 <li>Whatever you choose, the database pool and downstream APIs still set their own limits.</li>
 </ul>
 
-<h3 id="virtual-request-threads">Virtual request threads</h3>
-<ul>
-<li><code>spring.threads.virtual.enabled=true</code> (Java 21+, Spring Boot 3.2+) makes Tomcat run each request on its own virtual thread. It is off by default.</li>
-<li>Then <code>server.tomcat.threads.max</code>, <code>min-spare</code> and <code>max-queue-capacity</code> have no effect. There is no core, max, queue or rejection policy for requests.</li>
-<li><code>max-connections</code> and <code>accept-count</code> still apply: connections are still limited.</li>
-<li>This Spring flag does not set the carrier count. The carrier JVM flags (<code>-Djdk.virtualThreadScheduler.*</code>) do not cap requests in flight either.</li>
-<li>Your own named executors keep their own settings (next topic).</li>
-</ul>
+<h3 id="virtual-request-threads">Configure virtual threads in Spring Boot and Tomcat</h3>
+<p>In a Spring MVC application using embedded Tomcat, Spring Boot can configure Tomcat to dispatch requests to virtual threads. This support started in Spring Boot 3.2 and requires Java 21 or later. A normal synchronous controller can use it without adding <code>@Async</code> or changing the controller’s return type.</p>
+<pre class="properties"><code>spring.threads.virtual.enabled=true
+spring.main.keep-alive=true</code></pre>
+<p><code>spring.threads.virtual.enabled</code> switches Boot’s supported auto-configured executors to virtual threads, including the embedded Tomcat request executor. <code>spring.main.keep-alive</code> keeps the JVM alive when only daemon threads remain. Virtual threads are daemon threads. This second property does not enable virtual threads and is separate from HTTP keep-alive.</p>
+<h4>Which Tomcat settings still apply?</h4>
+<p>This table assumes Spring Boot configures the embedded Tomcat connector and its executor. A custom connector or executor can change the setup.</p>
 <table>
-<thead><tr><th></th><th>Platform request threads (default)</th><th>Virtual request threads</th></tr></thead>
+<thead><tr><th>Setting</th><th>What it controls</th><th>With virtual request threads</th></tr></thead>
 <tbody>
-<tr><td>Request runs on</td><td>A worker from Tomcat's pool</td><td>A new virtual thread</td></tr>
-<tr><td><code>threads.max</code> / <code>min-spare</code></td><td>Limit the workers</td><td>Ignored</td></tr>
-<tr><td>Carriers</td><td>Not used</td><td>Yes, JVM carrier pool</td></tr>
-<tr><td>While waiting on I/O</td><td>The worker stays occupied</td><td>The virtual thread unmounts</td></tr>
-<tr><td>CPU parallelism</td><td>Limited by cores</td><td>Limited by cores</td></tr>
+<tr><td><code>server.tomcat.threads.max</code></td><td>Maximum platform request workers.</td><td>Does not cap virtual request threads.</td></tr>
+<tr><td><code>server.tomcat.threads.min-spare</code></td><td>Minimum platform workers kept in the pool, including busy workers.</td><td>Does not set the JVM carrier count.</td></tr>
+<tr><td><code>server.tomcat.threads.max-queue-capacity</code></td><td>Platform executor queue capacity, where supported by your Boot version.</td><td>Does not bound submissions to the virtual-thread request executor.</td></tr>
+<tr><td><code>server.tomcat.max-connections</code></td><td>How many connections the connector can accept and handle. Idle keep-alive connections count too.</td><td>Still applies. With HTTP/2, one connection may carry several requests.</td></tr>
+<tr><td><code>server.tomcat.accept-count</code></td><td>Requested OS backlog for incoming connections once Tomcat reaches its connection limit. The OS can impose its own limit.</td><td>Still applies. This is a connection backlog.</td></tr>
+<tr><td><code>server.tomcat.connection-timeout</code> / <code>server.tomcat.keep-alive-timeout</code></td><td>How long the connector waits for the initial request line or the next request on a persistent connection.</td><td>Still apply. Use separate timeouts for calls to the database or payment API.</td></tr>
 </tbody>
 </table>
+<h4>Follow one payment request</h4>
+<ol>
+<li>Tomcat accepts an HTTP connection and dispatches the request. In platform mode, a worker from Tomcat’s pool runs the controller. In virtual mode, Tomcat dispatches the synchronous controller work onto a virtual thread.</li>
+<li>The JVM mounts that virtual thread on a carrier so the controller can execute. When the controller waits on supported blocking I/O, the virtual thread can unmount. The carrier can run another request while the first request is still in flight.</li>
+<li>When the payment reply is ready, the virtual thread resumes, possibly on a different carrier, and the controller returns the response.</li>
+</ol>
+<p>On a JVM that sees eight processors, the default carrier scheduler targets a parallelism of eight. That setting controls runnable work on carriers. It does not set a limit of eight HTTP requests. Likewise, <code>server.tomcat.threads.max=200</code> does not become a limit of 200 virtual requests.</p>
+<h4>Check the thread that actually runs your controller</h4>
+<p>Put this controller in a Spring Boot MVC application with embedded Tomcat. Call <code>/lab/thread</code> with the flag set to <code>true</code>, then restart with it set to <code>false</code> and call the same endpoint.</p>
+<pre class="java"><code>import java.util.Map;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class RequestThreadController {
+    @GetMapping("/lab/thread")
+    public Map&lt;String, Object&gt; thread() {
+        Thread current = Thread.currentThread();
+        return Map.of(
+                "virtual", current.isVirtual(),
+                "threadName", current.getName());
+    }
+}</code></pre>
+<p>Expect <code>"virtual": true</code> with virtual threads enabled and <code>"virtual": false</code> in platform mode. Thread names vary, so check <code>isVirtual()</code>.</p>
+<h4>Tomcat, Spring async work, and HikariCP have separate limits</h4>
+<ul>
+<li><strong>Tomcat</strong> dispatches the HTTP request. A separate request limit can cap concurrent work even in virtual mode.</li>
+<li><strong>Spring <code>@Async</code></strong> uses the executor selected for that method. Boot can auto-configure a virtual-thread executor when enabled. An explicitly named custom executor keeps the behavior you configured.</li>
+<li><strong>Spring <code>@Scheduled</code></strong> uses a task scheduler. That scheduler is separate from both the Tomcat request executor and the JVM carrier scheduler.</li>
+<li><strong>HikariCP</strong> still limits how many database connections can be borrowed. If there are 20 connections and each operation holds one for 100 ms, the pool can support roughly <strong>20 ÷ 0.1 = 200 operations per second</strong> under those assumptions. Extra virtual threads can wait for a connection until the acquisition timeout.</li>
+</ul>
+<p><a href="https://docs.spring.io/spring-boot/reference/features/spring-application.html#features.spring-application.virtual-threads">Spring Boot virtual thread configuration</a> · <a href="https://docs.spring.io/spring-boot/appendix/application-properties/index.html">Spring Boot application properties</a> · <a href="https://tomcat.apache.org/tomcat-10.1-doc/config/http.html">Tomcat HTTP connector settings</a></p>
+
 <ul>
 <li>A Tomcat worker is a platform thread, but it is not a carrier. Carriers appear only when virtual threads are used.</li>
-<li>"Countless requests per second with virtual threads?" No. More requests can wait, but throughput is still capped: 20 database connections × 100 ms ≈ 200 requests per second.</li>
+
 </ul>
 <ul>
 <li>So limit the scarce thing instead of threads.</li>
