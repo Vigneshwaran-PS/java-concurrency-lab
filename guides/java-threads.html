@@ -2286,6 +2286,12 @@ Accepted 7 | workers=2 queue=5</code></pre>
 <li><code>release.await()</code> parks the task without using CPU, but the worker is still occupied. Queued tasks stay queued until <code>countDown()</code> frees the workers.</li>
 </ul>
 <h3 id="shut-a-pool-down">Shut a pool down</h3>
+<p>Shut down a pool when the code that owns it is done submitting work. For example, once a report job has submitted its last task, closing its pool lets the worker threads exit. Choose how to close it based on what should happen to the work already submitted.</p>
+<ul>
+<li><strong><code>shutdown()</code> for a batch that should finish.</strong> After submitting the last report, stop accepting new tasks and let every accepted report finish. The caller can continue or wait with <code>awaitTermination()</code>.</li>
+<li><strong><code>shutdownNow()</code> for a batch you want to cancel.</strong> If the user cancels a report job, ask the running tasks to stop by interrupting them and take the queued tasks out before they start. Running tasks may continue if they ignore interruption.</li>
+<li><strong>Try-with-resources for a pool used by one block of code.</strong> Create the pool inside <code>try</code> when the next step needs the batch to finish. At the end of the block, Java closes the pool and normally waits for all accepted tasks to finish.</li>
+</ul>
 <table>
 <thead><tr><th>Option</th><th>Running and queued tasks</th><th>Does the caller wait?</th></tr></thead>
 <tbody>
