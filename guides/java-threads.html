@@ -2899,7 +2899,7 @@ public class BillFutureLab {
 }</code></pre>
 <p class="label">Output</p>
 <pre><code>Bill = 1150</code></pre>
-<p>Submit both tasks first so the two workers can start together. Each <code>get()</code> waits for its result if needed. The waits overlap, so the bill is ready in about three seconds.</p>
+<p>Submit both tasks first so the two workers can start together. Each <code>get()</code> waits for its result if needed. The tasks overlap, so the bill is ready in about three seconds.</p>
 <h3 id="future-get-failures-and-timeouts">Failures and timeouts</h3>
 <ul>
 <li>Unlike <code>Thread.join()</code> (<a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a>), <code>get()</code> brings the worker's exception back to the caller, wrapped in <code>ExecutionException</code>.</li>
