@@ -3284,7 +3284,7 @@ public class ScheduleOnceDemo {
 </ol>
 
 <h3 id="example-fixed-rate">2. Run on a cadence with scheduleAtFixedRate()</h3>
-<p>The check takes 500 ms. The period is one second, measured on the schedule’s timeline. The latch lets the demo stop after three completed checks.</p>
+<p>The check takes 500 ms. The period is one second, measured on the schedule’s timeline. </p>
 <figure style="max-width:38rem;margin:1rem auto;padding:.7rem;border:1px solid #b9cfd3;border-radius:.6rem">
 <figcaption style="text-align:left;font-weight:700;margin-bottom:.4rem">Fixed rate with a one-second period</figcaption>
 <ol style="margin:0;padding-left:1.5rem">
@@ -3293,35 +3293,32 @@ public class ScheduleOnceDemo {
 <li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>2.0 s</strong> Third check targets the following scheduled start.</li>
 </ol></figure>
 
-<pre class="java"><code>import java.util.concurrent.*;
+<pre class="java"><code>import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 public class FixedRateDemo {
-    public static void main(String[] args) throws Exception {
-        try (ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor()) {
-            long start = System.nanoTime();
-            CountDownLatch completed = new CountDownLatch(3);
+    public static void main(String[] args) throws InterruptedException {
+        try (ScheduledExecutorService scheduler =
+                Executors.newSingleThreadScheduledExecutor()) {
+            long start = System.currentTimeMillis();
+            scheduler.scheduleAtFixedRate(() -&gt; check(start),
+                    0, 1, TimeUnit.SECONDS);
 
-            Runnable check = () -&gt; {
-                long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-                System.out.println("Check started at " + elapsed + " ms");
-                try {
-                    Thread.sleep(500);
-                    completed.countDown();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            };
+            Thread.sleep(3_500); // Observe a few runs before closing.
+        }
+    }
 
-            ScheduledFuture&lt;?&gt; job = scheduler.scheduleAtFixedRate(
-                    check, 0, 1, TimeUnit.SECONDS);
-            try {
-                completed.await(8, TimeUnit.SECONDS);
-            } finally {
-                job.cancel(false);
-            }
+    private static void check(long start) {
+        System.out.println("Check started at " + (System.currentTimeMillis() - start) + " ms");
+        try {
+            Thread.sleep(500); // Simulate the check taking half a second.
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 }</code></pre>
+<p><strong>Typical start times in milliseconds.</strong> 0, 1000, 2000, 3000. The 500 ms sleep is the work inside each check. The 3,500 ms sleep keeps <code>main</code> alive long enough to observe a few runs. At the end of the block, the scheduler closes and stops future repeats.</p>
 
 <div class="sim" data-sim="#scheduling/Fixed%20rate" data-title="scheduleAtFixedRate with a 500 ms check"></div>
 
@@ -3335,35 +3332,32 @@ public class FixedRateDemo {
 <li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>1.5 s</strong> Second check starts. The third starts around 3.0 s.</li>
 </ol></figure>
 
-<pre class="java"><code>import java.util.concurrent.*;
+<pre class="java"><code>import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 public class FixedDelayDemo {
-    public static void main(String[] args) throws Exception {
-        try (ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor()) {
-            long start = System.nanoTime();
-            CountDownLatch completed = new CountDownLatch(3);
+    public static void main(String[] args) throws InterruptedException {
+        try (ScheduledExecutorService scheduler =
+                Executors.newSingleThreadScheduledExecutor()) {
+            long start = System.currentTimeMillis();
+            scheduler.scheduleWithFixedDelay(() -&gt; check(start),
+                    0, 1, TimeUnit.SECONDS);
 
-            Runnable check = () -&gt; {
-                long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
-                System.out.println("Check started at " + elapsed + " ms");
-                try {
-                    Thread.sleep(500);
-                    completed.countDown();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            };
+            Thread.sleep(3_500); // Observe a few runs before closing.
+        }
+    }
 
-            ScheduledFuture&lt;?&gt; job = scheduler.scheduleWithFixedDelay(
-                    check, 0, 1, TimeUnit.SECONDS);
-            try {
-                completed.await(8, TimeUnit.SECONDS);
-            } finally {
-                job.cancel(false);
-            }
+    private static void check(long start) {
+        System.out.println("Check started at " + (System.currentTimeMillis() - start) + " ms");
+        try {
+            Thread.sleep(500); // Simulate the check taking half a second.
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 }</code></pre>
+<p><strong>Typical start times in milliseconds.</strong> 0, 1500, 3000. The 500 ms sleep is the work inside each check. The 3,500 ms sleep keeps <code>main</code> alive long enough to observe a few runs. At the end of the block, the scheduler closes and stops future repeats.</p>
 
 <div class="sim" data-sim="#scheduling/Fixed%20delay" data-title="scheduleWithFixedDelay with a 500 ms check"></div>
 
