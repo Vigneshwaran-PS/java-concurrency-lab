@@ -2335,6 +2335,12 @@ public class ClosePoolDemo {
     }
 }</code></pre>
 <p>Both task messages appear before <code>Pool closed</code>. Java calls <code>close()</code> when the block ends.</p></div>
+<h4>What happens if you never shut the pool down?</h4>
+<ul>
+<li><strong>Plain Java.</strong> Once a standard fixed pool starts a worker, its idle non-daemon workers can keep the JVM running after <code>main()</code> returns. The owner calls <code>shutdown()</code> or closes the executor with try-with-resources.</li>
+<li><strong>Spring-managed pool.</strong> Spring shuts down a <code>ThreadPoolTaskExecutor</code> bean when the application context closes normally. The payment example sets it to finish queued tasks and lets Spring wait for up to 15 seconds during shutdown. That wait limit does not automatically interrupt tasks.</li>
+<li><strong>Manually created pool in Spring Boot.</strong> A pool stored in a static field or created inside a service remains the creating code’s responsibility unless it is explicitly registered for cleanup. Close the worker pool and any scheduler it owns.</li>
+</ul>
 <h3 id="keepalivetime-shrinks-the-pool">keepAliveTime shrinks the pool back</h3>
 <ul>
 <li>An extra worker (above core) that stays idle longer than <code>keepAliveTime</code> is stopped. The pool shrinks back to core size.</li>
@@ -4304,7 +4310,7 @@ t=10.0s payment 3 done on payment-2</code></pre>
 </ul>
 </div>
 
-<h3 id="the-spring-payment-pool">The full Spring version</h3>
+<h3 id="the-spring-payment-pool">Custom pool 1. Spring-managed payment executor</h3>
 <p>Same pool as a Spring bean, an <code>@Async</code> service, and a pool-metrics controller:</p>
 <pre class="java"><code>import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -4460,138 +4466,113 @@ t=25.0s task 5 ends</code></pre>
 </ul>
 </div>
 
-<h3 id="revisit-the-keycloak-executor-manager">Revisit the Keycloak executor manager</h3>
-<p>An earlier exercise (the Keycloak executor manager) used:</p>
-<ul>
-<li>16 workers and a 300-entry queue</li>
-<li>custom thread names</li>
-<li>a scheduled 30-second idle check</li>
-</ul>
-<p>The pool part looks like this:</p>
-<pre class="java"><code>var sequence = new java.util.concurrent.atomic.AtomicInteger();
-var keycloakPool = new java.util.concurrent.ThreadPoolExecutor(
-        16, 16, 0, java.util.concurrent.TimeUnit.SECONDS,
-        new java.util.concurrent.ArrayBlockingQueue&lt;&gt;(300),
-        task -&gt; new Thread(task, &quot;keycloak-thread-&quot; + sequence.incrementAndGet()),
-        new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());</code></pre>
-<ul>
-<li>The lambda <code>task -&gt; new Thread(...)</code> is a <strong>thread factory</strong>: the pool calls it to create each worker, here to name it <code>keycloak-thread-1</code>, <code>-2</code>, and so on.</li>
-<li>Core = max = 16, so the pool never grows past 16. When 16 are busy and 300 wait, CallerRunsPolicy runs the next task on the submitting thread.</li>
-<li>Idle shutdown and worker keep-alive solve different problems. Keep-alive retires idle <em>workers</em>. Idle shutdown closes the whole <em>executor</em>.</li>
-<li>A shut-down executor cannot accept new work. If a manager recreates its executor on demand, handing it out and shutting it down must be coordinated.</li>
-<li>Otherwise a caller can pick up the executor just as the idle check closes it. Checking queue size and active count separately is not enough for that hand-off.</li>
-<li>Also count work that runs inline on the caller under CallerRunsPolicy.</li>
-<li>The Spring version above uses the simpler application-lifetime bean.</li>
-<li>Here is one safe way to build the idle retirement:<ul>
-<li>the executor shuts itself down after 5 idle seconds</li>
-<li>it is created again on the next call</li>
-</ul></li>
-</ul>
-
+<h3 id="revisit-the-keycloak-executor-manager">Custom pool 2. Application-managed static Keycloak executor</h3>
+<p>This is the static manager pattern from the Keycloak exercise, adapted as a standalone Java 21 example. It keeps 16 workers, 300 waiting slots, named threads, caller-runs behavior under load, and retirement after 30 seconds of inactivity.</p>
 <div class="example">
-<h4 id="example-idle-shutdown-executor">Example: An executor that shuts itself down when idle</h4>
-<p><strong>Question:</strong> Task B is submitted at the same moment the idle timer fires. Can B end up on an executor that is being shut down?</p>
-<pre class="java"><code>public final class IdleShutdownExecutor {
-    private static final int IDLE_SECONDS = 5;
-    private static final ScheduledExecutorService idleTimer =
-            Executors.newSingleThreadScheduledExecutor(
-                    Thread.ofPlatform().daemon().factory());
-    private static final AtomicInteger activeTasks = new AtomicInteger();
-    private static ThreadPoolTaskExecutor executor; // guarded by the class lock
+<h4 id="example-idle-shutdown-executor">Example. Create the pool on demand and retire it when idle</h4>
+<pre class="java"><code>import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
-    private IdleShutdownExecutor() {}
+public final class KeycloakExecutorManager {
+    private static final int POOL_SIZE = 16;
+    private static final int QUEUE_SIZE = 300;
+    private static final long IDLE_NANOS = TimeUnit.SECONDS.toNanos(30);
+    private static final AtomicInteger THREAD_NUMBER = new AtomicInteger();
+    private static final ScheduledExecutorService MONITOR =
+            Executors.newSingleThreadScheduledExecutor(
+                    Thread.ofPlatform().daemon().name("keycloak-idle-monitor").factory());
+
+    // These fields are guarded by the class monitor.
+    private static ThreadPoolExecutor executor;
+    private static int outstanding;
+    private static long idleSince;
+    private static boolean closed;
+
+    static {
+        MONITOR.scheduleWithFixedDelay(KeycloakExecutorManager::retireIfIdle,
+                1, 1, TimeUnit.SECONDS);
+    }
+
+    private KeycloakExecutorManager() {}
 
     public static &lt;T&gt; CompletableFuture&lt;T&gt; submit(Callable&lt;T&gt; task) {
         CompletableFuture&lt;T&gt; result = new CompletableFuture&lt;&gt;();
         try {
-            acquire().execute(() -&gt; {
+            reserve().execute(() -&gt; {
                 try {
                     result.complete(task.call());
-                } catch (Throwable e) {
-                    result.completeExceptionally(e);
+                } catch (Throwable failure) {
+                    result.completeExceptionally(failure);
                 } finally {
-                    release();
+                    finished();
                 }
             });
-        } catch (TaskRejectedException e) {
-            release();
-            result.completeExceptionally(e);
+        } catch (RejectedExecutionException rejection) {
+            result.completeExceptionally(rejection);
         }
         return result;
     }
 
-    private static synchronized ThreadPoolTaskExecutor acquire() {
-        activeTasks.incrementAndGet();
-        if (executor == null) {
-            executor = new ThreadPoolTaskExecutor();
-            executor.setCorePoolSize(1);
-            executor.setMaxPoolSize(1);
-            executor.setQueueCapacity(4);
-            executor.setThreadNamePrefix(&quot;payment-&quot;);
-            executor.initialize();
+    private static synchronized ThreadPoolExecutor reserve() {
+        if (closed) {
+            throw new RejectedExecutionException("Manager is closed");
         }
+        if (executor == null) {
+            executor = new ThreadPoolExecutor(
+                    POOL_SIZE, POOL_SIZE, 0, TimeUnit.SECONDS,
+                    new ArrayBlockingQueue&lt;&gt;(QUEUE_SIZE),
+                    task -&gt; new Thread(task, "keycloak-thread-" + THREAD_NUMBER.incrementAndGet()),
+                    (task, pool) -&gt; task.run());
+        }
+        outstanding++;
         return executor;
     }
 
-    private static void release() {
-        if (activeTasks.decrementAndGet() == 0) {
-            idleTimer.schedule(IdleShutdownExecutor::shutdownIfIdle,
-                    IDLE_SECONDS, TimeUnit.SECONDS);
+    private static synchronized void finished() {
+        outstanding--;
+        if (outstanding == 0) {
+            idleSince = System.nanoTime();
+            if (closed) {
+                executor.shutdown();
+            }
         }
     }
 
-    private static synchronized void shutdownIfIdle() {
-        if (activeTasks.get() == 0 &amp;&amp; executor != null) {
+    private static synchronized void retireIfIdle() {
+        if (executor != null &amp;&amp; outstanding == 0
+                &amp;&amp; System.nanoTime() - idleSince &gt;= IDLE_NANOS) {
             executor.shutdown();
             executor = null;
         }
     }
+
+    public static synchronized void shutdown() {
+        closed = true;
+        MONITOR.shutdown();
+        if (executor != null &amp;&amp; outstanding == 0) {
+            executor.shutdown();
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        try {
+            String thread = submit(() -&gt; Thread.currentThread().getName()).get();
+            System.out.println("Task ran on " + thread);
+        } finally {
+            shutdown();
+        }
+    }
 }</code></pre>
-<p class="label">Output</p>
-<ul>
-<li>Real run: Java 21, Spring Boot 4.0.1 (<code>ThreadPoolTaskExecutor</code>).</li>
-<li>For the run, <code>acquire()</code> and <code>shutdownIfIdle()</code> each got one extra print line.</li>
-<li>A <code>main</code> method submits these tasks, waiting for each result with <code>get()</code>:<ul>
-<li>task A (sleeps 1 second)</li>
-<li>task B, 2 seconds after A ends</li>
-<li>task C, 6 seconds after B ends</li>
-</ul></li>
-</ul>
-<pre><code>t= 0.0s new executor created
-t= 1.0s A done on payment-1
-t= 3.0s B done on payment-1
-t= 6.0s idle timer: executor shut down
-t= 9.0s new executor created
-t= 9.0s C done on payment-1
-t=14.0s idle timer: executor shut down</code></pre>
-<p class="label">Code explanation</p>
-<ul>
-<li><code>activeTasks</code> counts tasks handed in and not finished yet, queued ones included.</li>
-<li><code>acquire()</code> adds 1 and creates the executor if there is none. It is <code>synchronized</code> on the class.</li>
-<li><code>shutdownIfIdle()</code> is <code>synchronized</code> on the same class lock. It shuts down only if the count is still 0, then sets the field to <code>null</code>.</li>
-<li><code>release()</code> subtracts 1. At 0, it asks the daemon timer thread to run <code>shutdownIfIdle()</code> in 5 seconds.</li>
-<li><code>new CompletableFuture&lt;&gt;()</code> is an empty future you finish yourself: <code>complete(value)</code> on success, <code>completeExceptionally(e)</code> on error.</li>
-<li>The worker finishes the future with the Callable's result or exception. The <code>finally</code> always calls <code>release()</code>.</li>
-<li>If the pool and queue are full, <code>execute</code> throws <code>TaskRejectedException</code>. The code undoes the count and fails the future, so the caller does not wait forever.</li>
-</ul>
-<p class="label">Why this output</p>
-<ul>
-<li>B reused the open executor. C came after the shutdown, so it got a new one.</li>
-<li>The shutdown at 6.0 s is the timer that A started.</li>
-<li>It fired only 3 seconds after B finished: an older timer can close the executor a little early.</li>
-<li>That is harmless: the next call creates a new one.</li>
-<li>The answer is no.</li>
-<li>If the timer gets the lock first, it shuts down and sets <code>null</code>. So B's <code>acquire()</code> creates a new executor.</li>
-<li>If B gets the lock first, the count becomes 1, so the timer does nothing.</li>
-<li>"Add 1 and hand out" and "check 0 and shut down" are each one step under the same lock, so they cannot interleave.</li>
-<li>The count goes up at submission, not when the task starts. A task waiting in the queue also blocks the shutdown.</li>
-</ul>
+<p><strong>Expected output.</strong> <code>Task ran on keycloak-thread-1</code>.</p>
 </div>
 <ul>
-<li>When code can recreate an executor, handing it out and shutting it down must use the same lock.</li>
-<li>Always finish a hand-made <code>CompletableFuture</code>: on success, on failure and on rejection.</li>
-<li>Prefer the simple application-lifetime Spring bean unless idle threads really cost too much.</li>
+<li><code>reserve()</code> creates the pool on the first submission and counts the task before releasing the class lock. The count covers queued tasks, running tasks, and tasks run by the caller.</li>
+<li>The monitor checks once a second. When the count stays at zero for 30 seconds, the manager shuts down the worker pool and clears its reference. The next submission creates a fresh pool.</li>
+<li>When the pool and queue are full, the rejection handler runs the task on the submitting thread. Reservation keeps the pool open until that task finishes, so the handler is used for saturation.</li>
+<li>All reads and writes of the executor reference use the same class lock. That provides visibility and coordinates submission with idle retirement.</li>
+<li><code>shutdown()</code> closes the manager to new work, stops the monitor, and lets already reserved tasks finish. In plain Java, call it when the application is done. If a Spring component owns this static manager, have its <code>@PreDestroy</code> method call <code>KeycloakExecutorManager.shutdown()</code>.</li>
 </ul>
+
 <h3 id="watch-pool-metrics">Watch the pool in production</h3>
 <ul>
 <li>Spring Boot Actuator (Spring's built-in monitoring endpoints) exposes similar numbers as <code>executor.active</code>, <code>executor.queued</code> and <code>executor.pool.size</code>, and JVM-wide counts as <code>jvm.threads.live</code>, <code>jvm.threads.peak</code> and <code>jvm.threads.states</code>.</li>
