@@ -764,27 +764,84 @@ synchronized: expected 400000, got 400000</code></pre>
 <li>The code that only one thread at a time may run is called a <strong>critical section</strong>.</li>
 </ul>
 
-<h3 id="monitor-locks-and-the-forms-of-synchronized">Monitor locks: which object is locked?</h3>
-<ul>
-<li>Every Java object has a built-in lock called its <strong>monitor</strong>. <code>synchronized</code> always takes the monitor of some object.</li>
-<li>The lock belongs to the <strong>object</strong>, not to the method.</li>
-<li><code>public synchronized void withdraw()</code> is the same as wrapping the body in <code>synchronized (this) { … }</code>.</li>
-<li>So only one thread at a time runs a synchronized method <strong>per object</strong>. Other threads trying to enter on that same object wait (their state is <code>BLOCKED</code>).</li>
-<li><code>account1</code> and <code>account2</code> have different monitors, so threads working on them do not block each other.</li>
-</ul>
-<figure class="diagram"><svg viewBox="0 0 800 418" role="img" aria-labelledby="t05-monitor-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="t05-monitor-t">Threads on the same object take turns for its monitor; different objects have different monitors, so instance locks do not protect a shared static field</title><defs><marker id="t05-monitor-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker><marker id="t05-monitor-as" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="196" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="24" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">Each object has its own monitor</text><rect x="16" y="86" width="100" height="30" rx="15" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1"/><text x="66.0" y="105.14" font-size="11.5" font-weight="600" fill="#5a6f76" text-anchor="middle">T2 waits</text><line x1="116" y1="101" x2="158" y2="101" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t05-monitor-ah)"/><rect x="160" y="40" width="220" height="112" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="270" y="62" font-size="13" font-weight="700" fill="#17323b" text-anchor="middle">account1</text><text x="270" y="80" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle">monitor held by T1</text><rect x="176" y="98" width="188" height="30" rx="15" fill="#23816d" stroke="none" stroke-width="1"/><text x="270.0" y="117.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">T1 in withdraw()</text><text x="476" y="98" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle">nobody</text><text x="476" y="113" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle">waiting</text><rect x="570" y="40" width="220" height="112" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="680" y="62" font-size="13" font-weight="700" fill="#17323b" text-anchor="middle">account2</text><text x="680" y="80" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle">monitor held by T3</text><rect x="586" y="98" width="188" height="30" rx="15" fill="#23816d" stroke="none" stroke-width="1"/><text x="680.0" y="117.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle">T3 in withdraw()</text><text x="400" y="180" font-size="12" font-weight="600" fill="#17323b" text-anchor="middle">T1 and T3 run at the same time: different objects, different monitors. T2 waits for account1's monitor.</text><rect x="0" y="210" width="800" height="206" rx="12" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="16" y="234" font-size="14" font-weight="700" fill="#17323b" text-anchor="start">A static field is not protected by an instance lock</text><rect x="40" y="250" width="240" height="58" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="160.0" y="275.925" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">object a1 · lock = a1</text><text x="160.0" y="291.75" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle">T1 runs test()</text><rect x="520" y="250" width="240" height="58" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="640.0" y="275.925" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle">object a2 · lock = a2</text><text x="640.0" y="291.75" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle">T2 runs test()</text><rect x="300" y="316" width="200" height="40" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="400.0" y="340.6875" font-size="12.5" font-weight="700" fill="#6b4a00" text-anchor="middle">static balance = 10,000</text><polyline points="160,308 160,336 298,336" fill="none" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t05-monitor-ah)"/><polyline points="640,308 640,336 502,336" fill="none" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t05-monitor-ah)"/><text x="16" y="384" font-size="12" font-weight="600" fill="#17323b" text-anchor="start">Different locks, so both enter at once: both read 10,000 and write 9,000. One update is lost.</text><text x="16" y="404" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start">Fix: static synchronized (locks A.class), or one shared private static final Object lock.</text></svg><figcaption>The lock belongs to the object: same object means threads take turns, different objects means no exclusion.</figcaption></figure>
-<p>The four forms of <code>synchronized</code>:</p>
+<h3 id="monitor-locks-and-the-forms-of-synchronized">Monitor locks and the four forms of synchronized</h3>
+<p>A <strong>monitor</strong> is the built-in lock associated with a Java object. When two threads need the same monitor, one thread enters and the other waits until the monitor is released. Threads using different monitors can enter independently.</p>
+<figure class="diagram">
+<svg viewBox="0 0 660 214" role="img" aria-labelledby="t05-monitor-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
+<title id="t05-monitor-t">Two threads using the same account lock take turns. Two threads using different account locks can both enter.</title>
+<g fill="#f3f8f8" stroke="#b9cfd3"><rect x="4" y="4" width="652" height="96" rx="12"/><rect x="4" y="114" width="652" height="96" rx="12"/></g>
+<g fill="#17323b" font-size="18" font-weight="700"><text x="22" y="31">Same lock · threads take turns</text><text x="22" y="141">Different locks · both can enter</text></g>
+<g fill="#e6f6ee" stroke="#73bda3"><rect x="22" y="44" width="300" height="40" rx="8"/><rect x="22" y="154" width="300" height="40" rx="8"/><rect x="338" y="154" width="300" height="40" rx="8"/></g>
+<rect x="338" y="44" width="300" height="40" rx="8" fill="#fff3d9" stroke="#dbb563"/>
+<g fill="#17323b" font-size="15" text-anchor="middle"><text x="172" y="69">Thread 1 holds account1</text><text x="488" y="69">Thread 2 waits for account1</text><text x="172" y="179">Thread 1 holds account1</text><text x="488" y="179">Thread 2 holds account2</text></g>
+</svg>
+</figure>
 <table>
-<thead>
-<tr class="header"><th>Form</th><th>Lock it takes</th><th>Same as</th></tr>
-</thead>
+<thead><tr><th>Form</th><th>Which object is locked?</th></tr></thead>
 <tbody>
-<tr class="odd"><td>Instance method: <code>synchronized void test()</code></td><td><code>this</code> (the object)</td><td><code>synchronized (this) { … }</code></td></tr>
-<tr class="even"><td>Static method: <code>static synchronized void test()</code></td><td><code>A.class</code> (one per class)</td><td><code>synchronized (A.class) { … }</code></td></tr>
-<tr class="odd"><td>Block around part of a method</td><td>The object in the parentheses</td><td>Guards only those lines, not the whole method</td></tr>
-<tr class="even"><td>Block on a custom lock: <code>private static final Object lock = new Object();</code></td><td>That one object, shared by all instances</td><td><code>synchronized (lock) { … }</code></td></tr>
+<tr><td>Synchronized instance method</td><td>The instance the method was called on (<code>this</code>).</td></tr>
+<tr><td>Synchronized static method</td><td>The class object (<code>MonitorLockDemo.class</code>).</td></tr>
+<tr><td>Synchronized block on an object</td><td>The object in parentheses. <code>synchronized (this)</code> uses the same lock as a synchronized instance method on that object.</td></tr>
+<tr><td>Synchronized block on a dedicated lock object</td><td>The object created for locking. A <code>static final</code> lock field lets all instances use the same object.</td></tr>
 </tbody>
 </table>
+<div class="example">
+<h4 id="example-four-synchronized-forms">Example. Four ways to use a monitor lock</h4>
+<p>Both threads use the same instance. The first two methods guard the same instance counter with the same monitor. The static method and the dedicated lock each guard a separate shared counter.</p>
+<pre class="java"><code>public class MonitorLockDemo {
+    private int instanceCount;
+    private static int classCount;
+    private static int customCount;
+    private static final Object LOCK = new Object();
+
+    public synchronized void incrementWithInstanceMethod() {
+        instanceCount++;
+    }
+
+    public void incrementWithObjectBlock() {
+        synchronized (this) {
+            instanceCount++;
+        }
+    }
+
+    public static synchronized void incrementWithStaticMethod() {
+        classCount++;
+    }
+
+    public void incrementWithCustomLock() {
+        synchronized (LOCK) {
+            customCount++;
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        MonitorLockDemo demo = new MonitorLockDemo();
+        Thread first = new Thread(() -&gt; {
+            demo.incrementWithInstanceMethod();
+            incrementWithStaticMethod();
+            demo.incrementWithCustomLock();
+        });
+        Thread second = new Thread(() -&gt; {
+            demo.incrementWithObjectBlock();
+            incrementWithStaticMethod();
+            demo.incrementWithCustomLock();
+        });
+
+        first.start();
+        second.start();
+        first.join();
+        second.join();
+
+        System.out.println("Instance count: " + demo.instanceCount);
+        System.out.println("Class count: " + classCount);
+        System.out.println("Custom-lock count: " + customCount);
+    }
+}</code></pre>
+<p class="label">Expected output</p>
+<pre><code>Instance count: 2
+Class count: 2
+Custom-lock count: 2</code></pre>
+</div>
 
 <div class="example">
 <h4 id="example-instance-lock-static-balance">Example: Two objects, one static balance</h4>
