@@ -235,6 +235,12 @@ Second start(): IllegalThreadStateException</code></pre>
 <p class="label">Step through it: start() vs run()</p>
 <div class="sim" data-sim="#start/start%28%29%20vs%20run%28%29" data-title="Call run(), then start(), then start() again"></div>
 </div>
+<h3 id="pausing-a-thread-with-sleep">Pausing a thread with sleep()</h3>
+<ul>
+<li><code>Thread.sleep(1_000)</code> pauses the thread that calls it for about one second. The argument is in milliseconds.</li>
+<li>If <code>main</code> calls <code>sleep()</code>, only <code>main</code> pauses. If a worker calls <code>sleep()</code>, only that worker pauses. Other threads can keep running.</li>
+<li>Java requires code that calls <code>sleep()</code> to catch or declare <code>InterruptedException</code>. The interruption section explains when that exception occurs.</li>
+</ul>
 <div class="example">
 <h4 id="example-onboarding-in-parallel">Example: Three onboarding steps on three threads</h4>
 <p><strong>Question:</strong> The steps take 3 s, 5 s and 2 s. Does onboarding take about 10 seconds or about 5?</p>
@@ -275,7 +281,7 @@ Onboarding finished in 5006 ms</code></pre>
 <p class="label">Code explanation</p>
 <ul>
 <li>Each step is a lambda Runnable that calls <code>step(name, millis)</code>.</li>
-<li><code>Thread.sleep(millis)</code> pauses the thread running it. It stands in for slow work such as a database or email call. Java makes you catch <code>InterruptedException</code> around it (see interrupt below).</li>
+<li><code>Thread.sleep(millis)</code> pauses the thread running it. It stands in for slow work such as a database or email call. This helper catches <code>InterruptedException</code> because <code>Runnable.run()</code> cannot declare that checked exception.</li>
 <li>Three named threads: <code>employee</code>, <code>email</code> and <code>access</code>.</li>
 <li>main starts all three first, and only then calls <code>join()</code> on each one.</li>
 <li>main prints how many ms passed from the start until the last <code>join()</code> returned.</li>
@@ -336,88 +342,6 @@ main: still running</code></pre>
 <ul>
 <li>The exception happens on the <code>email</code> thread's own stack, so only that thread dies and Java prints its stack trace.</li>
 <li>main's <code>catch</code> never runs. <code>join()</code> just returns when the worker has ended, failed or not.</li>
-</ul>
-</div>
-<h3 id="interrupt-a-sleeping-thread">Interrupting a thread</h3>
-<ul>
-<li><code>worker.interrupt()</code> asks another thread to stop what it is doing. It does not kill the thread.</li>
-<li>If that thread is inside <code>Thread.sleep()</code>, the sleep ends at once with an <code>InterruptedException</code>, and the thread decides what to do in its <code>catch</code> block.</li>
-<li>Throwing <code>InterruptedException</code> also clears the thread's interrupt flag. If the code cannot handle it, the standard fix is to set it again: <code>Thread.currentThread().interrupt()</code>.</li>
-</ul>
-<div class="example">
-<h4 id="example-onboarding-interrupt">Example: One interrupted step makes onboarding fail</h4>
-<p><strong>Question:</strong> main interrupts the email thread after 1 second. What does main print after joining all three?</p>
-<pre class="java"><code>public class OnboardingInterruptDemo {
-    static class Step implements Runnable {
-        private final String name;
-        private final long millis;
-        boolean done;
-
-        Step(String name, long millis) {
-            this.name = name;
-            this.millis = millis;
-        }
-
-        @Override
-        public void run() {
-            try {
-                Thread.sleep(millis);
-                done = true;
-                System.out.println(name + " done");
-            } catch (InterruptedException e) {
-                System.out.println(name + " interrupted");
-            }
-        }
-    }
-
-    public static void main(String[] args) throws InterruptedException {
-        Step employee = new Step("Employee record", 3_000);
-        Step email = new Step("Email account", 5_000);
-        Step access = new Step("App access", 2_000);
-
-        Thread employeeThread = new Thread(employee, "employee");
-        Thread emailThread = new Thread(email, "email");
-        Thread accessThread = new Thread(access, "access");
-
-        employeeThread.start();
-        emailThread.start();
-        accessThread.start();
-
-        Thread.sleep(1_000);
-        emailThread.interrupt();
-
-        employeeThread.join();
-        emailThread.join();
-        accessThread.join();
-
-        if (employee.done &amp;&amp; email.done &amp;&amp; access.done) {
-            System.out.println("Onboarding complete");
-        } else {
-            System.out.println("Onboarding failed: email done = " + email.done);
-        }
-    }
-}</code></pre>
-<p class="label">Output</p>
-<pre><code>Email account interrupted
-App access done
-Employee record done
-Onboarding failed: email done = false</code></pre>
-<p class="label">Code explanation</p>
-<ul>
-<li><code>Step</code> is a small class that implements <code>Runnable</code>. Unlike a lambda, it can keep a field: <code>boolean done</code>.</li>
-<li><code>run()</code> sleeps, then sets <code>done = true</code>. If the sleep is interrupted, the <code>catch</code> prints a message and <code>done</code> stays <code>false</code>.</li>
-<li>main keeps a reference to each <code>Step</code>, gives each one its own named thread, and starts all three.</li>
-<li>After 1 second main calls <code>emailThread.interrupt()</code>, then joins all three.</li>
-<li>After the joins, main reads the three <code>done</code> fields and decides.</li>
-<li><code>join()</code> also makes the worker's writes visible to the joining thread, so reading plain <code>done</code> fields after <code>join()</code> is safe (details later: <a href="#example-join-visibility">join() also makes writes visible</a>).</li>
-</ul>
-<p class="label">Why this output</p>
-<ul>
-<li>"Email account interrupted" comes first: the interrupt arrives at 1 s, before any step can finish.</li>
-<li>No exception reached main. The email thread caught it, so main learns about the failure only from <code>email.done</code>.</li>
-<li>The other two steps still finish (2 s and 3 s).</li>
-<li>Interrupting one thread does not stop the others.</li>
-<li>In a test run, the failed run ended at about 3 s (3,006 ms), the slowest remaining step.</li>
 </ul>
 </div>
 <h3 id="what-is-a-daemon-thread">What is a daemon thread?</h3>
@@ -704,6 +628,88 @@ slow is TERMINATED</code></pre>
 <li><code>getState()</code> is a snapshot; poll to catch a short state.</li>
 <li>A TERMINATED thread cannot be started again.</li>
 </ul></div>
+<h2 id="interrupt-a-sleeping-thread">Interrupting a thread</h2>
+<ul>
+<li><code>worker.interrupt()</code> asks another thread to stop what it is doing. It does not kill the thread.</li>
+<li>If that thread is inside <code>Thread.sleep()</code>, the sleep ends at once with an <code>InterruptedException</code>, and the thread decides what to do in its <code>catch</code> block.</li>
+<li>Throwing <code>InterruptedException</code> also clears the thread's interrupt flag. If the code cannot handle it, the standard fix is to set it again: <code>Thread.currentThread().interrupt()</code>.</li>
+</ul>
+<div class="example">
+<h4 id="example-onboarding-interrupt">Example: One interrupted step makes onboarding fail</h4>
+<p><strong>Question:</strong> main interrupts the email thread after 1 second. What does main print after joining all three?</p>
+<pre class="java"><code>public class OnboardingInterruptDemo {
+    static class Step implements Runnable {
+        private final String name;
+        private final long millis;
+        boolean done;
+
+        Step(String name, long millis) {
+            this.name = name;
+            this.millis = millis;
+        }
+
+        @Override
+        public void run() {
+            try {
+                Thread.sleep(millis);
+                done = true;
+                System.out.println(name + " done");
+            } catch (InterruptedException e) {
+                System.out.println(name + " interrupted");
+            }
+        }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        Step employee = new Step("Employee record", 3_000);
+        Step email = new Step("Email account", 5_000);
+        Step access = new Step("App access", 2_000);
+
+        Thread employeeThread = new Thread(employee, "employee");
+        Thread emailThread = new Thread(email, "email");
+        Thread accessThread = new Thread(access, "access");
+
+        employeeThread.start();
+        emailThread.start();
+        accessThread.start();
+
+        Thread.sleep(1_000);
+        emailThread.interrupt();
+
+        employeeThread.join();
+        emailThread.join();
+        accessThread.join();
+
+        if (employee.done &amp;&amp; email.done &amp;&amp; access.done) {
+            System.out.println("Onboarding complete");
+        } else {
+            System.out.println("Onboarding failed: email done = " + email.done);
+        }
+    }
+}</code></pre>
+<p class="label">Output</p>
+<pre><code>Email account interrupted
+App access done
+Employee record done
+Onboarding failed: email done = false</code></pre>
+<p class="label">Code explanation</p>
+<ul>
+<li><code>Step</code> is a small class that implements <code>Runnable</code>. Unlike a lambda, it can keep a field: <code>boolean done</code>.</li>
+<li><code>run()</code> sleeps, then sets <code>done = true</code>. If the sleep is interrupted, the <code>catch</code> prints a message and <code>done</code> stays <code>false</code>.</li>
+<li>main keeps a reference to each <code>Step</code>, gives each one its own named thread, and starts all three.</li>
+<li>After 1 second main calls <code>emailThread.interrupt()</code>, then joins all three.</li>
+<li>After the joins, main reads the three <code>done</code> fields and decides.</li>
+<li><code>join()</code> also makes the worker's writes visible to the joining thread, so reading plain <code>done</code> fields after <code>join()</code> is safe (details later: <a href="#example-join-visibility">join() also makes writes visible</a>).</li>
+</ul>
+<p class="label">Why this output</p>
+<ul>
+<li>"Email account interrupted" comes first: the interrupt arrives at 1 s, before any step can finish.</li>
+<li>No exception reached main. The email thread caught it, so main learns about the failure only from <code>email.done</code>.</li>
+<li>The other two steps still finish (2 s and 3 s).</li>
+<li>Interrupting one thread does not stop the others.</li>
+<li>In a test run, the failed run ended at about 3 s (3,006 ms), the slowest remaining step.</li>
+</ul>
+</div>
 <h2 id="shared-state-visibility-and-atomicity">Race conditions and synchronized</h2>
 <ul>
 <li><strong>Race condition</strong> = The result depends on how operations interleave.</li>
