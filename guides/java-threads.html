@@ -2977,19 +2977,60 @@ results.get(2) = 20 (discount)</code></pre>
 <li><code>invokeAll</code> blocks until all finish and returns futures in submission order.</li>
 </ul></div>
 <h2 id="completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</h2>
-<p>A <strong><code>CompletableFuture</code></strong> holds the result of work that may still be running. You can tell Java what to do with the result when it’s ready.</p>
-<p>For example, fetch order ID <code>123</code>, then turn it into <code>Order 123</code>.</p>
+<p><strong><code>CompletableFuture&lt;T&gt;</code> is a class in Java’s <code>java.util.concurrent</code> package.</strong> Spring can use it in methods such as <code>@Async</code>. It implements Java’s <code>Future</code> and <code>CompletionStage</code> interfaces.</p>
+<p>Use it to start work with <code>runAsync()</code> or <code>supplyAsync()</code>, track when that work finishes, and tell Java what to do next. <code>T</code> is the result type, such as <code>Integer</code> or <code>String</code>. Use <code>Void</code> when there’s no value to return.</p>
+<p>Both async methods use Java’s default executor when you omit the executor argument. You can also pass a pool you manage. Starting with <code>completedFuture()</code> needs no async submission.</p>
+<table>
+<thead><tr><th>Method</th><th>When to use it</th><th>In the order example</th></tr></thead>
+<tbody>
+<tr><td><code>runAsync(action)</code></td><td>Run work that returns no value. Use its CompletableFuture&lt;Void&gt; to track completion.</td><td>Print the audit message.</td></tr>
+<tr><td><code>supplyAsync(task)</code></td><td>Run work that returns a value.</td><td>Fetch the order ID and subtotal.</td></tr>
+<tr><td><code>completedFuture(value)</code></td><td>Wrap a value you already have.</td><td>Start with the known fee of 100.</td></tr>
+<tr><td><code>thenApply(fn)</code></td><td>Turn a successful result into another value.</td><td>Turn 1100 into the order-total message.</td></tr>
+<tr><td><code>thenCompose(fn)</code></td><td>Use the result to start a step that returns its own future and get one future for the whole chain.</td><td>Use the order ID to fetch its subtotal.</td></tr>
+<tr><td><code>thenCombine(other, fn)</code></td><td>Use both results once both futures succeed.</td><td>Add the subtotal and the fee.</td></tr>
+<tr><td><code>exceptionally(fn)</code></td><td>Provide a fallback if the preceding stage fails.</td><td>Use “Order total unavailable” if the lookup fails.</td></tr>
+<tr><td><code>thenAccept(action)</code></td><td>Use a successful result without returning a new value.</td><td>Print the message.</td></tr>
+<tr><td><code>allOf(...)</code></td><td>Get one CompletableFuture&lt;Void&gt; that completes when all the supplied futures finish.</td><td>Track both the audit and the print step.</td></tr>
+<tr><td><code>join()</code></td><td>Wait for completion if needed, return the result, or throw an unchecked exception on failure.</td><td>Keep main waiting until both branches finish.</td></tr>
+</tbody>
+</table>
+<h3 id="example-completable-future-order">One example. Calculate and print an order total</h3>
+<p>Start an audit message and fetch the order ID. Then use the ID to look up the subtotal, add the known fee, and print the total. Every method in the table appears in this program.</p>
 <pre class="java"><code>import java.util.concurrent.CompletableFuture;
 
 public class OrderFutureDemo {
     public static void main(String[] args) {
+        CompletableFuture&lt;Void&gt; audit = CompletableFuture.runAsync(
+                () -&gt; System.out.println("Order received"));
+
         CompletableFuture&lt;Integer&gt; orderId = CompletableFuture.supplyAsync(() -&gt; 123);
-        CompletableFuture&lt;String&gt; message = orderId.thenApply(id -&gt; "Order " + id);
-        System.out.println(message.join());
+        CompletableFuture&lt;Integer&gt; fee = CompletableFuture.completedFuture(100);
+
+        CompletableFuture&lt;Integer&gt; subtotal = orderId.thenCompose(OrderFutureDemo::fetchSubtotal);
+        CompletableFuture&lt;Integer&gt; total = subtotal.thenCombine(fee, Integer::sum);
+
+        CompletableFuture&lt;String&gt; message = total
+                .thenApply(amount -&gt; "Order total: " + amount)
+                .exceptionally(error -&gt; "Order total unavailable");
+
+        CompletableFuture&lt;Void&gt; print = message.thenAccept(System.out::println);
+        CompletableFuture.allOf(audit, print).join();
+    }
+
+    private static CompletableFuture&lt;Integer&gt; fetchSubtotal(int orderId) {
+        return CompletableFuture.supplyAsync(() -&gt; {
+            if (orderId != 123) {
+                throw new IllegalArgumentException("Order not found");
+            }
+            return 1_000;
+        });
     }
 }</code></pre>
-<p><code>thenApply()</code> formats the ID when it’s ready. <code>join()</code> waits for the final message if needed. The program prints <code>Order 123</code>.</p>
-<p><code>supplyAsync(task)</code> uses Java’s default executor. Pass a pool as the second argument if you want to choose where the task runs.</p>
+<p class="label">One possible output</p>
+<pre><code>Order received
+Order total: 1100</code></pre>
+<p>The audit runs independently, so the lines can appear in either order. To see the fallback, change the supplied ID in <code>main</code> from <code>123</code> to <code>999</code>. The lookup throws and the program prints <code>Order total unavailable</code> in place of the total.</p>
 
 <div class="example">
 <h4 id="example-compose-then-apply">Example: thenCompose, then thenApply</h4>
