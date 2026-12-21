@@ -14,21 +14,6 @@
 .executor-abstract { background:#fff0df; }
 .executor-class { background:#e3f4ea; }
 @media (max-width:700px) { .executor-tree-layout { grid-template-columns:minmax(0,1fr); } .executor-tree ul { margin-left:.3rem; padding-left:.5rem; } .executor-tree li::before { left:-.5rem; width:.4rem; } }
-</style><style>
-.vt-stack-diagram {max-width:38rem;margin:1.3rem auto;padding:1rem;border:1px solid #a7bec4;border-radius:.7rem;color:inherit;}
-.vt-stack-diagram figcaption {text-align:left;font-weight:700;margin-bottom:.55rem;}
-.vt-stack-diagram [hidden] {display:none!important;}
-.vt-stack-diagram [data-vt-controls] {display:flex;flex-wrap:wrap;gap:.35rem;}
-.vt-stack-diagram button {font:inherit;font-size:.87rem;cursor:pointer;padding:.35rem .55rem;border:1px solid #93acb3;border-radius:.35rem;background:#f2f7f7;color:#17323b;}
-.vt-stack-diagram button[aria-pressed="true"] {background:#205c53;color:white;}
-.vt-stack-diagram [data-vt-panel]>p {margin:.6rem 0;font-size:.93rem;}
-.vt-locations {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;}
-.vt-locations>div,.vt-stack {padding:.45rem;border:1px solid #b9cfd3;border-radius:.4rem;background:#f2f7f7;color:#17323b;font-size:.85rem;}
-.vt-stack-diagram .vt-focus {background:#e5efff;border-color:#7899ca;}
-.vt-stack {margin-top:.45rem;overflow-wrap:anywhere;}
-.vt-stack small {display:block;margin-bottom:.2rem;}
-.vt-stack div+div {border-top:1px solid #b8cde4;margin-top:.2rem;padding-top:.2rem;}
-.vt-other-stacks,.vt-stack-diagram .vt-stack-caption {font-size:.83rem;font-weight:400;margin:.6rem 0 0;}
 </style></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#kinds-of-executors">Kinds of executors</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
 <ul>
@@ -3815,61 +3800,39 @@ Terminated: true</code></pre>
 <tr><th scope="row">Resume</th><td>When the virtual thread becomes ready, the scheduler mounts it again, possibly on another carrier. It continues where it paused.</td></tr>
 </tbody>
 </table>
-<figure id="virtual-thread-stack-diagram" class="vt-stack-diagram">
-<figcaption>Follow Thread 1 through a payment call</figcaption>
-<div data-vt-controls role="group" aria-label="Virtual thread snapshots" hidden>
-<button type="button" aria-controls="vt-snapshot-0" aria-pressed="false">1. Mount</button>
-<button type="button" aria-controls="vt-snapshot-1" aria-pressed="false">2. Wait</button>
-<button type="button" aria-controls="vt-snapshot-2" aria-pressed="false">3. Resume</button>
+<figure id="virtual-thread-stack-diagram" class="diagram" style="max-width:51rem;margin:1.25rem auto">
+<div role="region" aria-label="Virtual thread diagram" tabindex="0" style="overflow-x:auto">
+<svg viewBox="0 0 760 318" width="760" style="display:block;width:100%;min-width:620px;height:auto" role="img" aria-labelledby="vt-static-title vt-static-description" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
+<title id="vt-static-title">One virtual thread moves from Carrier A to the heap and then to Carrier B</title>
+<desc id="vt-static-description">Before the wait, Carrier A runs Thread 1. During the wait, Thread 1’s frames are saved on the heap and Carrier A runs Thread 2. Once the reply arrives, Thread 1 resumes on Carrier B with its original frames and local values.</desc>
+<defs><marker id="vt-static-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#315f93"/></marker></defs>
+<rect x="1" y="1" width="758" height="316" rx="12" fill="#fff" stroke="#b9cfd3"/>
+<rect x="100" y="54" width="641" height="79" rx="6" fill="#f1f6f7"/>
+<rect x="100" y="140" width="641" height="74" rx="6" fill="#f1f6f7"/>
+<rect x="100" y="221" width="641" height="79" rx="6" fill="#fff5e4"/>
+<g fill="#17323b" font-size="14" font-weight="700"><text x="131" y="33">1. Running</text><text x="341" y="33">2. Waiting for reply</text><text x="551" y="33">3. Reply ready</text><text x="13" y="98">Carrier A</text><text x="13" y="182">Carrier B</text><text x="13" y="264">Heap</text></g>
+<g fill="#526d78" font-size="13"><text x="130" y="183">Free</text><text x="340" y="183">Free</text></g>
+<g fill="#17323b" font-size="12.5">
+<rect x="119" y="63" width="190" height="62" rx="6" fill="#dcecff" stroke="#7394bd"/>
+<text x="129" y="80" font-weight="700">Thread 1</text>
+<text x="129" y="99">readReply() · socket: payment</text>
+<text x="129" y="116">payOrder() · orderId: 123</text><rect x="329" y="68" width="190" height="49" rx="6" fill="#e4f3e9" stroke="#85af97"/>
+<text x="339" y="86" font-weight="700">Thread 2</text>
+<text x="339" y="104">checkStock() · itemId: 48</text><rect x="539" y="68" width="190" height="49" rx="6" fill="#e4f3e9" stroke="#85af97"/>
+<text x="549" y="86" font-weight="700">Thread 2</text>
+<text x="549" y="104">checkStock() · itemId: 48</text><rect x="539" y="146" width="190" height="62" rx="6" fill="#dcecff" stroke="#7394bd"/>
+<text x="549" y="163" font-weight="700">Thread 1</text>
+<text x="549" y="182">readReply() · socket: payment</text>
+<text x="549" y="199">payOrder() · orderId: 123</text><rect x="329" y="230" width="190" height="62" rx="6" fill="#dcecff" stroke="#7394bd"/>
+<text x="339" y="247" font-weight="700">Thread 1</text>
+<text x="339" y="266">readReply() · socket: payment</text>
+<text x="339" y="283">payOrder() · orderId: 123</text>
+</g>
+<g fill="none" stroke="#315f93" stroke-width="2.5" marker-end="url(#vt-static-arrow)"><path d="M309 105H319V261H327"/><path d="M519 261H529V177H537"/></g>
+</svg>
 </div>
-<section data-vt-panel id="vt-snapshot-0" aria-label="Mount">
-<p>Thread 1 starts the payment lookup on Carrier A.</p>
-<div class="vt-locations"><div class="vt-focus"><strong>Carrier A</strong><br>Thread 1</div><div><strong>Carrier B</strong><br>Thread 3</div><div><strong>Saved on heap</strong><br>Thread 2</div></div>
-<div class="vt-focus vt-stack"><strong>Thread 1’s stack</strong> <small>Running on Carrier A</small>
-<div><code>readReply()</code> · <code>socket = paymentSocket</code></div>
-<div><code>chargeOrder()</code> · <code>orderId = 123</code>, <code>amount = 50</code></div>
-</div>
-</section>
-<section data-vt-panel id="vt-snapshot-1" aria-label="Wait">
-<p>Thread 1 waits for the payment reply. Its stack is saved on the heap, so Carrier A can run Thread 2.</p>
-<div class="vt-locations"><div><strong>Carrier A</strong><br>Thread 2</div><div><strong>Carrier B</strong><br>Thread 3</div><div class="vt-focus"><strong>Saved on heap</strong><br>Thread 1</div></div>
-<div class="vt-focus vt-stack"><strong>Thread 1’s stack</strong> <small>Parked · saved on the heap</small>
-<div><code>readReply()</code> · <code>socket = paymentSocket</code></div>
-<div><code>chargeOrder()</code> · <code>orderId = 123</code>, <code>amount = 50</code></div>
-</div>
-</section>
-<section data-vt-panel id="vt-snapshot-2" aria-label="Resume">
-<p>The reply is ready and Carrier B becomes free when Thread 3 parks. Thread 1 continues on Carrier B.</p>
-<div class="vt-locations"><div><strong>Carrier A</strong><br>Thread 2</div><div class="vt-focus"><strong>Carrier B</strong><br>Thread 1</div><div><strong>Saved on heap</strong><br>Thread 3</div></div>
-<div class="vt-focus vt-stack"><strong>Thread 1’s stack</strong> <small>Running on Carrier B</small>
-<div><code>readReply()</code> · <code>socket = paymentSocket</code></div>
-<div><code>chargeOrder()</code> · <code>orderId = 123</code>, <code>amount = 50</code></div>
-</div>
-</section>
-<p class="vt-other-stacks"><strong>Thread 2’s frames</strong> <code>readReply()</code> with <code>socket = inventorySocket</code>, then <code>checkStock()</code> with <code>itemId = 48</code>.<br><strong>Thread 3’s frames</strong> <code>readReply()</code> with <code>socket = profileSocket</code>, then <code>loadProfile()</code> with <code>customerId = 7</code>.</p>
-<figcaption class="vt-stack-caption">The top frame is the current method call. Thread 1 keeps its own frames and local values when it changes carriers.</figcaption>
+<figcaption>The blue boxes follow the same stack. <code>readReply()</code> and <code>payOrder()</code> are stack frames. Their local values stay with Thread 1 when it parks and resumes.</figcaption>
 </figure>
-<script>
-(() => {
-    const diagram = document.getElementById("virtual-thread-stack-diagram");
-    const controls = diagram.querySelector("[data-vt-controls]");
-    const buttons = [...controls.querySelectorAll("button")];
-    const panels = [...diagram.querySelectorAll("[data-vt-panel]")];
-
-    function show(index) {
-        panels.forEach((panel, step) => { panel.hidden = step !== index; });
-        buttons.forEach((button, step) => {
-            button.setAttribute("aria-pressed", String(step === index));
-        });
-    }
-
-    buttons.forEach((button, index) => {
-        button.addEventListener("click", () => show(index));
-    });
-    show(0);
-    controls.hidden = false;
-})();
-</script>
 <h3 id="virtual-thread-concurrency-and-limits">Why can Java run so many virtual threads?</h3>
 <p>With eight carriers, the JVM can start a batch of payment calls and reuse carriers as each virtual thread waits. Many calls can be <strong>in progress</strong> while only a small number are executing Java code at once. The I/O layer notices when a reply is ready and the waiting virtual thread becomes eligible to run again.</p>
 <p><strong>The benefit is throughput for work that waits.</strong> More requests can make progress with the same carrier pool. One payment API call still takes as long as the API takes, and CPU-heavy work still competes for the available CPU time.</p>
