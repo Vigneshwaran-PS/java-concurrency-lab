@@ -3487,51 +3487,54 @@ public class SingleSchedulerDemo {
         }
     }
 }</code></pre>
+<p class="label">Output</p>
+<pre><code>Job A started
+Job A finished
+Job B ran</code></pre>
+<p>Job B is ready after 500 ms, but Job A still has the only worker. Around two seconds in, Job A finishes and the worker runs Job B. <code>jobB.get()</code> makes <code>main</code> wait for Job B to finish.</p>
+
 
 <h3 id="periodic-scheduling-edge-cases">What if a run is slow or throws?</h3>
 <p>Successive runs of the same periodic task never overlap. If fixed-rate work runs longer than its period, the next run starts late. If a periodic run throws an uncaught exception, Java suppresses later runs.</p>
-<h3 id="exception-stops-a-periodic-task">An exception stops a periodic task for good</h3>
-<pre class="java"><code>// inside try (var scheduler = Executors.newSingleThreadScheduledExecutor()) { ... }
-int[] run = {0};
-ScheduledFuture&lt;?&gt; job = scheduler.scheduleAtFixedRate(() -&gt; {
-    run[0]++;
-    System.out.println(&quot;Run &quot; + run[0]);
-    if (run[0] == 2) throw new IllegalStateException(&quot;bad data&quot;);
-}, 0, 300, TimeUnit.MILLISECONDS);
-Thread.sleep(1_500);
-System.out.println(&quot;isDone = &quot; + job.isDone());
-try {
-    job.get();
-} catch (ExecutionException e) {
-    System.out.println(&quot;get() -&gt; &quot; + e.getCause());
-}</code></pre>
-<pre><code>Run 1
-Run 2
-isDone = true
-get() -&gt; java.lang.IllegalStateException: bad data</code></pre>
-<ul>
-<li>In 1.5 s there should be 5 runs. After run 2 threw, every later run was silently skipped.</li>
-<li>Nothing is printed unless you call <code>get()</code>. Production jobs need a try/catch inside the task, or another deliberate failure plan.</li>
-</ul>
+<h3 id="exception-stops-a-periodic-task">What happens when a repeating job throws?</h3>
+<p>The scheduler starts the job once per second in this example. Run 1 succeeds. Run 2 throws an exception, so the scheduler skips every later run of that job.</p>
+<pre class="java"><code>import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
-<h3 id="cancel-a-scheduled-task">Cancel one scheduled job</h3>
-<p>Keep the <code>ScheduledFuture</code> returned by the scheduler. Use <code>cancel(false)</code> to stop a pending job or future repeats while letting an active run finish. Use <code>cancel(true)</code> to also request interruption of an active run. Task code controls how it responds.</p>
-<h4 id="run-the-reminder-lab">Example. Cancel the reminder when payment arrives</h4>
-<pre class="java"><code>import java.util.concurrent.*;
+public class PeriodicFailureDemo implements Runnable {
+    private int run;
 
-public class ReminderDemo {
-    public static void main(String[] args) throws Exception {
-        try (ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor()) {
-            ScheduledFuture&lt;?&gt; reminder = scheduler.schedule(
-                    () -&gt; System.out.println("Send reminder"), 2, TimeUnit.SECONDS);
+    @Override
+    public void run() {
+        run++;
+        System.out.println("Run " + run);
+        if (run == 2) {
+            throw new IllegalStateException("Bad data");
+        }
+    }
 
-            Thread.sleep(500); // Simulate payment arriving.
-            System.out.println("Payment received. Canceled: " + reminder.cancel(false));
+    public static void main(String[] args) throws InterruptedException {
+        try (ScheduledExecutorService scheduler =
+                Executors.newSingleThreadScheduledExecutor()) {
+            ScheduledFuture&lt;?&gt; job = scheduler.scheduleAtFixedRate(
+                    new PeriodicFailureDemo(), 0, 1, TimeUnit.SECONDS);
+
+            try {
+                job.get();
+            } catch (ExecutionException e) {
+                System.out.println("Job stopped: " + e.getCause().getMessage());
+            }
         }
     }
 }</code></pre>
-
-<p>Typical output is <code>Payment received. Canceled: true</code>. The reminder stays silent if it was canceled before starting. The one-time example above shows what happens when a scheduled job is left to run.</p>
+<p class="label">Output</p>
+<pre><code>Run 1
+Run 2
+Job stopped: Bad data</code></pre>
+<p><code>job.get()</code> waits for the repeating job to end. When Run 2 fails, <code>get()</code> throws <code>ExecutionException</code> in <code>main</code>. The catch block prints the original error message. The scheduler can still run other jobs.</p>
 <div class="example">
 <h4 id="example-cancel-reminder">Example: Cancel a reminder before it runs</h4>
 <p><strong>Question:</strong> The unpaid-order reminder is due at 2 s. Will it run if payment arrives at 500 ms?</p>
