@@ -2089,6 +2089,23 @@ Elapsed = 3014 ms</code></pre>
 <li>Which of two workers prints first can change from run to run.</li>
 </ul>
 </div>
+<h3 id="thread-pool-settings">What can you configure in a thread pool?</h3>
+<table>
+<thead><tr><th>Setting</th><th>What it controls</th></tr></thead>
+<tbody>
+<tr><td><code>corePoolSize</code></td><td>The executor starts workers as tasks arrive until it reaches this size. Core workers normally stay alive when idle.</td></tr>
+<tr><td><code>maximumPoolSize</code></td><td>The total worker limit, including core workers. Once the pool reaches core size, it tries the queue before creating extra workers.</td></tr>
+<tr><td>Queue capacity</td><td>How many tasks can wait. With 2 core workers, a maximum of 3 workers, and 1 queue slot, the pool can hold 3 running tasks plus 1 waiting task when none has finished.</td></tr>
+<tr><td>Queue type</td><td><code>ArrayBlockingQueue</code> has a fixed capacity. <code>LinkedBlockingQueue</code> can have a capacity or be effectively unbounded. <code>SynchronousQueue</code> has no waiting slots. It hands the task directly to a worker ready to take it.</td></tr>
+<tr><td><code>keepAliveTime</code> and <code>TimeUnit</code></td><td>How long an extra worker can stay idle before it exits. <code>allowCoreThreadTimeOut(true)</code> applies that timeout to core workers too.</td></tr>
+<tr><td><code>ThreadFactory</code></td><td>Controls how worker threads are created. For example, name them <code>email-1</code> and <code>email-2</code> so you can recognize them in logs.</td></tr>
+<tr><td>Rejection policy</td><td>Decides what happens when a task cannot be accepted, including after shutdown. The built-in choices are <code>AbortPolicy</code>, <code>CallerRunsPolicy</code>, <code>DiscardPolicy</code>, and <code>DiscardOldestPolicy</code>. See <a href="#rejection-policies-and-pool-isolation">Rejection policies</a> for the behavior of each.</td></tr>
+<tr><td>Prestarting core workers</td><td>Workers usually start on demand. Use <code>prestartCoreThread()</code> to start one in advance or <code>prestartAllCoreThreads()</code> to start all of them.</td></tr>
+</tbody>
+</table>
+<p>With an effectively unbounded queue, submissions normally keep going into the queue once the pool reaches core size. Raising the maximum alone usually won't add workers in this setup.</p>
+<p>Spring’s <code>ThreadPoolTaskExecutor</code> exposes the common settings through setters such as <code>setCorePoolSize()</code>, <code>setMaxPoolSize()</code>, <code>setQueueCapacity()</code>, and <code>setKeepAliveSeconds()</code>. A positive queue capacity uses a <code>LinkedBlockingQueue</code>. A capacity of zero uses a <code>SynchronousQueue</code>. Spring also provides <code>setThreadNamePrefix()</code> for worker names. See the <a href="#the-spring-payment-pool">complete Spring pool example</a>.</p>
+
 <h3 id="what-newfixedthreadpool-really-is">What newFixedThreadPool really is</h3>
 <ul>
 <li>It is a <strong>ThreadPoolExecutor</strong> with core size = max size = 2 and an unbounded <code>LinkedBlockingQueue</code> (capacity <code>Integer.MAX_VALUE</code>).</li>
