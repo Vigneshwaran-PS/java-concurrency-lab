@@ -15,25 +15,20 @@
 .executor-class { background:#e3f4ea; }
 @media (max-width:700px) { .executor-tree-layout { grid-template-columns:minmax(0,1fr); } .executor-tree ul { margin-left:.3rem; padding-left:.5rem; } .executor-tree li::before { left:-.5rem; width:.4rem; } }
 </style><style>
-.vt-stack-diagram {max-width:58rem;margin:1.4rem auto;padding:1rem;border:1px solid #a7bec4;border-radius:.8rem;}
-.vt-stack-diagram figcaption {text-align:left;font-weight:700;margin-bottom:.6rem;}
+.vt-stack-diagram {max-width:38rem;margin:1.3rem auto;padding:1rem;border:1px solid #a7bec4;border-radius:.7rem;color:inherit;}
+.vt-stack-diagram figcaption {text-align:left;font-weight:700;margin-bottom:.55rem;}
 .vt-stack-diagram [hidden] {display:none!important;}
-.vt-stack-diagram [data-vt-controls] {display:flex;flex-wrap:wrap;gap:.4rem;}
+.vt-stack-diagram [data-vt-controls] {display:flex;flex-wrap:wrap;gap:.35rem;}
 .vt-stack-diagram button {font:inherit;font-size:.87rem;cursor:pointer;padding:.35rem .55rem;border:1px solid #93acb3;border-radius:.35rem;background:#f2f7f7;color:#17323b;}
 .vt-stack-diagram button[aria-pressed="true"] {background:#205c53;color:white;}
-.vt-stack-diagram [data-vt-panel]>h4 {margin:.7rem 0 .25rem;}
-.vt-stack-diagram [data-vt-panel]>p {margin:.25rem 0 .65rem;}
-.vt-stack-lanes {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.5rem;}
-.vt-stack-lane {padding:.55rem;border:1px solid #b9cfd3;border-radius:.5rem;background:#f2f7f7;color:#17323b;}
-.vt-heap-lane {border-style:dashed;}
-.vt-stack-lane small,.vt-frame-card small {display:block;font-size:.8rem;font-weight:400;}
-.vt-frame-card {margin-top:.45rem;padding:.45rem;border:1px solid;border-radius:.4rem;}
-.vt-frame-card dl {margin:.4rem 0 0;}
-.vt-frame-card dl>div {background:#fff;padding:.28rem .35rem;border:1px solid #c8d8db;margin-top:.25rem;border-radius:.25rem;overflow-wrap:anywhere;}
-.vt-frame-card dt,.vt-frame-card dd {font-size:.8rem;line-height:1.35;}
-.vt-frame-card dt span {font-size:.7rem;font-weight:400;}
-.vt-frame-card dd {margin:0;}
-.vt-stack-note {font-size:.87rem;margin:.65rem 0 0;}
+.vt-stack-diagram [data-vt-panel]>p {margin:.6rem 0;font-size:.93rem;}
+.vt-locations {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem;}
+.vt-locations>div,.vt-stack {padding:.45rem;border:1px solid #b9cfd3;border-radius:.4rem;background:#f2f7f7;color:#17323b;font-size:.85rem;}
+.vt-stack-diagram .vt-focus {background:#e5efff;border-color:#7899ca;}
+.vt-stack {margin-top:.45rem;overflow-wrap:anywhere;}
+.vt-stack small {display:block;margin-bottom:.2rem;}
+.vt-stack div+div {border-top:1px solid #b8cde4;margin-top:.2rem;padding-top:.2rem;}
+.vt-other-stacks,.vt-stack-diagram .vt-stack-caption {font-size:.83rem;font-weight:400;margin:.6rem 0 0;}
 </style></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#kinds-of-executors">Kinds of executors</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
 <ul>
@@ -3821,86 +3816,38 @@ Terminated: true</code></pre>
 </tbody>
 </table>
 <figure id="virtual-thread-stack-diagram" class="vt-stack-diagram">
-<figcaption>Three virtual threads share two carriers</figcaption>
+<figcaption>Follow Thread 1 through a payment call</figcaption>
 <div data-vt-controls role="group" aria-label="Virtual thread snapshots" hidden>
-<button type="button" data-vt-step="0" aria-controls="vt-snapshot-0" aria-pressed="false">1. Mount</button>
-<button type="button" data-vt-step="1" aria-controls="vt-snapshot-1" aria-pressed="false">2. Park and unmount</button>
-<button type="button" data-vt-step="2" aria-controls="vt-snapshot-2" aria-pressed="false">3. Ready to run</button>
-<button type="button" data-vt-step="3" aria-controls="vt-snapshot-3" aria-pressed="false">4. Resume</button>
+<button type="button" aria-controls="vt-snapshot-0" aria-pressed="false">1. Mount</button>
+<button type="button" aria-controls="vt-snapshot-1" aria-pressed="false">2. Wait</button>
+<button type="button" aria-controls="vt-snapshot-2" aria-pressed="false">3. Resume</button>
 </div>
-<section id="vt-snapshot-0" data-vt-panel aria-label="Mount">
-<h4>1. Mount</h4>
-<p>The JVM has mounted two virtual threads. Thread 2 is already parked, waiting for inventory data.</p>
-<div class="vt-stack-lanes">
-<div class="vt-stack-lane"><strong>Carrier A</strong><small>Platform thread</small><article class="vt-frame-card" style="background:#e4efff;border-color:#7899ca">
-<strong>Virtual thread 1</strong><small>Mounted · active frames</small>
-<dl><div><dt><code>readReply()</code> <span>top frame</span></dt><dd><code>socket = paymentSocket</code><br>Reading payment reply</dd></div><div><dt><code>chargeOrder()</code></dt><dd><code>orderId = 123 · amount = 50</code></dd></div></dl>
-</article></div>
-<div class="vt-stack-lane"><strong>Carrier B</strong><small>Platform thread</small><article class="vt-frame-card" style="background:#e3f5ec;border-color:#6ba68d">
-<strong>Virtual thread 3</strong><small>Mounted · active frames</small>
-<dl><div><dt><code>readReply()</code> <span>top frame</span></dt><dd><code>socket = profileSocket</code><br>Reading profile reply</dd></div><div><dt><code>loadProfile()</code></dt><dd><code>customerId = 7</code></dd></div></dl>
-</article></div>
-<div class="vt-stack-lane vt-heap-lane"><strong>Java heap</strong><small>Unmounted virtual threads</small><article class="vt-frame-card" style="background:#f0e8fc;border-color:#9c84bf">
-<strong>Virtual thread 2</strong><small>Parked · saved stack chunks</small>
-<dl><div><dt><code>readReply()</code> <span>top frame</span></dt><dd><code>socket = inventorySocket</code><br>Waiting for inventory data</dd></div><div><dt><code>checkStock()</code></dt><dd><code>itemId = 48 · quantity = 2</code></dd></div></dl>
-</article></div>
+<section data-vt-panel id="vt-snapshot-0" aria-label="Mount">
+<p>Thread 1 starts the payment lookup on Carrier A.</p>
+<div class="vt-locations"><div class="vt-focus"><strong>Carrier A</strong><br>Thread 1</div><div><strong>Carrier B</strong><br>Thread 3</div><div><strong>Saved on heap</strong><br>Thread 2</div></div>
+<div class="vt-focus vt-stack"><strong>Thread 1’s stack</strong> <small>Running on Carrier A</small>
+<div><code>readReply()</code> · <code>socket = paymentSocket</code></div>
+<div><code>chargeOrder()</code> · <code>orderId = 123</code>, <code>amount = 50</code></div>
 </div>
 </section>
-<section id="vt-snapshot-1" data-vt-panel aria-label="Park and unmount">
-<h4>2. Park and unmount</h4>
-<p>Thread 1 pauses at the socket read. The JVM saves its frames on the heap and frees Carrier A. When the inventory socket is ready, Thread 2 takes Carrier A.</p>
-<div class="vt-stack-lanes">
-<div class="vt-stack-lane"><strong>Carrier A</strong><small>Platform thread</small><article class="vt-frame-card" style="background:#f0e8fc;border-color:#9c84bf">
-<strong>Virtual thread 2</strong><small>Mounted · active frames</small>
-<dl><div><dt><code>readReply()</code> <span>top frame</span></dt><dd><code>socket = inventorySocket</code><br>Completing inventory read</dd></div><div><dt><code>checkStock()</code></dt><dd><code>itemId = 48 · quantity = 2</code></dd></div></dl>
-</article></div>
-<div class="vt-stack-lane"><strong>Carrier B</strong><small>Platform thread</small><article class="vt-frame-card" style="background:#e3f5ec;border-color:#6ba68d">
-<strong>Virtual thread 3</strong><small>Mounted · active frames</small>
-<dl><div><dt><code>readReply()</code> <span>top frame</span></dt><dd><code>socket = profileSocket</code><br>Reading profile reply</dd></div><div><dt><code>loadProfile()</code></dt><dd><code>customerId = 7</code></dd></div></dl>
-</article></div>
-<div class="vt-stack-lane vt-heap-lane"><strong>Java heap</strong><small>Unmounted virtual threads</small><article class="vt-frame-card" style="background:#e4efff;border-color:#7899ca">
-<strong>Virtual thread 1</strong><small>Parked · saved stack chunks</small>
-<dl><div><dt><code>readReply()</code> <span>top frame</span></dt><dd><code>socket = paymentSocket</code><br>Paused at payment read</dd></div><div><dt><code>chargeOrder()</code></dt><dd><code>orderId = 123 · amount = 50</code></dd></div></dl>
-</article></div>
+<section data-vt-panel id="vt-snapshot-1" aria-label="Wait">
+<p>Thread 1 waits for the payment reply. Its stack is saved on the heap, so Carrier A can run Thread 2.</p>
+<div class="vt-locations"><div><strong>Carrier A</strong><br>Thread 2</div><div><strong>Carrier B</strong><br>Thread 3</div><div class="vt-focus"><strong>Saved on heap</strong><br>Thread 1</div></div>
+<div class="vt-focus vt-stack"><strong>Thread 1’s stack</strong> <small>Parked · saved on the heap</small>
+<div><code>readReply()</code> · <code>socket = paymentSocket</code></div>
+<div><code>chargeOrder()</code> · <code>orderId = 123</code>, <code>amount = 50</code></div>
 </div>
 </section>
-<section id="vt-snapshot-2" data-vt-panel aria-label="Ready to run">
-<h4>3. Ready to run</h4>
-<p>The payment socket is ready, so the runtime makes Thread 1 runnable. Thread 1 stays unmounted while it waits for a carrier.</p>
-<div class="vt-stack-lanes">
-<div class="vt-stack-lane"><strong>Carrier A</strong><small>Platform thread</small><article class="vt-frame-card" style="background:#f0e8fc;border-color:#9c84bf">
-<strong>Virtual thread 2</strong><small>Mounted · active frames</small>
-<dl><div><dt><code>readReply()</code> <span>top frame</span></dt><dd><code>socket = inventorySocket</code><br>Completing inventory read</dd></div><div><dt><code>checkStock()</code></dt><dd><code>itemId = 48 · quantity = 2</code></dd></div></dl>
-</article></div>
-<div class="vt-stack-lane"><strong>Carrier B</strong><small>Platform thread</small><article class="vt-frame-card" style="background:#e3f5ec;border-color:#6ba68d">
-<strong>Virtual thread 3</strong><small>Mounted · active frames</small>
-<dl><div><dt><code>readReply()</code> <span>top frame</span></dt><dd><code>socket = profileSocket</code><br>Reading profile reply</dd></div><div><dt><code>loadProfile()</code></dt><dd><code>customerId = 7</code></dd></div></dl>
-</article></div>
-<div class="vt-stack-lane vt-heap-lane"><strong>Java heap</strong><small>Unmounted virtual threads</small><article class="vt-frame-card" style="background:#e4efff;border-color:#7899ca">
-<strong>Virtual thread 1</strong><small>Runnable · saved stack chunks</small>
-<dl><div><dt><code>readReply()</code> <span>top frame</span></dt><dd><code>socket = paymentSocket</code><br>Payment read can continue</dd></div><div><dt><code>chargeOrder()</code></dt><dd><code>orderId = 123 · amount = 50</code></dd></div></dl>
-</article></div>
+<section data-vt-panel id="vt-snapshot-2" aria-label="Resume">
+<p>The reply is ready and Carrier B becomes free when Thread 3 parks. Thread 1 continues on Carrier B.</p>
+<div class="vt-locations"><div><strong>Carrier A</strong><br>Thread 2</div><div class="vt-focus"><strong>Carrier B</strong><br>Thread 1</div><div><strong>Saved on heap</strong><br>Thread 3</div></div>
+<div class="vt-focus vt-stack"><strong>Thread 1’s stack</strong> <small>Running on Carrier B</small>
+<div><code>readReply()</code> · <code>socket = paymentSocket</code></div>
+<div><code>chargeOrder()</code> · <code>orderId = 123</code>, <code>amount = 50</code></div>
 </div>
 </section>
-<section id="vt-snapshot-3" data-vt-panel aria-label="Resume">
-<h4>4. Resume</h4>
-<p>Thread 3 parks and frees Carrier B. The JVM mounts Thread 1 on Carrier B. The payment read continues with the same order ID and amount.</p>
-<div class="vt-stack-lanes">
-<div class="vt-stack-lane"><strong>Carrier A</strong><small>Platform thread</small><article class="vt-frame-card" style="background:#f0e8fc;border-color:#9c84bf">
-<strong>Virtual thread 2</strong><small>Mounted · active frames</small>
-<dl><div><dt><code>readReply()</code> <span>top frame</span></dt><dd><code>socket = inventorySocket</code><br>Completing inventory read</dd></div><div><dt><code>checkStock()</code></dt><dd><code>itemId = 48 · quantity = 2</code></dd></div></dl>
-</article></div>
-<div class="vt-stack-lane"><strong>Carrier B</strong><small>Platform thread</small><article class="vt-frame-card" style="background:#e4efff;border-color:#7899ca">
-<strong>Virtual thread 1</strong><small>Mounted · active frames</small>
-<dl><div><dt><code>readReply()</code> <span>top frame</span></dt><dd><code>socket = paymentSocket</code><br>Resumed inside payment read</dd></div><div><dt><code>chargeOrder()</code></dt><dd><code>orderId = 123 · amount = 50</code></dd></div></dl>
-</article></div>
-<div class="vt-stack-lane vt-heap-lane"><strong>Java heap</strong><small>Unmounted virtual threads</small><article class="vt-frame-card" style="background:#e3f5ec;border-color:#6ba68d">
-<strong>Virtual thread 3</strong><small>Parked · saved stack chunks</small>
-<dl><div><dt><code>readReply()</code> <span>top frame</span></dt><dd><code>socket = profileSocket</code><br>Paused at profile read</dd></div><div><dt><code>loadProfile()</code></dt><dd><code>customerId = 7</code></dd></div></dl>
-</article></div>
-</div>
-</section>
-<p class="vt-stack-note">Each frame represents one active method call. The values below it are illustrative locals. The carrier boxes show where frames execute while mounted. The heap box shows saved frames while unmounted. The same virtual thread owns its frames throughout. The JVM may use several stack chunks to store them.</p>
+<p class="vt-other-stacks"><strong>Thread 2’s frames</strong> <code>readReply()</code> with <code>socket = inventorySocket</code>, then <code>checkStock()</code> with <code>itemId = 48</code>.<br><strong>Thread 3’s frames</strong> <code>readReply()</code> with <code>socket = profileSocket</code>, then <code>loadProfile()</code> with <code>customerId = 7</code>.</p>
+<figcaption class="vt-stack-caption">The top frame is the current method call. Thread 1 keeps its own frames and local values when it changes carriers.</figcaption>
 </figure>
 <script>
 (() => {
