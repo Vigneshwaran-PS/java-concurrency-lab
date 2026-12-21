@@ -2983,8 +2983,8 @@ results.get(2) = 20 (discount)</code></pre>
 
 public class OrderFutureDemo {
     public static void main(String[] args) {
-        var orderId = CompletableFuture.supplyAsync(() -&gt; 123);
-        var message = orderId.thenApply(id -&gt; "Order " + id);
+        CompletableFuture&lt;Integer&gt; orderId = CompletableFuture.supplyAsync(() -&gt; 123);
+        CompletableFuture&lt;String&gt; message = orderId.thenApply(id -&gt; "Order " + id);
         System.out.println(message.join());
     }
 }</code></pre>
