@@ -3243,16 +3243,214 @@ Total = 1060 after 3009 ms</code></pre>
 <li>Dependent stages run one after another; only independent stages overlap.</li>
 </ul></div>
 <h2 id="scheduling-and-cancellation">Scheduling and cancellation</h2>
-<ul>
-<li><strong><code>schedule()</code></strong> = Runs a Runnable or Callable once after a delay.</li>
-<li><strong>Fixed rate</strong> = Targets start times on a regular cadence.</li>
-<li><strong>Fixed delay</strong> = Waits after a run ends before the next run begins.</li>
-<li><strong>Overrun</strong> = A repeating task’s own runs do not overlap. An uncaught error stops future runs.</li>
-<li><strong><code>cancel(false)</code></strong> = Prevents future runs and lets an already running task continue.</li>
-<li><strong><code>cancel(true)</code></strong> = Also requests interruption if the task has started.</li>
-</ul>
-<figure class="diagram"><svg viewBox="0 0 800 183" role="img" aria-labelledby="t13-sched-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif"><title id="t13-sched-t">Scheduling and cancellation</title><defs><marker id="t13-sched-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker><marker id="t13-sched-as" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs><rect x="1" y="1" width="798" height="181" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/><rect x="18.0" y="13" width="237.3" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="136.7" y="38" font-size="14" text-anchor="middle" fill="#17323b">One shot</text><path d="M259.3 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t13-sched-ah)"/><rect x="281.3" y="13" width="237.3" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="400.0" y="38" font-size="14" text-anchor="middle" fill="#17323b">Delay</text><path d="M522.7 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t13-sched-ah)"/><rect x="544.7" y="13" width="237.3" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="663.3" y="38" font-size="14" text-anchor="middle" fill="#17323b">Run once</text><rect x="18.0" y="66" width="369.0" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="202.5" y="91" font-size="14" text-anchor="middle" fill="#17323b">Fixed rate</text><path d="M391.0 86h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t13-sched-ah)"/><rect x="413.0" y="66" width="369.0" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="597.5" y="91" font-size="14" text-anchor="middle" fill="#17323b">Scheduled starts</text><rect x="18.0" y="119" width="171.5" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="103.8" y="144" font-size="14" text-anchor="middle" fill="#17323b">Fixed delay</text><path d="M193.5 139h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t13-sched-ah)"/><rect x="215.5" y="119" width="171.5" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="301.2" y="144" font-size="14" text-anchor="middle" fill="#17323b">Finish</text><path d="M391.0 139h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t13-sched-ah)"/><rect x="413.0" y="119" width="171.5" height="40" rx="8" fill="#fff6e0" stroke="#e0a83d"/><text x="498.8" y="144" font-size="14" text-anchor="middle" fill="#17323b">Wait</text><path d="M588.5 139h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#t13-sched-ah)"/><rect x="610.5" y="119" width="171.5" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="696.2" y="144" font-size="14" text-anchor="middle" fill="#17323b">Run again</text></svg><figcaption>One shot → Delay → Run once / Fixed rate → Scheduled starts / Fixed delay → Finish → Wait → Run again.</figcaption></figure>
+<p>Use a scheduler when work should run later or repeat. For example, submit an unpaid-order reminder now and let the scheduler run it in two seconds. The submitting thread can continue immediately.</p>
+<p><code>ScheduledExecutorService</code> is Java’s scheduling interface. Use <code>Executors.newSingleThreadScheduledExecutor()</code> for one worker or <code>Executors.newScheduledThreadPool(n)</code> when different jobs can run on multiple workers. Both offer the same three scheduling methods.</p>
+<table>
+<thead><tr><th>Mode</th><th>Java method</th><th>When to use it</th><th>How timing works</th></tr></thead>
+<tbody>
+<tr><td>One-time</td><td><code>schedule()</code></td><td>Send a reminder once.</td><td>A Runnable or Callable becomes eligible after the delay.</td></tr>
+<tr><td>Fixed rate</td><td><code>scheduleAtFixedRate()</code></td><td>Sample a metric on a regular cadence.</td><td>Start times target the initial delay plus successive multiples of the period.</td></tr>
+<tr><td>Fixed delay</td><td><code>scheduleWithFixedDelay()</code></td><td>Poll a service and give it a pause after each call.</td><td>The next delay starts when the previous run finishes.</td></tr>
+</tbody>
+</table>
+<p>Think of a scheduled time as the earliest a task can start. A busy worker can make it start later. These examples use relative delays, such as two seconds from now.</p>
+<h3 id="schedule-a-callable-once">1. Run a task once with schedule()</h3>
+<p>This example schedules a Callable and reads its result. To run an action with no return value, pass a Runnable to <code>schedule()</code>.</p>
+<figure style="max-width:38rem;margin:1rem auto;padding:.7rem;border:1px solid #b9cfd3;border-radius:.6rem">
+<figcaption style="text-align:left;font-weight:700;margin-bottom:.4rem">One report, one run</figcaption>
+<ol style="margin:0;padding-left:1.5rem">
+<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>0 s</strong> Main schedules the report.</li>
+<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>About 2 s</strong> The worker runs the Callable. <code>get()</code> returns its result.</li>
+</ol></figure>
 
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class ScheduleOnceDemo {
+    public static void main(String[] args) throws Exception {
+        try (ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor()) {
+            ScheduledFuture&lt;String&gt; report = scheduler.schedule(
+                    () -&gt; "Report ready", 2, TimeUnit.SECONDS);
+            System.out.println(report.get());
+        }
+    }
+}</code></pre>
+
+<h3 id="example-fixed-rate">2. Run on a cadence with scheduleAtFixedRate()</h3>
+<p>The check takes 500 ms. The period is one second, measured on the schedule’s timeline. The latch lets the demo stop after three completed checks.</p>
+<figure style="max-width:38rem;margin:1rem auto;padding:.7rem;border:1px solid #b9cfd3;border-radius:.6rem">
+<figcaption style="text-align:left;font-weight:700;margin-bottom:.4rem">Fixed rate with a one-second period</figcaption>
+<ol style="margin:0;padding-left:1.5rem">
+<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>0.0 s</strong> First check starts and finishes around 0.5 s.</li>
+<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>1.0 s</strong> Second check targets the next scheduled start.</li>
+<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>2.0 s</strong> Third check targets the following scheduled start.</li>
+</ol></figure>
+
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class FixedRateDemo {
+    public static void main(String[] args) throws Exception {
+        try (ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor()) {
+            long start = System.nanoTime();
+            CountDownLatch completed = new CountDownLatch(3);
+
+            Runnable check = () -&gt; {
+                long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+                System.out.println("Check started at " + elapsed + " ms");
+                try {
+                    Thread.sleep(500);
+                    completed.countDown();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            };
+
+            ScheduledFuture&lt;?&gt; job = scheduler.scheduleAtFixedRate(
+                    check, 0, 1, TimeUnit.SECONDS);
+            try {
+                completed.await(8, TimeUnit.SECONDS);
+            } finally {
+                job.cancel(false);
+            }
+        }
+    }
+}</code></pre>
+
+<div class="sim" data-sim="#scheduling/Fixed%20rate" data-title="scheduleAtFixedRate with a 500 ms check"></div>
+
+<h3 id="example-fixed-delay">3. Pause after each run with scheduleWithFixedDelay()</h3>
+<p>The same 500 ms check now takes a full one-second break after it finishes.</p>
+<figure style="max-width:38rem;margin:1rem auto;padding:.7rem;border:1px solid #b9cfd3;border-radius:.6rem">
+<figcaption style="text-align:left;font-weight:700;margin-bottom:.4rem">Fixed delay with a one-second pause</figcaption>
+<ol style="margin:0;padding-left:1.5rem">
+<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>0.0 s</strong> First check starts.</li>
+<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>0.5 s</strong> First check finishes. The one-second delay begins.</li>
+<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>1.5 s</strong> Second check starts. The third starts around 3.0 s.</li>
+</ol></figure>
+
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class FixedDelayDemo {
+    public static void main(String[] args) throws Exception {
+        try (ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor()) {
+            long start = System.nanoTime();
+            CountDownLatch completed = new CountDownLatch(3);
+
+            Runnable check = () -&gt; {
+                long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+                System.out.println("Check started at " + elapsed + " ms");
+                try {
+                    Thread.sleep(500);
+                    completed.countDown();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            };
+
+            ScheduledFuture&lt;?&gt; job = scheduler.scheduleWithFixedDelay(
+                    check, 0, 1, TimeUnit.SECONDS);
+            try {
+                completed.await(8, TimeUnit.SECONDS);
+            } finally {
+                job.cancel(false);
+            }
+        }
+    }
+}</code></pre>
+
+<div class="sim" data-sim="#scheduling/Fixed%20delay" data-title="scheduleWithFixedDelay with a 500 ms check"></div>
+
+<h3 id="compare-fixed-rate-fixed-delay-and-a-canceled-future">Compare schedule, fixed rate and fixed delay</h3>
+<table>
+<thead>
+<tr class="header"><th>Method</th><th>Timing rule</th><th>Starts (500 ms work, 1 s setting)</th></tr>
+</thead>
+<tbody>
+<tr class="odd"><td><code>schedule()</code></td><td>Runs once after the delay</td><td>Once</td></tr>
+<tr class="even"><td><code>scheduleAtFixedRate()</code></td><td>Start to start</td><td>0, 1,000, 2,000 ms</td></tr>
+<tr class="odd"><td><code>scheduleWithFixedDelay()</code></td><td>End to start</td><td>0, 1,500, 3,000 ms</td></tr>
+</tbody>
+</table>
+<ul>
+<li>If a fixed-rate run takes longer than the period, the next run starts late, right after it ends.</li>
+<li>Runs of the same periodic task never overlap, even if the scheduler has 2 or more threads.</li>
+</ul>
+
+<h3 id="single-worker-multiple-scheduled-tasks">What happens when two jobs share one scheduler thread?</h3>
+<p>Job A starts first and sleeps for two seconds. Job B is due after half a second. The only worker is still occupied by Job A, so Job B starts when that worker becomes free.</p>
+<figure style="max-width:38rem;margin:1rem auto;padding:.7rem;border:1px solid #b9cfd3;border-radius:.6rem">
+<figcaption style="text-align:left;font-weight:700;margin-bottom:.4rem">Two jobs, one worker</figcaption>
+<ol style="margin:0;padding-left:1.5rem">
+<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>0 s</strong> The worker starts Job A.</li>
+<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>0.5 s</strong> Job B becomes eligible and waits.</li>
+<li style="padding:.35rem;margin:.2rem 0;background:#e5efff;color:#17385d;border-radius:.3rem"><strong>About 2 s</strong> Job A finishes. The same worker runs Job B.</li>
+</ol></figure>
+
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class SingleSchedulerDemo {
+    public static void main(String[] args) throws Exception {
+        try (ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor()) {
+            scheduler.schedule(() -&gt; {
+                System.out.println("Job A started");
+                try {
+                    Thread.sleep(2_000);
+                    System.out.println("Job A finished");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }, 0, TimeUnit.MILLISECONDS);
+
+            ScheduledFuture&lt;?&gt; jobB = scheduler.schedule(
+                    () -&gt; System.out.println("Job B ran"), 500, TimeUnit.MILLISECONDS);
+            jobB.get();
+        }
+    }
+}</code></pre>
+
+<h3 id="periodic-scheduling-edge-cases">What if a run is slow or throws?</h3>
+<p>Successive runs of the same periodic task never overlap. If fixed-rate work runs longer than its period, the next run starts late. If a periodic run throws an uncaught exception, Java suppresses later runs.</p>
+<h3 id="exception-stops-a-periodic-task">An exception stops a periodic task for good</h3>
+<pre class="java"><code>// inside try (var scheduler = Executors.newSingleThreadScheduledExecutor()) { ... }
+int[] run = {0};
+ScheduledFuture&lt;?&gt; job = scheduler.scheduleAtFixedRate(() -&gt; {
+    run[0]++;
+    System.out.println(&quot;Run &quot; + run[0]);
+    if (run[0] == 2) throw new IllegalStateException(&quot;bad data&quot;);
+}, 0, 300, TimeUnit.MILLISECONDS);
+Thread.sleep(1_500);
+System.out.println(&quot;isDone = &quot; + job.isDone());
+try {
+    job.get();
+} catch (ExecutionException e) {
+    System.out.println(&quot;get() -&gt; &quot; + e.getCause());
+}</code></pre>
+<pre><code>Run 1
+Run 2
+isDone = true
+get() -&gt; java.lang.IllegalStateException: bad data</code></pre>
+<ul>
+<li>In 1.5 s there should be 5 runs. After run 2 threw, every later run was silently skipped.</li>
+<li>Nothing is printed unless you call <code>get()</code>. Production jobs need a try/catch inside the task, or another deliberate failure plan.</li>
+</ul>
+
+<h3 id="cancel-a-scheduled-task">Cancel one scheduled job</h3>
+<p>Keep the <code>ScheduledFuture</code> returned by the scheduler. Use <code>cancel(false)</code> to stop a pending job or future repeats while letting an active run finish. Use <code>cancel(true)</code> to also request interruption of an active run. Task code controls how it responds.</p>
+<h4 id="run-the-reminder-lab">Example. Cancel the reminder when payment arrives</h4>
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class ReminderDemo {
+    public static void main(String[] args) throws Exception {
+        try (ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor()) {
+            ScheduledFuture&lt;?&gt; reminder = scheduler.schedule(
+                    () -&gt; System.out.println("Send reminder"), 2, TimeUnit.SECONDS);
+
+            Thread.sleep(500); // Simulate payment arriving.
+            System.out.println("Payment received. Canceled: " + reminder.cancel(false));
+        }
+    }
+}</code></pre>
+
+<p>Typical output is <code>Payment received. Canceled: true</code>. The reminder stays silent if it was canceled before starting. The one-time example above shows what happens when a scheduled job is left to run.</p>
 <div class="example">
 <h4 id="example-cancel-reminder">Example: Cancel a reminder before it runs</h4>
 <p><strong>Question:</strong> The unpaid-order reminder is due at 2 s. Will it run if payment arrives at 500 ms?</p>
@@ -3271,97 +3469,7 @@ Total = 1060 after 3009 ms</code></pre>
 <li><code>cancel()</code> returns <code>false</code> if the task already finished or was already canceled.</li>
 </ul>
 </div>
-<h3 id="run-the-reminder-lab">Run the reminder lab, with and without payment</h3>
-<pre class="java"><code>import java.util.concurrent.*;
 
-public class ReminderDemo {
-    public static void main(String[] args) throws Exception {
-        boolean paymentArrives = args.length == 0;
-        try (var scheduler = Executors.newSingleThreadScheduledExecutor()) {
-            ScheduledFuture&lt;?&gt; reminder = scheduler.schedule(
-                    () -&gt; System.out.println(&quot;Reminder: order 42 is still unpaid&quot;), 2, TimeUnit.SECONDS);
-            if (paymentArrives) {
-                scheduler.schedule(() -&gt; System.out.println(&quot;Payment received. Canceled: &quot;
-                        + reminder.cancel(false)), 500, TimeUnit.MILLISECONDS).get();
-                try {
-                    reminder.get();
-                } catch (CancellationException e) {
-                    System.out.println(&quot;reminder.get() threw CancellationException&quot;);
-                }
-            }
-        }
-        System.out.println(&quot;Scheduler closed&quot;);
-    }
-}</code></pre>
-<p class="label">Output (<code>java ReminderDemo.java</code>, then <code>java ReminderDemo.java nopay</code>)</p>
-<pre><code>Payment received. Canceled: true
-reminder.get() threw CancellationException
-Scheduler closed
-
-Reminder: order 42 is still unpaid
-Scheduler closed</code></pre>
-<ul>
-<li>After a cancel, <code>get()</code> does not wait. It throws <code>CancellationException</code>.</li>
-<li>With no payment, the reminder prints at 2 s.</li>
-</ul>
-<h3 id="schedule-a-callable-once">Schedule a Callable once and read its result</h3>
-<pre class="java"><code>long start = System.currentTimeMillis();
-try (var scheduler = Executors.newSingleThreadScheduledExecutor()) {
-    ScheduledFuture&lt;String&gt; report = scheduler.schedule(() -&gt; &quot;daily report ready&quot;, 2, TimeUnit.SECONDS);
-    System.out.println(&quot;main got: &quot; + report.get() + &quot; after &quot;
-            + (System.currentTimeMillis() - start) + &quot; ms&quot;);
-}</code></pre>
-<pre><code>main got: daily report ready after 2008 ms</code></pre>
-<ul>
-<li>The lambda returns a value, so it is a Callable. <code>get()</code> waits until it has run.</li>
-</ul>
-<div class="example">
-<h4 id="example-fixed-rate">Example: scheduleAtFixedRate with a 500 ms check</h4>
-<p><strong>Question:</strong> The check takes 500 ms and the period is 1 s. When does each run start?</p>
-<div class="sim" data-sim="#scheduling/Fixed%20rate" data-title="scheduleAtFixedRate with a 500 ms check"></div>
-<p class="label">Code explanation</p>
-<ul>
-<li><code>scheduler.scheduleAtFixedRate(task, 0, 1, TimeUnit.SECONDS)</code>: start now, then every 1 second, counted from each <strong>start</strong>.</li>
-<li>The task prints how many ms have passed, then sleeps 500 ms to act like real work.</li>
-<li><code>done</code> is a <code>CountDownLatch(3)</code>; each run counts it down once.</li>
-<li>main waits up to 8 s with <code>done.await(...)</code>, prints the result, then <code>future.cancel(false)</code> stops the schedule.</li>
-</ul>
-<p class="label">Why this output</p>
-<ul>
-<li><code>Start at 0 ms</code>, <code>1000 ms</code>, <code>2000 ms</code>: starts are 1 second apart. The 500 ms of work does not push them.</li>
-<li><code>Completed three runs: true</code>: the latch reached zero within 8 seconds.</li>
-</ul>
-</div>
-<div class="example">
-<h4 id="example-fixed-delay">Example: scheduleWithFixedDelay with a 500 ms check</h4>
-<p><strong>Question:</strong> Same 500 ms check, same 1 s setting, but fixed delay. When does each run start?</p>
-<div class="sim" data-sim="#scheduling/Fixed%20delay" data-title="scheduleWithFixedDelay with a 500 ms check"></div>
-<p class="label">Code explanation</p>
-<ul>
-<li>Same program, but <code>scheduler.scheduleWithFixedDelay(task, 0, 1, TimeUnit.SECONDS)</code>.</li>
-<li>The 1-second delay starts when a run <strong>finishes</strong>.</li>
-</ul>
-<p class="label">Why this output</p>
-<ul>
-<li><code>Start at 0 ms</code>, <code>1500 ms</code>, <code>3000 ms</code>: each gap = 500 ms work + 1,000 ms delay.</li>
-<li>Use fixed delay when you need a real pause between runs, such as polling.</li>
-</ul>
-</div>
-<h3 id="compare-fixed-rate-fixed-delay-and-a-canceled-future">Compare schedule, fixed rate and fixed delay</h3>
-<table>
-<thead>
-<tr class="header"><th>Method</th><th>Timing rule</th><th>Starts (500 ms work, 1 s setting)</th></tr>
-</thead>
-<tbody>
-<tr class="odd"><td><code>schedule()</code></td><td>Runs once after the delay</td><td>Once</td></tr>
-<tr class="even"><td><code>scheduleAtFixedRate()</code></td><td>Start to start</td><td>0, 1,000, 2,000 ms</td></tr>
-<tr class="odd"><td><code>scheduleWithFixedDelay()</code></td><td>End to start</td><td>0, 1,500, 3,000 ms</td></tr>
-</tbody>
-</table>
-<ul>
-<li>If a fixed-rate run takes longer than the period, the next run starts late, right after it ends.</li>
-<li>Runs of the same periodic task never overlap, even if the scheduler has 2 or more threads.</li>
-</ul>
 <h3 id="run-periodic-scheduling-and-cancel-after-three-completions">Run periodic scheduling and cancel after three runs</h3>
 <pre class="java"><code>import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -3416,29 +3524,7 @@ Completed three runs: true</code></pre>
 <li>Count down after the work succeeds, so main counts finished work, not started work.</li>
 <li><code>rate 1200</code>: a 1,200 ms task overruns the 1 s period. Starts move to about 1,200 ms apart, never overlapping. A fourth run started before main's cancel arrived.</li>
 </ul>
-<h3 id="exception-stops-a-periodic-task">An exception stops a periodic task for good</h3>
-<pre class="java"><code>// inside try (var scheduler = Executors.newSingleThreadScheduledExecutor()) { ... }
-int[] run = {0};
-ScheduledFuture&lt;?&gt; job = scheduler.scheduleAtFixedRate(() -&gt; {
-    run[0]++;
-    System.out.println(&quot;Run &quot; + run[0]);
-    if (run[0] == 2) throw new IllegalStateException(&quot;bad data&quot;);
-}, 0, 300, TimeUnit.MILLISECONDS);
-Thread.sleep(1_500);
-System.out.println(&quot;isDone = &quot; + job.isDone());
-try {
-    job.get();
-} catch (ExecutionException e) {
-    System.out.println(&quot;get() -&gt; &quot; + e.getCause());
-}</code></pre>
-<pre><code>Run 1
-Run 2
-isDone = true
-get() -&gt; java.lang.IllegalStateException: bad data</code></pre>
-<ul>
-<li>In 1.5 s there should be 5 runs. After run 2 threw, every later run was silently skipped.</li>
-<li>Nothing is printed unless you call <code>get()</code>. Production jobs need a try/catch inside the task, or another deliberate failure plan.</li>
-</ul>
+
 <div class="example">
 <h4 id="example-cancel-while-running">Example: Cancel a task that is already running</h4>
 <p><strong>Question:</strong> At 4 seconds the Future is canceled. Does the running task still set the token at 12 seconds?</p>
@@ -3516,6 +3602,28 @@ Token after executor closes: 0</code></pre>
 <li><code>cancel(false)</code> lets a running task continue; <code>cancel(true)</code> requests interruption.</li>
 <li>After cancel, <code>get()</code> throws <code>CancellationException</code>, but side effects may still happen.</li>
 </ul></div>
+
+
+<h3 id="shut-down-a-scheduler">Shut down the whole scheduler</h3>
+<p><code>shutdown()</code> closes the scheduler to new submissions. With the default policies of <code>ScheduledThreadPoolExecutor</code>, already scheduled one-time tasks still run and future periodic runs are canceled. Use <code>awaitTermination()</code> to wait up to a limit. <code>shutdownNow()</code> drains waiting tasks and attempts to interrupt active work.</p>
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class SchedulerShutdownDemo {
+    public static void main(String[] args) throws Exception {
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+        scheduler.schedule(() -&gt; System.out.println("One-time task ran"),
+                500, TimeUnit.MILLISECONDS);
+        ScheduledFuture&lt;?&gt; repeating = scheduler.scheduleAtFixedRate(
+                () -&gt; System.out.println("Periodic task ran"), 5, 1, TimeUnit.SECONDS);
+
+        scheduler.shutdown();
+        System.out.println("Periodic task canceled: " + repeating.isCancelled());
+        System.out.println("Scheduler terminated: "
+                + scheduler.awaitTermination(3, TimeUnit.SECONDS));
+    }
+}</code></pre>
+
+<p>The one-time task still prints. The periodic job is canceled before its first run. A scheduler used for a single block of work can also be closed with try-with-resources in Java 19 or later.</p>
 <h2 id="virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</h2>
 <ul>
 <li><strong>Virtual thread</strong> = A JVM-managed thread that runs on a platform-thread carrier.</li>
