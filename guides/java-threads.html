@@ -2265,35 +2265,76 @@ Accepted 7 | workers=2 queue=5</code></pre>
 <li><code>release.await()</code> parks the task without using CPU, but the worker is still occupied. Queued tasks stay queued until <code>countDown()</code> frees the workers.</li>
 </ul>
 <h3 id="shut-a-pool-down">Shut a pool down</h3>
-<ul>
-<li>Pool workers are non-daemon threads. If you never shut the pool down, the JVM stays alive after main ends.</li>
-<li><code>shutdown()</code>: take no new tasks, finish the accepted ones, then stop. It does not kill or discard work.</li>
-<li><code>isShutdown()</code> is true right after <code>shutdown()</code>. <code>isTerminated()</code> is true only when every accepted task has finished.</li>
-<li><code>awaitTermination(time)</code> waits up to that limit and returns <code>false</code> on timeout. The tasks still finish afterward.</li>
-<li><code>shutdownNow()</code> interrupts running tasks and returns the tasks that never started. It only works if tasks react to interruption.</li>
-<li>try-with-resources (Java 21) calls <code>close()</code>, which shuts down and waits.</li>
-</ul>
-<pre class="java"><code>var pool = Executors.newFixedThreadPool(2);
-for (int i = 1; i &lt;= 4; i++) {
-    pool.execute(() -&gt; {
-        try { Thread.sleep(1_000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-    });
-}
-pool.shutdown();
-System.out.println(&quot;isShutdown   = &quot; + pool.isShutdown());
-System.out.println(&quot;isTerminated = &quot; + pool.isTerminated());
-System.out.println(&quot;awaitTermination(1 s) = &quot; + pool.awaitTermination(1, TimeUnit.SECONDS));
-System.out.println(&quot;awaitTermination(5 s) = &quot; + pool.awaitTermination(5, TimeUnit.SECONDS));
-System.out.println(&quot;isTerminated = &quot; + pool.isTerminated());</code></pre>
-<p class="label">Output</p>
-<pre><code>isShutdown   = true
-isTerminated = false
-awaitTermination(1 s) = false
-awaitTermination(5 s) = true
-isTerminated = true</code></pre>
-<ul>
-<li>4 one-second tasks on 2 workers need about 2 seconds, so waiting 1 second is too short (<code>false</code>), and the next wait succeeds.</li>
-</ul>
+<table>
+<thead><tr><th>Option</th><th>Running and queued tasks</th><th>Does the caller wait?</th></tr></thead>
+<tbody>
+<tr><td><code>shutdown()</code></td><td>Running tasks continue and queued tasks still run.</td><td>Returns without waiting. Call <code>awaitTermination()</code> to wait up to a limit.</td></tr>
+<tr><td><code>shutdownNow()</code></td><td>Attempts to interrupt running tasks and returns tasks that were still queued. Running tasks have to respond to interruption.</td><td>Returns without waiting for running tasks to stop.</td></tr>
+<tr><td>Try-with-resources</td><td>Calls <code>close()</code> at block exit. Normally, running and queued tasks finish. If the closing thread is interrupted while waiting, <code>close()</code> attempts <code>shutdownNow()</code> and keeps waiting for active tasks to finish.</td><td>Waits for the executor to terminate. Available for <code>ExecutorService</code> since Java 19.</td></tr>
+</tbody>
+</table>
+<p>All three stop accepting new tasks. <code>isShutdown()</code> tells you shutdown has started. <code>isTerminated()</code> tells you the executor has finished shutting down.</p>
+<div class="example"><h4>shutdown() lets accepted tasks finish</h4>
+<pre class="java"><code>import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+public class ShutdownDemo {
+    public static void main(String[] args) throws InterruptedException {
+        var pool = Executors.newSingleThreadExecutor();
+        pool.execute(() -&gt; System.out.println("Task 1 finished"));
+        pool.execute(() -&gt; System.out.println("Task 2 finished"));
+
+        pool.shutdown();
+        boolean finished = pool.awaitTermination(5, TimeUnit.SECONDS);
+        System.out.println("Pool terminated: " + finished);
+    }
+}</code></pre>
+<p>Both tasks normally print, followed by <code>Pool terminated: true</code>. The five-second wait is separate from <code>shutdown()</code>.</p></div>
+<div class="example"><h4>shutdownNow() requests interruption and drains the queue</h4>
+<pre class="java"><code>import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+public class ShutdownNowDemo {
+    public static void main(String[] args) throws InterruptedException {
+        var pool = Executors.newSingleThreadExecutor();
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+
+        pool.execute(() -&gt; {
+            started.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                System.out.println("Task 1 was interrupted");
+                Thread.currentThread().interrupt();
+            }
+        });
+        pool.execute(() -&gt; System.out.println("Task 2 ran"));
+
+        try {
+            started.await();
+        } finally {
+            System.out.println("Tasks that never started: " + pool.shutdownNow().size());
+            release.countDown();
+        }
+        pool.awaitTermination(5, TimeUnit.SECONDS);
+    }
+}</code></pre>
+<p>Task 1 reports interruption. Task 2 stays queued until shutdown removes it, so the returned list has one task. The two printed messages can appear in either order.</p></div>
+<div class="example"><h4>Try-with-resources closes the pool and waits</h4>
+<pre class="java"><code>import java.util.concurrent.Executors;
+
+public class ClosePoolDemo {
+    public static void main(String[] args) {
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            pool.execute(() -&gt; System.out.println("Task 1 finished"));
+            pool.execute(() -&gt; System.out.println("Task 2 finished"));
+        }
+        System.out.println("Pool closed");
+    }
+}</code></pre>
+<p>Both task messages appear before <code>Pool closed</code>. Java calls <code>close()</code> when the block ends.</p></div>
 <h3 id="keepalivetime-shrinks-the-pool">keepAliveTime shrinks the pool back</h3>
 <ul>
 <li>An extra worker (above core) that stays idle longer than <code>keepAliveTime</code> is stopped. The pool shrinks back to core size.</li>
