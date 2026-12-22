@@ -77,7 +77,7 @@ INFO  [traceId=req-101] Payment taken</code></pre>
 <p>In both runs, every service gets <code>traceId</code> as a method argument and includes it in its log call.</p>
 <h3 id="mdc-without-parameter-drilling">This is where MDC helps</h3>
 <ol>
-<li><strong>MDC</strong> stands for Mapped Diagnostic Context. In Java, import SLF4J’s <code>org.slf4j.MDC</code> class.</li>
+<li><strong>MDC</strong> stands for Mapped Diagnostic Context. <code>MDC</code> is a class from the SLF4J logging library, in the <code>org.slf4j</code> package.</li>
 <li><strong>Put.</strong> Before calling the services, the controller calls <code>MDC.put("traceId", "req-101")</code> to save the tracking ID.</li>
 <li><strong>Get.</strong> <code>MDC.get("traceId")</code> returns the ID saved on the current thread, or <code>null</code> if it is missing. Logback uses <code>ThreadLocal</code> so each thread has its own values.</li>
 <li><strong>Print.</strong> A service calls <code>log.info(...)</code>. The Logback pattern <code>%X{traceId}</code> adds the ID to the log line automatically.</li>
