@@ -4091,66 +4091,42 @@ System.out.println(&quot;Virtual: &quot; + Thread.currentThread().isVirtual());<
 <div class="example">
 <h4 id="example-pinning-one-carrier">Example: Four sleeping virtual threads on one carrier</h4>
 <p><strong>Question:</strong> With one carrier, how long do four 1-second sleeps take with and without <code>synchronized</code> around the sleep?</p>
+<p>Run on Java 21 with one carrier. Start with <code>useLock = false</code>, then change it to <code>true</code> and run again.</p>
 <pre class="java"><code>import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class PinningDemo {
-    private static final Object[] LOCKS = {new Object(), new Object(), new Object(), new Object()};
-
     public static void main(String[] args) {
-        boolean pin = args.length &gt; 0 &amp;&amp; args[0].equals("pin");
+        boolean useLock = false;
         long start = System.currentTimeMillis();
+
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (int i = 0; i &lt; LOCKS.length; i++) {
-                Object lock = LOCKS[i];
+            for (int i = 0; i &lt; 4; i++) {
+                Object lock = new Object();
                 executor.submit(() -&gt; {
-                    if (pin) {
+                    if (useLock) {
                         synchronized (lock) {
-                            sleepOneSecond();
+                            Thread.sleep(1_000);
                         }
                     } else {
-                        sleepOneSecond();
+                        Thread.sleep(1_000);
                     }
+                    return null;
                 });
             }
         }
-        System.out.println((pin ? "synchronized: " : "no lock: ")
-                + (System.currentTimeMillis() - start) + " ms");
-    }
 
-    private static void sleepOneSecond() {
-        try {
-            Thread.sleep(1_000);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        System.out.println("Elapsed: " + (System.currentTimeMillis() - start) + " ms");
     }
 }</code></pre>
-<p class="label">Output (Java 21.0.6)</p>
-<pre><code>$ java -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 PinningDemo.java
-no lock: 1009 ms
-$ java -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 PinningDemo.java pin
-synchronized: 4023 ms
-$ java -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 -Djdk.tracePinnedThreads=short PinningDemo.java pin
-VirtualThread[#23]/runnable@ForkJoinPool-1-worker-1 reason:MONITOR
-    PinningDemo.lambda$main$0(PinningDemo.java:15) &lt;== monitors:1
-synchronized: 4018 ms</code></pre>
-<p class="label">Code explanation</p>
+<p>Use the same command for both runs.</p>
+<pre><code>java -Djdk.virtualThreadScheduler.parallelism=1 -Djdk.virtualThreadScheduler.maxPoolSize=1 PinningDemo.java</code></pre>
+<p class="label">Typical output on Java 21</p>
 <ul>
-<li>The two <code>-D</code> flags give the scheduler exactly one carrier.</li>
-<li><code>LOCKS</code> holds four different lock objects in a <code>static</code> field.</li>
-<li>Four tasks each sleep 1 second on their own virtual thread.</li>
-<li>With the argument <code>pin</code>, each task sleeps inside <code>synchronized</code> on its <strong>own</strong> lock. No task ever waits for another task's lock.</li>
-<li>Closing the executor waits for all four. Then <code>main</code> prints the time.</li>
-<li><code>-Djdk.tracePinnedThreads=short</code> (Java 21) prints a line when a virtual thread is pinned.</li>
+<li><code>useLock = false</code> → <code>Elapsed: 1009 ms</code>. Each virtual thread unmounts when it sleeps, so all four sleeps can overlap.</li>
+<li><code>useLock = true</code> → <code>Elapsed: 4023 ms</code>. Each sleep holds the only carrier, so the four sleeps happen one at a time. Every task has its own lock, so there is no lock contention.</li>
 </ul>
-<p class="label">Why this output</p>
-<ul>
-<li><code>no lock: 1009 ms</code>: each sleeping virtual thread unmounts, so the one carrier starts the next one. All four sleeps overlap.</li>
-<li><code>synchronized: 4023 ms</code>: each sleeping thread holds the only carrier. The sleeps happen one after another.</li>
-<li>The locks were all different, so the delay came from pinning, not from waiting for a lock.</li>
-<li><code>reason:MONITOR</code> and <code>&lt;== monitors:1</code>: the trace says the thread was pinned because it held one monitor.</li>
-</ul>
+<p>Closing the executor waits for all four tasks before printing the elapsed time. On Java 24 and later, both runs can finish in about one second because blocking inside <code>synchronized</code> can now release the carrier.</p>
 <p class="label">Step through it: One carrier, plain sleep</p>
 <div class="sim" data-sim="#virtual/One%20carrier%2C%20plain%20sleep" data-title="Four virtual threads sleep 1 second on one carrier, no lock"></div>
 <p class="label">Step through it: Java 21 monitor pinning</p>
