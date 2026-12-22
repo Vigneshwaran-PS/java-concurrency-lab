@@ -14,9 +14,9 @@
 .executor-abstract { background:#fff0df; }
 .executor-class { background:#e3f4ea; }
 @media (max-width:700px) { .executor-tree-layout { grid-template-columns:minmax(0,1fr); } .executor-tree ul { margin-left:.3rem; padding-left:.5rem; } .executor-tree li::before { left:-.5rem; width:.4rem; } }
-</style></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#kinds-of-executors">Kinds of executors</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a><a href="#fork-join-pool">ForkJoinPool and work stealing</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details><details class="unit"><summary>Test</summary><a href="#thread-test">50-question Java threads test</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
+</style></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#kinds-of-executors">Kinds of executors</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a><a href="#fork-join-pool">ForkJoinPool and work stealing</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details><details class="unit"><summary>Test</summary><a href="#thread-test">100-question Java threads test</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
-<p><a href="#thread-test">Jump to the 50-question Java threads test</a></p>
+<p><a href="#thread-test">Jump to the 100-question Java threads test</a></p>
 <ul>
 <li>A practical guide to Java concurrency, from the first thread to production Spring Boot.</li>
 <li>Topics build on each other, from basic to advanced:
@@ -5351,7 +5351,7 @@ diagnostic flag.</td>
 </tbody>
 </table>
 <section aria-labelledby="thread-test">
-<h2 id="thread-test">Java threads test (50 questions)</h2>
+<h2 id="thread-test">Java threads test (100 questions)</h2>
 <p>Choose one answer per question. Check your score to review the answers, or reset to try again.</p>
 <style>
 #thread-quiz fieldset{border:1px solid #b8cdd1;border-radius:9px;padding:.6rem .85rem;margin:1.15rem 0}
@@ -5416,6 +5416,185 @@ diagnostic flag.</td>
 <fieldset data-correct="1"><legend>49. How do you select a named executor for Spring @Async?</legend><label><input type="radio" name="thread-test-49" value="0"> Pass a Future to the method</label><label><input type="radio" name="thread-test-49" value="1"> Use the executor bean name in @Async</label><label><input type="radio" name="thread-test-49" value="2"> Set the caller’s thread name</label><p class="quiz-review" hidden><strong></strong></p></fieldset>
 <fieldset data-correct="1"><legend>50. Does a direct call to an @Async method on the same object go through the proxy in Spring’s default proxy mode?</legend><label><input type="radio" name="thread-test-50" value="0"> True</label><label><input type="radio" name="thread-test-50" value="1"> False</label><p class="quiz-review" hidden><strong></strong> Self-invocation bypasses the proxy.</p></fieldset>
 
+<h3>Trace thread execution and locking</h3>
+<fieldset data-correct="2"><legend>51. Which line order is guaranteed?</legend>
+<pre class="java"><code>Thread t = new Thread(() -&gt; System.out.println("B"));
+System.out.println("A");
+t.start();
+t.join();
+System.out.println("C");</code></pre>
+<label><input type="radio" name="thread-test-51" value="0"> A → C → B</label><label><input type="radio" name="thread-test-51" value="1"> B → A → C</label><label><input type="radio" name="thread-test-51" value="2"> A → B → C</label><p class="quiz-review" hidden><strong></strong> A prints before start(), and join() waits for B before C. <a href="#thread-lifecycle">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>52. Which line order is guaranteed?</legend>
+<pre class="java"><code>Thread t = new Thread(() -&gt; System.out.println("worker"));
+t.run();
+System.out.println("caller");</code></pre>
+<label><input type="radio" name="thread-test-52" value="0"> worker → caller</label><label><input type="radio" name="thread-test-52" value="1"> caller → worker</label><label><input type="radio" name="thread-test-52" value="2"> Either order</label><p class="quiz-review" hidden><strong></strong> A direct run() call executes synchronously on the caller. <a href="#thread-lifecycle">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>53. Which order is possible?</legend>
+<pre class="java"><code>Thread t = new Thread(() -&gt; System.out.println("B"));
+t.start();
+System.out.println("A");
+t.join();
+System.out.println("C");</code></pre>
+<label><input type="radio" name="thread-test-53" value="0"> Either A → C → B or B → C → A</label><label><input type="radio" name="thread-test-53" value="1"> Either A → B → C or B → A → C</label><label><input type="radio" name="thread-test-53" value="2"> Only A → B → C</label><p class="quiz-review" hidden><strong></strong> start() does not order A against B. join() ensures B precedes C. <a href="#thread-lifecycle">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>54. What prints?</legend>
+<pre class="java"><code>Thread t = new Thread(() -&gt; {});
+System.out.println(t.getState());</code></pre>
+<label><input type="radio" name="thread-test-54" value="0"> RUNNABLE</label><label><input type="radio" name="thread-test-54" value="1"> TERMINATED</label><label><input type="radio" name="thread-test-54" value="2"> NEW</label><p class="quiz-review" hidden><strong></strong> The thread has been created but has not started. <a href="#thread-lifecycle">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>55. What prints after join() returns normally?</legend>
+<pre class="java"><code>Thread t = new Thread(() -&gt; {});
+t.start();
+t.join();
+System.out.println(t.getState());</code></pre>
+<label><input type="radio" name="thread-test-55" value="0"> TERMINATED</label><label><input type="radio" name="thread-test-55" value="1"> WAITING</label><label><input type="radio" name="thread-test-55" value="2"> RUNNABLE</label><p class="quiz-review" hidden><strong></strong> The target thread has finished before join() returns. <a href="#thread-lifecycle">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>56. What prints when sleep() is called with the current thread already interrupted?</legend>
+<pre class="java"><code>Thread.currentThread().interrupt();
+try {
+    Thread.sleep(100);
+} catch (InterruptedException e) {
+    System.out.println(Thread.currentThread().isInterrupted());
+}</code></pre>
+<label><input type="radio" name="thread-test-56" value="0"> Nothing</label><label><input type="radio" name="thread-test-56" value="1"> false</label><label><input type="radio" name="thread-test-56" value="2"> true</label><p class="quiz-review" hidden><strong></strong> sleep() throws and clears the interrupt status. <a href="#thread-lifecycle">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>57. Two threads enter this block using the same lock object. Can they both execute the body at once?</legend>
+<pre class="java"><code>synchronized (lock) {
+    updateBalance();
+}</code></pre>
+<label><input type="radio" name="thread-test-57" value="0"> Yes, if both threads use the same method</label><label><input type="radio" name="thread-test-57" value="1"> Yes, if the body takes long enough</label><label><input type="radio" name="thread-test-57" value="2"> No</label><p class="quiz-review" hidden><strong></strong> Only one thread can hold the same monitor at a time. <a href="#thread-lifecycle">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>58. Thread A sleeps inside synchronized(lock). Thread B tries to enter synchronized(lock). What state is B in while waiting to enter?</legend>
+<label><input type="radio" name="thread-test-58" value="0"> BLOCKED</label><label><input type="radio" name="thread-test-58" value="1"> TIMED_WAITING</label><label><input type="radio" name="thread-test-58" value="2"> WAITING</label><p class="quiz-review" hidden><strong></strong> Sleep keeps A’s monitor held. B is blocked acquiring it. <a href="#thread-lifecycle">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>59. What happens if this call runs without holding lock’s monitor?</legend>
+<pre class="java"><code>lock.wait();</code></pre>
+<label><input type="radio" name="thread-test-59" value="0"> The JVM acquires the monitor for the caller</label><label><input type="radio" name="thread-test-59" value="1"> IllegalMonitorStateException</label><label><input type="radio" name="thread-test-59" value="2"> The caller waits normally</label><p class="quiz-review" hidden><strong></strong> Object.wait() requires the caller to own that object's monitor. <a href="#thread-lifecycle">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>60. Two threads each execute this snippet once on the same counter, initially zero. After joining both, what can print?</legend>
+<pre class="java"><code>volatile int count; // Shared field
+// On each worker
+count++;
+// After both joins, on main
+System.out.println(count);</code></pre>
+<label><input type="radio" name="thread-test-60" value="0"> Always 2</label><label><input type="radio" name="thread-test-60" value="1"> Always 1</label><label><input type="radio" name="thread-test-60" value="2"> 1 or 2</label><p class="quiz-review" hidden><strong></strong> The read and write of an increment can interleave. <a href="#thread-lifecycle">Review the topic</a></p></fieldset>
+<h3>Trace pools and Future results</h3>
+<fieldset data-correct="0"><legend>61. Which tasks get the two core workers first if all submissions arrive before any finishes?</legend>
+<label><input type="radio" name="thread-test-61" value="0"> Tasks 1 and 2</label><label><input type="radio" name="thread-test-61" value="1"> Tasks 3 and 4</label><label><input type="radio" name="thread-test-61" value="2"> Tasks 5 and 6</label><p class="quiz-review" hidden><strong></strong> With core size 2, submissions 1 and 2 start workers before queueing begins. <a href="#executor-admission-capacity-and-backpressure">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>62. Core size is 2, maximum is 4, and queue capacity is 2. Which submissions initially wait if seven arrive before any finishes?</legend>
+<label><input type="radio" name="thread-test-62" value="0"> 6 and 7</label><label><input type="radio" name="thread-test-62" value="1"> 3 and 4</label><label><input type="radio" name="thread-test-62" value="2"> 5 and 6</label><p class="quiz-review" hidden><strong></strong> The queue fills after the two core workers start and before extra workers are added. <a href="#executor-admission-capacity-and-backpressure">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>63. What prints on normal completion?</legend>
+<pre class="java"><code>Future&lt;Integer&gt; result = pool.submit(() -&gt; 20 + 5);
+System.out.println(result.get());</code></pre>
+<label><input type="radio" name="thread-test-63" value="0"> null</label><label><input type="radio" name="thread-test-63" value="1"> A Future object</label><label><input type="radio" name="thread-test-63" value="2"> 25</label><p class="quiz-review" hidden><strong></strong> get() retrieves the value returned by the Callable. <a href="#executor-admission-capacity-and-backpressure">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>64. What prints on normal completion?</legend>
+<pre class="java"><code>Future&lt;?&gt; done = pool.submit(() -&gt; {
+    System.out.println("work");
+});
+System.out.println(done.get());</code></pre>
+<label><input type="radio" name="thread-test-64" value="0"> work → null</label><label><input type="radio" name="thread-test-64" value="1"> null → work</label><label><input type="radio" name="thread-test-64" value="2"> work → true</label><p class="quiz-review" hidden><strong></strong> A successful Runnable submission returns null through get(). <a href="#executor-admission-capacity-and-backpressure">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>65. Which line order is guaranteed when the task succeeds?</legend>
+<pre class="java"><code>Future&lt;?&gt; done = pool.submit(() -&gt; System.out.println("A"));
+done.get();
+System.out.println("B");</code></pre>
+<label><input type="radio" name="thread-test-65" value="0"> Either order</label><label><input type="radio" name="thread-test-65" value="1"> A → B</label><label><input type="radio" name="thread-test-65" value="2"> B → A</label><p class="quiz-review" hidden><strong></strong> get() returns after the task finishes. <a href="#executor-admission-capacity-and-backpressure">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>66. What happens to work still queued after shutdownNow() removes it?</legend>
+<label><input type="radio" name="thread-test-66" value="0"> It runs normally</label><label><input type="radio" name="thread-test-66" value="1"> It moves into a second worker pool</label><label><input type="radio" name="thread-test-66" value="2"> It is returned to the caller in a list</label><p class="quiz-review" hidden><strong></strong> The returned list contains tasks that were awaiting execution. <a href="#executor-admission-capacity-and-backpressure">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>67. What does awaitTermination() returning false mean?</legend>
+<label><input type="radio" name="thread-test-67" value="0"> The wait expired before the executor terminated</label><label><input type="radio" name="thread-test-67" value="1"> Every task finished successfully</label><label><input type="radio" name="thread-test-67" value="2"> The executor restarted</label><p class="quiz-review" hidden><strong></strong> A false result indicates the timeout elapsed before termination. <a href="#executor-admission-capacity-and-backpressure">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>68. What happens if an ordinary executor using AbortPolicy receives execute() after shutdown?</legend>
+<label><input type="radio" name="thread-test-68" value="0"> It waits for the pool to restart</label><label><input type="radio" name="thread-test-68" value="1"> It throws RejectedExecutionException</label><label><input type="radio" name="thread-test-68" value="2"> It runs the task on the caller</label><p class="quiz-review" hidden><strong></strong> Shutdown rejects new work, and AbortPolicy reports the rejection. <a href="#executor-admission-capacity-and-backpressure">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>69. Both workers in a two-worker fixed pool submit a child to the same pool and call get(). The children are queued. What can happen?</legend>
+<label><input type="radio" name="thread-test-69" value="0"> Both workers run their children inline automatically</label><label><input type="radio" name="thread-test-69" value="1"> get() creates two new workers</label><label><input type="radio" name="thread-test-69" value="2"> Both workers wait indefinitely for queued children</label><p class="quiz-review" hidden><strong></strong> The queued children need a free worker to start. <a href="#executor-admission-capacity-and-backpressure">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>70. What does a thread name prefix like payment- identify?</legend>
+<label><input type="radio" name="thread-test-70" value="0"> Which configured workers produced a log line</label><label><input type="radio" name="thread-test-70" value="1"> The queue capacity</label><label><input type="radio" name="thread-test-70" value="2"> Whether every task ran successfully</label><p class="quiz-review" hidden><strong></strong> Thread names help trace executor routing in logs. <a href="#executor-admission-capacity-and-backpressure">Review the topic</a></p></fieldset>
+<h3>Trace CompletableFuture and scheduled jobs</h3>
+<fieldset data-correct="1"><legend>71. What prints?</legend>
+<pre class="java"><code>CompletableFuture&lt;Integer&gt; result = CompletableFuture.completedFuture(10)
+        .thenApply(value -&gt; value * 2)
+        .thenApply(value -&gt; value + 1);
+System.out.println(result.join());</code></pre>
+<label><input type="radio" name="thread-test-71" value="0"> 20</label><label><input type="radio" name="thread-test-71" value="1"> 21</label><label><input type="radio" name="thread-test-71" value="2"> 22</label><p class="quiz-review" hidden><strong></strong> The stages transform 10 to 20 and then to 21. <a href="#scheduling-and-cancellation">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>72. What prints?</legend>
+<pre class="java"><code>CompletableFuture&lt;Integer&gt; tax = CompletableFuture.completedFuture(50);
+CompletableFuture&lt;Integer&gt; fee = CompletableFuture.completedFuture(100);
+System.out.println(tax.thenCombine(fee, Integer::sum).join());</code></pre>
+<label><input type="radio" name="thread-test-72" value="0"> 50</label><label><input type="radio" name="thread-test-72" value="1"> 100</label><label><input type="radio" name="thread-test-72" value="2"> 150</label><p class="quiz-review" hidden><strong></strong> thenCombine passes both results to Integer.sum. <a href="#scheduling-and-cancellation">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>73. What prints?</legend>
+<pre class="java"><code>CompletableFuture&lt;String&gt; result = CompletableFuture.completedFuture(7)
+        .thenCompose(id -&gt; CompletableFuture.completedFuture("order-" + id));
+System.out.println(result.join());</code></pre>
+<label><input type="radio" name="thread-test-73" value="0"> order-7</label><label><input type="radio" name="thread-test-73" value="1"> 7</label><label><input type="radio" name="thread-test-73" value="2"> A nested CompletableFuture object</label><p class="quiz-review" hidden><strong></strong> thenCompose follows the returned future and exposes its value. <a href="#scheduling-and-cancellation">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>74. What prints?</legend>
+<pre class="java"><code>CompletableFuture&lt;String&gt; result =
+        CompletableFuture.&lt;String&gt;failedFuture(new IllegalStateException())
+                .exceptionally(error -&gt; "fallback");
+System.out.println(result.join());</code></pre>
+<label><input type="radio" name="thread-test-74" value="0"> join() throws the original IllegalStateException</label><label><input type="radio" name="thread-test-74" value="1"> fallback</label><label><input type="radio" name="thread-test-74" value="2"> null</label><p class="quiz-review" hidden><strong></strong> The recovery stage supplies a normal result. <a href="#scheduling-and-cancellation">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>75. Which line order is guaranteed?</legend>
+<pre class="java"><code>CompletableFuture&lt;Void&gt; done =
+        CompletableFuture.runAsync(() -&gt; System.out.println("work"));
+done.join();
+System.out.println("done");</code></pre>
+<label><input type="radio" name="thread-test-75" value="0"> done → work</label><label><input type="radio" name="thread-test-75" value="1"> Either order</label><label><input type="radio" name="thread-test-75" value="2"> work → done</label><p class="quiz-review" hidden><strong></strong> The final print waits for the asynchronous action. <a href="#scheduling-and-cancellation">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>76. What is a possible start-time sequence with a one-second fixed delay and half-second task duration, ignoring overhead?</legend>
+<label><input type="radio" name="thread-test-76" value="0"> 0 s → 1.5 s → 3 s</label><label><input type="radio" name="thread-test-76" value="1"> 0 s → 1 s → 2 s</label><label><input type="radio" name="thread-test-76" value="2"> 0 s → 0.5 s → 1 s</label><p class="quiz-review" hidden><strong></strong> The next one-second delay starts at the end of the prior run. <a href="#scheduling-and-cancellation">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>77. What happens to later executions if a periodic task lets an exception escape?</legend>
+<label><input type="radio" name="thread-test-77" value="0"> The scheduler immediately retries the failed run</label><label><input type="radio" name="thread-test-77" value="1"> They are suppressed</label><label><input type="radio" name="thread-test-77" value="2"> The next one runs normally</label><p class="quiz-review" hidden><strong></strong> A failure ends that periodic registration. <a href="#scheduling-and-cancellation">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>78. With default ScheduledThreadPoolExecutor policies, what can happen after orderly shutdown?</legend>
+<label><input type="radio" name="thread-test-78" value="0"> All existing periodic jobs keep repeating</label><label><input type="radio" name="thread-test-78" value="1"> New tasks are accepted</label><label><input type="radio" name="thread-test-78" value="2"> A delayed one-time job can still run when due</label><p class="quiz-review" hidden><strong></strong> The default delayed-task policy allows existing one-time work to run. <a href="#scheduling-and-cancellation">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>79. Which setting cancels a one-time job whose delay has yet to expire when shutdown begins?</legend>
+<label><input type="radio" name="thread-test-79" value="0"> setExecuteExistingDelayedTasksAfterShutdownPolicy(false)</label><label><input type="radio" name="thread-test-79" value="1"> setContinueExistingPeriodicTasksAfterShutdownPolicy(true)</label><label><input type="radio" name="thread-test-79" value="2"> setExecuteExistingDelayedTasksAfterShutdownPolicy(true)</label><p class="quiz-review" hidden><strong></strong> The delayed-task policy controls those pending jobs. <a href="#scheduling-and-cancellation">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>80. What can close() do if a scheduler allows a periodic job to keep repeating after shutdown?</legend>
+<label><input type="radio" name="thread-test-80" value="0"> Create a replacement scheduler</label><label><input type="radio" name="thread-test-80" value="1"> Keep waiting until the periodic job stops</label><label><input type="radio" name="thread-test-80" value="2"> Return immediately in every case</label><p class="quiz-review" hidden><strong></strong> close() waits for executor termination in the normal case. <a href="#scheduling-and-cancellation">Review the topic</a></p></fieldset>
+<h3>Virtual threads and Spring in practice</h3>
+<fieldset data-correct="2"><legend>81. What prints on Java 21?</legend>
+<pre class="java"><code>Thread t = Thread.ofVirtual().unstarted(() -&gt; {});
+System.out.println(t.isVirtual() + " " + t.isDaemon());</code></pre>
+<label><input type="radio" name="thread-test-81" value="0"> true false</label><label><input type="radio" name="thread-test-81" value="1"> false true</label><label><input type="radio" name="thread-test-81" value="2"> true true</label><p class="quiz-review" hidden><strong></strong> Virtual threads are always daemon threads. <a href="#virtual-threads-and-scarce-resources">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>82. What prints on Java 21?</legend>
+<pre class="java"><code>Thread t = Thread.ofVirtual().unstarted(() -&gt; {});
+System.out.println(t.getName().isEmpty());</code></pre>
+<label><input type="radio" name="thread-test-82" value="0"> true</label><label><input type="radio" name="thread-test-82" value="1"> false</label><label><input type="radio" name="thread-test-82" value="2"> A thread ID</label><p class="quiz-review" hidden><strong></strong> A virtual thread created without a configured name has an empty name. <a href="#virtual-threads-and-scarce-resources">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>83. What lets one carrier make progress on another virtual thread during a supported socket wait?</legend>
+<label><input type="radio" name="thread-test-83" value="0"> The waiting thread drops its local variables</label><label><input type="radio" name="thread-test-83" value="1"> The waiting virtual thread can park and unmount</label><label><input type="radio" name="thread-test-83" value="2"> The JVM increases CPU clock speed</label><p class="quiz-review" hidden><strong></strong> The carrier is available while the waiting virtual thread is unmounted. <a href="#virtual-threads-and-scarce-resources">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>84. Which resource can be freed when a virtual thread unmounts on a database socket read?</legend>
+<label><input type="radio" name="thread-test-84" value="0"> The JDBC connection automatically</label><label><input type="radio" name="thread-test-84" value="1"> The database transaction automatically</label><label><input type="radio" name="thread-test-84" value="2"> The carrier thread</label><p class="quiz-review" hidden><strong></strong> Unmounting releases a Java execution resource. The database resources follow their own lifecycle. <a href="#virtual-threads-and-scarce-resources">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>85. Which setting limits accepted open TCP connections even if workers are idle?</legend>
+<label><input type="radio" name="thread-test-85" value="0"> server.tomcat.max-connections</label><label><input type="radio" name="thread-test-85" value="1"> server.tomcat.threads.max</label><label><input type="radio" name="thread-test-85" value="2"> server.tomcat.threads.min-spare</label><p class="quiz-review" hidden><strong></strong> Idle keep-alive connections still count toward the accepted connection limit. <a href="#virtual-threads-and-scarce-resources">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>86. When Tomcat reaches its connection limit, which setting requests an operating-system connection backlog size?</legend>
+<label><input type="radio" name="thread-test-86" value="0"> server.tomcat.keep-alive-timeout</label><label><input type="radio" name="thread-test-86" value="1"> server.tomcat.accept-count</label><label><input type="radio" name="thread-test-86" value="2"> server.tomcat.threads.max-queue-capacity</label><p class="quiz-review" hidden><strong></strong> The backlog is for incoming connections waiting to be accepted. <a href="#virtual-threads-and-scarce-resources">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>87. At steady state, an app completes 40 requests per second and each spends 0.25 seconds in the system on average. How many are in flight on average?</legend>
+<label><input type="radio" name="thread-test-87" value="0"> 40</label><label><input type="radio" name="thread-test-87" value="1"> 160</label><label><input type="radio" name="thread-test-87" value="2"> 10</label><p class="quiz-review" hidden><strong></strong> Little’s law multiplies throughput by average time in the system. <a href="#virtual-threads-and-scarce-resources">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>88. What does the name email-1 normally tell you in the named @Async example?</legend>
+<label><input type="radio" name="thread-test-88" value="0"> The email executor’s worker ran the method</label><label><input type="radio" name="thread-test-88" value="1"> Tomcat completed its first request</label><label><input type="radio" name="thread-test-88" value="2"> The method returned from the common pool</label><p class="quiz-review" hidden><strong></strong> The named executor set the email- prefix. <a href="#virtual-threads-and-scarce-resources">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>89. A proxied @Async method calls completedFuture(value) after computing value. What schedules that computation?</legend>
+<label><input type="radio" name="thread-test-89" value="0"> The caller’s join()</label><label><input type="radio" name="thread-test-89" value="1"> Spring’s async executor</label><label><input type="radio" name="thread-test-89" value="2"> completedFuture() itself</label><p class="quiz-review" hidden><strong></strong> The async proxy schedules the method body. completedFuture() wraps its result. <a href="#virtual-threads-and-scarce-resources">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>90. An @Async method calls CompletableFuture.supplyAsync(task) without an executor. On a typical Java 21 setup, where does the supplier run?</legend>
+<label><input type="radio" name="thread-test-90" value="0"> Always on Spring’s @Async worker</label><label><input type="radio" name="thread-test-90" value="1"> Always on the Tomcat caller</label><label><input type="radio" name="thread-test-90" value="2"> The common ForkJoinPool</label><p class="quiz-review" hidden><strong></strong> The supplier is a separate submission using CompletableFuture’s default async executor. <a href="#virtual-threads-and-scarce-resources">Review the topic</a></p></fieldset>
+<h3>ForkJoinPool and work stealing</h3>
+<fieldset data-correct="0"><legend>91. Which class does ForkJoinPool directly extend?</legend>
+<label><input type="radio" name="thread-test-91" value="0"> AbstractExecutorService</label><label><input type="radio" name="thread-test-91" value="1"> ThreadPoolExecutor</label><label><input type="radio" name="thread-test-91" value="2"> ForkJoinTask</label><p class="quiz-review" hidden><strong></strong> ForkJoinPool inherits the executor-service contract through AbstractExecutorService. <a href="#fork-join-pool">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>92. What does ForkJoinTask.adapt(() -&gt; 50) do?</legend>
+<label><input type="radio" name="thread-test-92" value="0"> Creates a new pool worker</label><label><input type="radio" name="thread-test-92" value="1"> Wraps a value-producing lambda as a ForkJoinTask</label><label><input type="radio" name="thread-test-92" value="2"> Immediately prints 50</label><p class="quiz-review" hidden><strong></strong> adapt() creates a task object. Scheduling is a separate step. <a href="#fork-join-pool">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>93. A pool worker calls child.fork(). Where does the child first become available?</legend>
+<label><input type="radio" name="thread-test-93" value="0"> A new dedicated OS thread</label><label><input type="radio" name="thread-test-93" value="1"> Tomcat’s connection backlog</label><label><input type="radio" name="thread-test-93" value="2"> That worker’s local deque</label><p class="quiz-review" hidden><strong></strong> A fork within a worker places the child on that worker’s deque. <a href="#fork-join-pool">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>94. In the default mode, which end does a thief take from compared with the owner’s usual local end?</legend>
+<label><input type="radio" name="thread-test-94" value="0"> The opposite end, where older tasks wait</label><label><input type="radio" name="thread-test-94" value="1"> The same end, where newer tasks wait</label><label><input type="radio" name="thread-test-94" value="2"> Neither end, because running code is stolen</label><p class="quiz-review" hidden><strong></strong> A thief takes queued work from the opposite end. <a href="#fork-join-pool">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>95. The only worker forks a child and joins it while it is still waiting locally. What can happen?</legend>
+<label><input type="radio" name="thread-test-95" value="0"> join() always cancels the child</label><label><input type="radio" name="thread-test-95" value="1"> The worker can run the child itself</label><label><input type="radio" name="thread-test-95" value="2"> It must wait for a second worker to exist</label><p class="quiz-review" hidden><strong></strong> A fork/join worker can execute its locally queued child to complete the join. <a href="#fork-join-pool">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>96. What is the final total, regardless of which worker runs tax?</legend>
+<pre class="java"><code>// Inside a ForkJoinPool worker
+ForkJoinTask&lt;Integer&gt; tax = ForkJoinTask.adapt(() -&gt; 50);
+tax.fork();
+int fee = 100;
+System.out.println(1_000 + fee + tax.join());</code></pre>
+<label><input type="radio" name="thread-test-96" value="0"> 1100</label><label><input type="radio" name="thread-test-96" value="1"> 1050</label><label><input type="radio" name="thread-test-96" value="2"> 1150</label><p class="quiz-review" hidden><strong></strong> join() supplies the tax result before the total prints. <a href="#fork-join-pool">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>97. Which operation runs directly on the parent’s worker in this snippet?</legend>
+<pre class="java"><code>// Inside the parent task
+morningTask.fork();
+int evening = countFailures(eveningBatch);
+return morningTask.join() + evening;</code></pre>
+<label><input type="radio" name="thread-test-97" value="0"> The evening count</label><label><input type="radio" name="thread-test-97" value="1"> The morning count is always direct</label><label><input type="radio" name="thread-test-97" value="2"> Both counts must run on different workers</label><p class="quiz-review" hidden><strong></strong> The evening count is an ordinary method call. <a href="#fork-join-pool">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>98. Which is a good ForkJoinPool use case?</legend>
+<label><input type="radio" name="thread-test-98" value="0"> Keeping a database connection open between requests</label><label><input type="radio" name="thread-test-98" value="1"> Counting failures across large in-memory batches</label><label><input type="radio" name="thread-test-98" value="2"> Holding many workers on blocking HTTP calls</label><p class="quiz-review" hidden><strong></strong> Fork/Join can distribute independent CPU work and combine the results. <a href="#fork-join-pool">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>99. A recursive sum task receives two elements and its direct-computation threshold is two. What should it do?</legend>
+<label><input type="radio" name="thread-test-99" value="0"> Fork into single-element tasks anyway</label><label><input type="radio" name="thread-test-99" value="1"> Wait for a second worker before starting</label><label><input type="radio" name="thread-test-99" value="2"> Sum directly without forking</label><p class="quiz-review" hidden><strong></strong> The threshold is the condition that stops the split. <a href="#fork-join-pool">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>100. Which scenario can still deadlock a ForkJoinPool?</legend>
+<label><input type="radio" name="thread-test-100" value="0"> A child waits for its parent while the parent joins that child</label><label><input type="radio" name="thread-test-100" value="1"> A worker finishes a direct local calculation</label><label><input type="radio" name="thread-test-100" value="2"> An idle worker takes a waiting task from another worker</label><p class="quiz-review" hidden><strong></strong> A circular dependency prevents either task from completing. <a href="#fork-join-pool">Review the topic</a></p></fieldset>
 <button type="submit">Check answers</button>
 <button type="reset">Reset test</button>
 <p role="status"></p>
