@@ -3911,7 +3911,7 @@ Named: payment-worker-2</code></pre>
 <ul>
 <li><code>VirtualThread[#23]/runnable@ForkJoinPool-1-worker-1</code>: virtual thread #23 is running on the carrier <code>ForkJoinPool-1-worker-1</code>.</li>
 <li><code>daemon? true</code>: virtual threads are always daemon threads. The JVM does not wait for them, so <code>main</code> must wait (here with <code>join()</code> and by closing the executor).</li>
-<li><code>name: ''</code>: a virtual thread has no name unless you give it one with a factory.</li>
+<li><code>name: ''</code> appears because virtual threads are unnamed by default, so <code>getName()</code> returns an empty string. The example’s factory explicitly assigns <code>payment-worker-1</code> and <code>payment-worker-2</code>.</li>
 </ul>
 </div>
 
