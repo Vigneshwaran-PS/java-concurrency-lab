@@ -4336,7 +4336,7 @@ server.tomcat.accept-count=25</code></pre>
 <tbody>
 <tr><th scope="row"><code>threads.max=20</code></th><td>Tomcat can use up to 20 platform workers for requests (default 200). If all 20 are busy, an incoming request on an accepted connection can wait in the worker queue, space permitting. A worker waiting for a blocking database call is still occupied.</td></tr>
 <tr><th scope="row"><code>threads.min-spare=4</code></th><td>Tomcat keeps at least 4 workers in the pool, even during quiet periods (default 10). All 4 can handle requests. If more workers are needed, the pool can grow up to 20.</td></tr>
-<tr><th scope="row"><code>max-connections=100</code></th><td>Tomcat can have up to 100 accepted client connections open at a time. An idle keep-alive connection still counts toward the 100 while it waits for the client to send another request. It can stay open without occupying a request worker.</td></tr>
+<tr><th scope="row"><code>max-connections=100</code></th><td>Tomcat can have up to 100 accepted client connections open at a time in this example. The Spring Boot default is 8,192. An idle keep-alive connection still counts toward the 100 while it waits for the client to send another request. It can stay open without occupying a request worker.</td></tr>
 <tr><th scope="row"><code>accept-count=25</code></th><td>When Tomcat reaches its connection limit, additional incoming connections can wait in the operating system’s connection backlog. The value 25 is the backlog size Tomcat requests from the OS. If that backlog fills, a new connection can time out or be refused.</td></tr>
 </tbody>
 </table>
