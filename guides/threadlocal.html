@@ -9,6 +9,11 @@ MDC propagation across @Async</h1>
 </ol></li>
 </ul>
 
+<h2 id="why-use-request-context">Why use request context?</h2>
+<p>Suppose a request comes in to place an order. <code>OrderController.placeOrder()</code> calls <code>OrderService.createOrder()</code>, which calls <code>StockService.reserve()</code>. Deep in that call chain, <code>InventoryClient.reserve()</code> sends an HTTP request to the inventory microservice.</p>
+<p>If the inventory API is designed to accept the caller’s access token, the HTTP client needs that token. One option is to pass it as a parameter from the controller through every method in between, even though only the client uses it. This is sometimes called <strong>parameter drilling</strong>.</p>
+<p><strong>Request context lets code on the same thread look up request-wide information where it needs it.</strong> For example, a request handler can read <code>Location-ID</code> once, store it in a <code>ThreadLocal</code>, and let a deeper method read it without adding it to every method signature. Likewise, logging code can read a request ID from MDC. Clear custom thread-local values in <code>finally</code> so a reused worker starts the next request with clean state.</p>
+<p>For the token example, use Spring Security’s authentication context and explicit outbound authorization configured for that downstream service. Keep access tokens out of MDC and logs. When work moves to an <code>@Async</code> worker, the request thread’s context does not follow automatically. Pass the specific values the task needs, such as a location ID, or configure propagation for the context you intend to carry.</p>
 <h2 id="part-1-threadlocal-in-plain-java">Part 1: ThreadLocal in plain Java</h2>
 <ul>
 <li><strong>ThreadLocal</strong> = Stores a separate value for each calling thread.</li>
