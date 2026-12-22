@@ -24,6 +24,7 @@ ERROR [trackId=req-101] Inventory update failed</code></pre>
 </ul>
 <p>In this example, the inventory error is where the flow stopped, before payment. The tracking ID identifies this API request. The order ID identifies the order itself.</p>
 <p>The guide shows how MDC makes that ID available to logging code on the request thread, why the value needs to be cleared when the request finishes, and how a <code>TaskDecorator</code> can carry it to an <code>@Async</code> worker.</p>
+<p><strong>What can go in MDC?</strong> In this example, <code>trackId</code> is a key we chose, and <code>req-101</code> is a sample value. Your app can use its own request ID format, generate a UUID, or log a trace ID supplied by your tracing library. MDC can hold several values at once. For example, you can store <code>orderId=ORD-123</code> alongside the tracking ID and include both in your log format.</p>
 <h2 id="why-use-request-context">Why use request context?</h2>
 <p>Suppose a request comes in to place an order. <code>OrderController.placeOrder()</code> calls <code>OrderService.createOrder()</code>, which calls <code>StockService.reserve()</code>. Deep in that call chain, <code>InventoryClient.reserve()</code> sends an HTTP request to the inventory microservice.</p>
 <p>If the inventory API is designed to accept the caller’s access token, the HTTP client needs that token. One option is to pass it as a parameter from the controller through every method in between, even though only the client uses it. This is sometimes called <strong>parameter drilling</strong>.</p>
