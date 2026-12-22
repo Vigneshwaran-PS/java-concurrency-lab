@@ -78,10 +78,10 @@ INFO  [traceId=req-101] Payment taken</code></pre>
 <h3 id="mdc-without-parameter-drilling">This is where MDC helps</h3>
 <ol>
 <li><strong>MDC</strong> stands for Mapped Diagnostic Context. <code>MDC</code> is a class from the SLF4J logging library, in the <code>org.slf4j</code> package.</li>
-<li><strong>Put.</strong> Before calling the services, the controller calls <code>MDC.put("traceId", "req-101")</code> to save the tracking ID.</li>
+<li><strong>Put.</strong> Call <code>MDC.put("traceId", "req-101")</code> where tracking should begin. Use a request filter for logs before the controller, the controller for one endpoint, or a job’s entry point for background work.</li>
 <li><strong>Get.</strong> <code>MDC.get("traceId")</code> returns the ID saved on the current thread, or <code>null</code> if it is missing. In Logback, MDC values are stored in a map backed by <code>ThreadLocal</code>, so each thread has its own map.</li>
 <li><strong>Print.</strong> A service calls <code>log.info(...)</code>. The Logback pattern <code>%X{traceId}</code> adds the ID to the log line automatically.</li>
-<li><strong>Remove.</strong> The controller calls <code>MDC.remove("traceId")</code> in <code>finally</code>, so the next request on that thread doesn’t pick up the old ID.</li>
+<li><strong>Remove.</strong> The code that sets the ID clears it in <code>finally</code> when its work ends. Use <code>MDC.remove("traceId")</code> if there was no previous value, or restore the previous value if this scope temporarily replaced it.</li>
 </ol>
 <h4>Example. Set MDC in the controller</h4>
 <p>For one endpoint, the controller can set the ID before calling the services. This uses the same order flow as the manual example.</p>
