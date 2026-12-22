@@ -11,12 +11,17 @@ MDC propagation across @Async</h1>
 
 <h2 id="trace-a-failed-order">How do we trace a failed order?</h2>
 <p>One restaurant API request creates the order and its items, creates a kitchen order ticket (KOT), sends an email, updates inventory, and takes payment. If the request fails, you want to see which steps finished and where it stopped. With many orders being processed at once, their log lines can appear mixed together.</p>
-<p>Give each request a unique <strong>tracking ID</strong>, such as <code>req-101</code>. Store it in <strong>MDC (Mapped Diagnostic Context)</strong>, a place to keep named values for your logs. In Java, this example uses SLF4J’s <code>org.slf4j.MDC</code> class. <code>MDC.put("trackId", "req-101")</code> stores the ID on the current thread, and a log pattern with <code>%X{trackId}</code> prints it. Then search the logs once for <code>req-101</code> to see the lines for that request across the different methods.</p>
+<p>Give this request a tracking ID, such as <code>req-101</code>. Put that same ID on each log line for the request. Now you can search for <code>req-101</code> to see what happened to this order from start to failure.</p>
 <pre><code>INFO  [trackId=req-101] Order ORD-123 created
 INFO  [trackId=req-101] Order items created
 INFO  [trackId=req-101] Kitchen ticket created
 INFO  [trackId=req-101] Confirmation email sent
 ERROR [trackId=req-101] Inventory update failed</code></pre>
+<p><strong>MDC stands for Mapped Diagnostic Context.</strong> It lets you set the tracking ID once on the request thread. Your logger can then print it on each line from that thread.</p>
+<ul>
+<li>In Java, use SLF4J’s <code>org.slf4j.MDC</code> class. <code>MDC.put("trackId", "req-101")</code> saves the ID under the name <code>trackId</code>.</li>
+<li>In the log format, <code>%X{trackId}</code> tells the logger to print that saved value.</li>
+</ul>
 <p>In this example, the inventory error is where the flow stopped, before payment. The tracking ID identifies this API request. The order ID identifies the order itself.</p>
 <p>The guide shows how MDC makes that ID available to logging code on the request thread, why the value needs to be cleared when the request finishes, and how a <code>TaskDecorator</code> can carry it to an <code>@Async</code> worker.</p>
 <h2 id="why-use-request-context">Why use request context?</h2>
