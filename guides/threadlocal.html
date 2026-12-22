@@ -118,7 +118,7 @@ INFO  [traceId=req-101] Kitchen ticket created
 INFO  [traceId=req-101] Confirmation email sent
 ERROR [traceId=req-101] Inventory update failed</code></pre>
 <p><code>traceId</code> is the key for this example, and <code>req-101</code> is a sample request ID. Your app can use a UUID or a trace ID from its tracing library. MDC can hold other fields too, such as <code>orderId</code> once the order is created. The <a href="#async-runs-on-another-thread"><code>@Async</code> walkthrough</a> shows what changes when the work moves to another thread.</p>
-<h2 id="why-use-request-context">Why use request context?</h2>
+<h2 id="why-use-request-context">Spring’s ThreadLocal example: RequestContextHolder</h2>
 <p>Suppose <code>OrderController</code> calls <code>OrderService</code>, which calls <code>StockService</code>, which calls <code>InventoryClient</code>. If the inventory API is configured to accept the caller’s access token, only <code>InventoryClient</code> needs that token for the outgoing HTTP call. Passing the token as an argument through the other methods is another example of parameter drilling.</p>
 <p>Request context helps deeper code look up information from the current request. For authentication, use Spring Security’s authentication context and the downstream client’s authorization configuration. Keep access tokens out of MDC and logs.</p>
 <h3 id="spring-request-context-holder">How Spring finds the current HTTP request</h3>
