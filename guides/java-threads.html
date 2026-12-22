@@ -5000,15 +5000,8 @@ class PaymentPoolController {
                 &quot;completed&quot;, pool.getCompletedTaskCount());
     }
 }</code></pre>
-<p>Send seven requests at once, then read the pool:</p>
-<pre class="bash"><code>for id in 1 2 3 4 5 6 7; do
-  curl -sS -w &#39; HTTP %{http_code}\n&#39; &quot;http://localhost:8080/lab/payments/$id&quot; &amp;
-done
-sleep 1
-curl -sS http://localhost:8080/lab/payment-pool
-wait</code></pre>
 <ul>
-<li>If all seven requests arrive before any task finishes: four run, two queue, one gets 503 (as in the run above).</li>
+<li>If all seven requests arrive before any task finishes: four run, two queue, one gets 503.</li>
 <li>Which ID is rejected and the completion order can vary.</li>
 <li><code>/lab/payment-pool</code> shows one snapshot of workers, active, queued and completed.</li>
 <li><code>setWaitForTasksToCompleteOnShutdown(true)</code> and <code>setAwaitTerminationSeconds(15)</code>: on app shutdown, accepted payments get up to 15 s to finish.</li>
