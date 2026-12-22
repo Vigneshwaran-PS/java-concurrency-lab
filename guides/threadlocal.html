@@ -75,8 +75,8 @@ ERROR [traceId=req-101] Inventory update failed</code></pre>
 <pre><code>INFO  [traceId=req-101] Inventory updated
 INFO  [traceId=req-101] Payment taken</code></pre>
 <p>In both runs, every service gets <code>traceId</code> as a method argument and includes it in its log call.</p>
-<h3 id="mdc-without-parameter-drilling">Let MDC add the ID to each log line</h3>
-<p><strong>MDC (Mapped Diagnostic Context)</strong> provides named values for logs, such as a tracking ID or order ID. Use SLF4J’s <code>org.slf4j.MDC</code> class. With Logback, the logging implementation keeps those values in a map backed by <code>ThreadLocal</code>, so each request thread can have its own values. See <a href="https://logback.qos.ch/apidocs/src-html/ch.qos.logback.classic/ch/qos/logback/classic/util/LogbackMDCAdapter.html">Logback’s MDC implementation</a>.</p>
+<h3 id="mdc-without-parameter-drilling">This is where MDC helps</h3>
+<p><strong>MDC stands for Mapped Diagnostic Context.</strong> Set the tracking ID once on the request thread, and your log format can include it on every line from that thread. Use SLF4J’s <code>org.slf4j.MDC</code> class. With Logback, the logging implementation keeps those values in a map backed by <code>ThreadLocal</code>, so each request thread can have its own values. See <a href="https://logback.qos.ch/apidocs/src-html/ch.qos.logback.classic/ch/qos/logback/classic/util/LogbackMDCAdapter.html">Logback’s MDC implementation</a>.</p>
 <ol>
 <li>At request entry, call <code>MDC.put("traceId", "req-101")</code>.</li>
 <li>In the service, call <code>log.info("Order items created")</code>. The service can leave <code>traceId</code> out of the method signature and log call.</li>
