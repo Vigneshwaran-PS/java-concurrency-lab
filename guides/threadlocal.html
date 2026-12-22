@@ -359,6 +359,27 @@ Main: User A</code></pre>
 <li>Tomcat reuses the thread, so the filter must clear what it set, in <code>finally</code>.</li>
 </ul></div>
 
+<h3 id="spring-request-context-holder">How Spring finds the current HTTP request</h3>
+<p>The incoming <code>Location-ID</code> header belongs to <code>HttpServletRequest</code>. If your controller or filter already receives the request, read it directly with <code>request.getHeader("Location-ID")</code>.</p>
+<p>During Spring MVC request handling, <code>DispatcherServlet</code> binds <code>RequestAttributes</code> to the current thread. <code>RequestContextHolder</code> lets code on that thread look up the current request. Your custom <code>RequestContext</code> stores the extracted location ID separately.</p>
+<pre class="java"><code>import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+// Inside synchronous Spring MVC request handling
+ServletRequestAttributes attributes =
+        (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
+String locationId = attributes.getRequest().getHeader("Location-ID");</code></pre>
+<h4>Does this work inside an @Async method?</h4>
+<p>An <code>@Async</code> worker does not automatically inherit Spring’s request context. With no request context bound on that worker, <code>getRequestAttributes()</code> returns <code>null</code> and <code>currentRequestAttributes()</code> throws <code>IllegalStateException</code>. If the async method only needs the location ID, read it on the request thread and pass the string to the async service.</p>
+<pre class="java"><code>// In the controller
+reportService.generate(request.getHeader("Location-ID"));
+
+// In a separate Spring-managed service bean
+@Async
+public void generate(String locationId) {
+    System.out.println("Generating report for location " + locationId);
+}</code></pre>
+<p>See <a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/context/request/RequestContextHolder.html">Spring’s RequestContextHolder documentation</a> and <a href="#async-runs-on-another-thread">the async thread walkthrough</a>.</p>
 <h2 id="mdc-for-correlated-logs">MDC for correlated logs</h2>
 <ul>
 <li><strong>MDC</strong> = Stores logging fields for the current thread.</li>
