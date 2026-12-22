@@ -4226,6 +4226,14 @@ public class PinningDemo {
 <li>Virtual threads are daemon threads with no name by default.</li>
 </ul></div>
 <h2 id="configure-tomcats-request-threads">Tomcat request threads and Little’s law</h2>
+<h3 id="which-thread-handles-an-http-request">Which thread handles an HTTP request?</h3>
+<p>In a Spring Boot app using Spring MVC and embedded Tomcat, <strong>Tomcat assigns an available worker from its pool to each synchronous request</strong>. By default, that worker is a Java <strong>platform thread</strong> backed by an OS thread. A typical name is <code>http-nio-8080-exec-1</code>. The name can vary with the connector and executor configuration.</p>
+<p>For example, that worker can handle <code>GET /orders/123</code>, run the controller and its synchronous service calls, and stay occupied while a database query is pending. When request processing finishes, the worker goes back to the pool and can handle another request.</p>
+<p>With Java 21 or later and <code>spring.threads.virtual.enabled=true</code> on a Spring Boot version that supports it, embedded Tomcat can use a fresh <strong>virtual thread</strong> for each request-processing task. A typical name in this configuration is <code>tomcat-handler-0</code>. Check the actual thread from inside a controller method on Java 21 or later.</p>
+<pre class="java"><code>Thread requestThread = Thread.currentThread();
+System.out.println("Thread: " + requestThread.getName());
+System.out.println("Virtual: " + requestThread.isVirtual());</code></pre>
+
 <ul>
 <li><strong>Tomcat</strong> = Runs incoming Spring MVC requests on request threads.</li>
 <li><strong>Platform-thread mode</strong> = Each ongoing synchronous request occupies a worker until it returns.</li>
