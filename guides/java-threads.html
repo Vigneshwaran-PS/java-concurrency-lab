@@ -4529,63 +4529,88 @@ public class RequestLimitFilter implements Filter {
 <div class="example">
 <h4 id="example-plain-async-default-executor">Example: Plain @Async, with and without virtual threads</h4>
 <p><strong>Question:</strong> A Spring Boot app calls two <code>@Async</code> methods with no executor name. Which executor and which threads run them? What changes when <code>spring.threads.virtual.enabled=true</code>?</p>
-<pre class="java"><code>import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
+<p>Put these three files in the same <code>demo.async</code> package. The application enables async support, the service holds the async methods, and the runner calls them after startup.</p>
+<p class="label">AsyncDefaultDemo.java</p>
+<pre class="java"><code>package demo.async;
 
-import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.context.annotation.Bean;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.EnableAsync;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.stereotype.Service;
 
 @SpringBootApplication
 @EnableAsync
 public class AsyncDefaultDemo {
-
     public static void main(String[] args) {
         SpringApplication.run(AsyncDefaultDemo.class, args);
     }
+}</code></pre>
+<p class="label">ReportService.java</p>
+<pre class="java"><code>package demo.async;
 
-    @Service
-    static class ReportService {
-        @Async                                   // no executor name
-        public void sendEmail() {
-            sleep(500);
-            System.out.println("sendEmail ran on:  " + describe());
-        }
+import java.util.concurrent.CompletableFuture;
 
-        @Async
-        public CompletableFuture&lt;String&gt; buildReport() {
-            return CompletableFuture.completedFuture(describe());
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+
+@Service
+public class ReportService {
+    @Async
+    public void sendEmail() {
+        try {
+            Thread.sleep(500);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
         }
+        System.out.println("sendEmail ran on:  " + describe());
     }
 
-    @Bean
-    CommandLineRunner run(ReportService service, Map&lt;String, Executor&gt; executors) {
-        return args -&gt; {
-            Executor e = executors.get("applicationTaskExecutor");
-            System.out.println("executor bean:     applicationTaskExecutor = " + e.getClass().getSimpleName());
-            if (e instanceof ThreadPoolTaskExecutor p)
-                System.out.println("pool settings:     core=" + p.getCorePoolSize() + " max=" + p.getMaxPoolSize() + " queue=" + p.getQueueCapacity());
-            System.out.println("caller thread:     " + describe());
-            service.sendEmail();                 // returns at once
-            System.out.println("after sendEmail(): caller did not wait");
-            System.out.println("buildReport ran on: " + service.buildReport().join());
-            Thread.sleep(800);                   // let sendEmail finish
-        };
+    @Async
+    public CompletableFuture&lt;String&gt; buildReport() {
+        return CompletableFuture.completedFuture(describe());
     }
 
     static String describe() {
-        Thread t = Thread.currentThread();
-        return (t.getName().isEmpty() ? t.toString() : t.getName()) + " (virtual=" + t.isVirtual() + ")";
+        Thread thread = Thread.currentThread();
+        return thread.getName() + " (virtual=" + thread.isVirtual() + ")";
+    }
+}</code></pre>
+<p class="label">AsyncDemoRunner.java</p>
+<pre class="java"><code>package demo.async;
+
+import java.util.concurrent.Executor;
+
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.stereotype.Component;
+
+@Component
+public class AsyncDemoRunner implements CommandLineRunner {
+    private final ReportService service;
+    private final Executor executor;
+
+    public AsyncDemoRunner(ReportService service,
+            @Qualifier("applicationTaskExecutor") Executor executor) {
+        this.service = service;
+        this.executor = executor;
     }
 
-    static void sleep(long ms) {
-        try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    @Override
+    public void run(String... args) throws InterruptedException {
+        System.out.println("executor bean:     applicationTaskExecutor = "
+                + executor.getClass().getSimpleName());
+        if (executor instanceof ThreadPoolTaskExecutor pool) {
+            System.out.println("pool settings:     core=" + pool.getCorePoolSize()
+                    + " max=" + pool.getMaxPoolSize()
+                    + " queue=" + pool.getQueueCapacity());
+        }
+
+        System.out.println("caller thread:     " + ReportService.describe());
+        service.sendEmail();
+        System.out.println("after sendEmail(): caller did not wait");
+        System.out.println("buildReport ran on: " + service.buildReport().join());
+        Thread.sleep(800); // Give the illustrative email task time to print.
     }
 }</code></pre>
 <p class="label">Output (Spring Boot 4.0.1, Java 21, run once with the flag off and once on)</p>
@@ -4605,14 +4630,14 @@ sendEmail ran on:  task-1 (virtual=true)</code></pre>
 <p class="label">Code explanation</p>
 <ul>
 <li><code>@SpringBootApplication @EnableAsync</code>: a Boot app with <code>@Async</code> support on. Boot creates the <code>applicationTaskExecutor</code> bean.</li>
-<li><code>sendEmail()</code> is <code>@Async</code> and returns <code>void</code>: the caller gets nothing back and cannot wait for it.</li>
+<li><code>sendEmail()</code> is <code>@Async</code> and returns <code>void</code>: the call returns without a future to join.</li>
 <li><code>buildReport()</code> is <code>@Async</code> and returns <code>CompletableFuture&lt;String&gt;</code>: the caller gets a future and can <code>join()</code> it (<a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture</a>).</li>
 <li>The <code>CommandLineRunner</code> runs on <code>main</code> after startup. It prints the executor's class and sizes, then calls both methods through the proxy.</li>
 <li><code>describe()</code> prints the current thread's name and whether it is virtual.</li>
 </ul>
 <p class="label">Why this output</p>
 <ul>
-<li><code>after sendEmail(): caller did not wait</code> prints before <code>sendEmail ran on</code>: the call returned at once and <code>task-1</code> ran it 500 ms later.</li>
+<li>In this run, <code>after sendEmail(): caller did not wait</code> prints before <code>sendEmail ran on</code>. The worker simulates the email task with a 500 ms delay. Thread scheduling can change the output order.</li>
 <li>Flag off: the executor is a <code>ThreadPoolTaskExecutor</code> with <code>core=8</code>, and max and queue are <code>2147483647</code> (<code>Integer.MAX_VALUE</code>, effectively unlimited). Threads are platform threads.</li>
 <li>Flag on: the same bean name is now a <code>SimpleAsyncTaskExecutor</code>, and <code>task-1</code>, <code>task-2</code> are virtual threads. The caller (<code>main</code>) is still a platform thread.</li>
 </ul>
