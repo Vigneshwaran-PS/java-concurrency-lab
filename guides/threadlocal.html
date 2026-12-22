@@ -40,9 +40,9 @@ ERROR [trackId=req-101] Inventory update failed</code></pre>
 <g fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#location-drill-arrow)"><path d="M170 106V129"/><path d="M170 190V213"/><path d="M510 106V129"/><path d="M510 190V213"/></g>
 <text x="340" y="292">All three methods run on the same request thread.</text>
 </g></svg>
-<figcaption>Both sides follow the same request. Only the way the tracking ID reaches the log changes.</figcaption>
+<figcaption>Two manual ways to get tracking ID <code>req-101</code> to StockService. The left passes it as a method argument. The right saves it in a plain <code>ThreadLocal</code> and reads it explicitly.</figcaption>
 </figure>
-<p>For logging, MDC does the lookup for you. Put <code>req-101</code> in MDC, and your log format can print it. Add the order ID too once the order exists. Clear the values when the request ends so the next request on that worker starts clean.</p>
+<p><strong>With MDC, the logger reads the tracking ID for you.</strong> Save <code>req-101</code> in MDC under the key <code>trackId</code>. Then <code>StockService</code> can call <code>log.info(...)</code>, and the log format prints the ID automatically. Add the order ID too once the order exists. Clear the values when the request ends so the next request on that worker starts clean.</p>
 <p>Spring MVC has its own <a href="#spring-request-context-holder"><code>RequestContextHolder</code></a> for accessing the current HTTP request. Later, the <a href="#async-runs-on-another-thread"><code>@Async</code> example</a> shows what changes when the work moves to a different thread.</p>
 <h2 id="part-1-threadlocal-in-plain-java">Part 1: ThreadLocal in plain Java</h2>
 <ul>
