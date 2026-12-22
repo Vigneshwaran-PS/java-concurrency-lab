@@ -76,13 +76,13 @@ ERROR [traceId=req-101] Inventory update failed</code></pre>
 INFO  [traceId=req-101] Payment taken</code></pre>
 <p>In both runs, every service gets <code>traceId</code> as a method argument and includes it in its log call.</p>
 <h3 id="mdc-without-parameter-drilling">This is where MDC helps</h3>
-<p><strong>MDC stands for Mapped Diagnostic Context.</strong> Set the tracking ID once on the request thread, and your log format can include it on every line from that thread. Use SLF4J’s <code>org.slf4j.MDC</code> class. With Logback, the logging implementation keeps those values in a map backed by <code>ThreadLocal</code>, so each request thread can have its own values. See <a href="https://logback.qos.ch/apidocs/src-html/ch.qos.logback.classic/ch/qos/logback/classic/util/LogbackMDCAdapter.html">Logback’s MDC implementation</a>.</p>
+<p><strong>MDC stands for Mapped Diagnostic Context.</strong> Here’s how the tracking ID goes from your Java code into a log line.</p>
 <ol>
-<li>At request entry, call <code>MDC.put("traceId", "req-101")</code>.</li>
-<li>In the service, call <code>log.info("Order items created")</code>. The service can leave <code>traceId</code> out of the method signature and log call.</li>
-<li>Configure the Logback pattern to include <code>[traceId=%X{traceId}]</code>. When Logback formats a log event, <code>%X{traceId}</code> fills in the value captured from MDC.</li>
-<li>When the request ends, call <code>MDC.remove("traceId")</code> in <code>finally</code> so the next request on that thread starts clean.</li>
+<li><strong>Save it from Java.</strong> <code>org.slf4j</code> is the package and <code>MDC</code> is the class. Write <code>import org.slf4j.MDC;</code> at the top of your Java file. Then <code>MDC.put("traceId", "req-101")</code> saves <code>req-101</code> under the key <code>traceId</code>.</li>
+<li><strong>Keep it with the current thread.</strong> SLF4J is the API your code calls. Logback is the logging backend in this example. It uses <code>ThreadLocal</code> to keep a separate map of MDC values for each thread. One request thread can have <code>traceId=req-101</code> while another has <code>traceId=req-102</code>. <a href="https://logback.qos.ch/apidocs/src-html/ch.qos.logback.classic/ch/qos/logback/classic/util/LogbackMDCAdapter.html">Logback’s MDC implementation</a></li>
+<li><strong>Print it using the log pattern.</strong> Your service calls <code>log.info("Order items created")</code>. The pattern <code>[traceId=%X{traceId}]</code> tells Logback to include the saved value, producing <code>INFO [traceId=req-101] Order items created</code>.</li>
 </ol>
+<p>Use <code>MDC.remove("traceId")</code> in <code>finally</code> so the next request on the same worker starts clean.</p>
 <h4>Example. Set MDC in the controller</h4>
 <p>For one endpoint, the controller can set the ID before calling the services. This uses the same order flow as the manual example.</p>
 <pre class="java"><code>import org.slf4j.MDC;
