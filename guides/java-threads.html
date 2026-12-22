@@ -4670,74 +4670,80 @@ sendEmail ran on:  mail-1 (virtual=false)</code></pre>
 <div class="example">
 <h4 id="example-async-proxy-self-call">Example: @Async through the proxy and from inside the bean</h4>
 <p><strong>Question:</strong> Which thread runs <code>send()</code> when another class calls it? And when a method of the same bean calls it?</p>
-<pre class="java"><code>import java.util.concurrent.CompletableFuture;
+<p>Run this as a separate Spring Boot Web example. Reuse <code>AsyncDefaultDemo.java</code> from the earlier example for <code>@EnableAsync</code>, and put these three files alongside it in <code>demo.async</code>.</p>
+<p class="label">EmailConfig.java</p>
+<pre class="java"><code>package demo.async;
 
-import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.scheduling.annotation.Async;
-import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
-public class AsyncProxyDemo {
-
-    @Configuration
-    @EnableAsync
-    static class Config {
-        @Bean("emailExecutor")
-        ThreadPoolTaskExecutor emailExecutor() {
-            var executor = new ThreadPoolTaskExecutor();
-            executor.setCorePoolSize(2);
-            executor.setThreadNamePrefix("email-");
-            return executor;
-        }
-
-        @Bean
-        EmailService emailService() {
-            return new EmailService();
-        }
-    }
-
-    static class EmailService {
-        @Async("emailExecutor")
-        public CompletableFuture&lt;String&gt; send() {
-            return CompletableFuture.completedFuture(Thread.currentThread().getName());
-        }
-
-        public String sendFromInside() throws Exception {
-            return send().get();          // self-call: no proxy in between
-        }
-    }
-
-    public static void main(String[] args) throws Exception {
-        try (var context = new AnnotationConfigApplicationContext(Config.class)) {
-            EmailService service = context.getBean(EmailService.class);
-            System.out.println("caller thread:      " + Thread.currentThread().getName());
-            System.out.println("service class:      " + service.getClass().getSimpleName());
-            System.out.println("call through proxy: " + service.send().get());
-            System.out.println("self-call:          " + service.sendFromInside());
-        }
+@Configuration
+public class EmailConfig {
+    @Bean
+    public ThreadPoolTaskExecutor emailExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setThreadNamePrefix("email-");
+        return executor;
     }
 }</code></pre>
-<p class="label">Output (Spring Framework 7.0.2, the version in Spring Boot 4.0.1)</p>
-<pre><code>caller thread:      main
-service class:      AsyncProxyDemo$EmailService$$SpringCGLIB$$0
-call through proxy: email-1
-self-call:          main</code></pre>
-<p class="label">Code explanation</p>
+<p class="label">EmailService.java</p>
+<pre class="java"><code>package demo.async;
+
+import java.util.concurrent.CompletableFuture;
+
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+
+@Service
+public class EmailService {
+    @Async("emailExecutor")
+    public CompletableFuture&lt;String&gt; send() {
+        return CompletableFuture.completedFuture(Thread.currentThread().getName());
+    }
+
+    public CompletableFuture&lt;String&gt; sendFromInside() {
+        return this.send();
+    }
+}</code></pre>
+<p class="label">EmailController.java</p>
+<pre class="java"><code>package demo.async;
+
+import java.util.concurrent.CompletableFuture;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class EmailController {
+    private final EmailService service;
+
+    public EmailController(EmailService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/email/through-proxy")
+    public CompletableFuture&lt;String&gt; throughProxy() {
+        return service.send();
+    }
+
+    @GetMapping("/email/self-call")
+    public CompletableFuture&lt;String&gt; selfCall() {
+        return service.sendFromInside();
+    }
+}</code></pre>
+<p class="label">Try both endpoints</p>
+<pre><code>curl http://localhost:8080/email/through-proxy
+# email-1
+
+curl http://localhost:8080/email/self-call
+# http-nio-8080-exec-2</code></pre>
 <ul>
-<li><code>@Configuration @EnableAsync</code>: Spring config with <code>@Async</code> support on.</li>
-<li><code>@Bean("emailExecutor")</code>: a <code>ThreadPoolTaskExecutor</code> with 2 core threads named <code>email-1</code>, <code>email-2</code>.</li>
-<li><code>@Async("emailExecutor")</code> on <code>send()</code>: run this method on that executor. It returns the thread name in a finished <code>CompletableFuture</code>.</li>
-<li><code>sendFromInside()</code> calls <code>send()</code> on <code>this</code>, the same object.</li>
-<li><code>main</code> starts the Spring context, gets the bean, and calls both methods.</li>
+<li><strong>Through the proxy.</strong> The controller calls <code>service.send()</code>. Spring submits <code>send()</code> to <code>emailExecutor</code>, and the response shows an <code>email-</code> worker.</li>
+<li><strong>Through a self-call.</strong> The controller calls <code>service.sendFromInside()</code>, which calls <code>this.send()</code> directly. That inner call stays on the Tomcat request thread because it bypasses the proxy.</li>
 </ul>
-<p class="label">Why this output</p>
-<ul>
-<li><code>EmailService$$SpringCGLIB$$0</code>: Spring did not inject the original object. It injected a <strong>proxy</strong>, a generated wrapper class around it.</li>
-<li><code>call through proxy: email-1</code>: the call went through the proxy, and the proxy handed it to <code>emailExecutor</code>.</li>
-<li><code>self-call: main</code>: inside the bean, <code>this.send()</code> skips the proxy, so <code>@Async</code> is ignored. It runs on the caller's thread.</li>
-</ul>
+<p>The responses show example thread names with virtual request threads disabled. The number at the end can vary.</p>
 </div>
 
 <div class="example">
