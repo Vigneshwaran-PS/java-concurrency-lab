@@ -3795,11 +3795,57 @@ Terminated: true</code></pre>
 <tr><th scope="row"><code>setContinueExistingPeriodicTasksAfterShutdownPolicy(boolean)</code></th><td><code>false</code>. Future fixed-rate and fixed-delay runs are canceled.</td><td>Set it to <code>true</code> to keep an existing periodic job running during a controlled shutdown. For example, keep publishing progress while another part of the application drains its work, then cancel the job through its <code>ScheduledFuture</code>.</td></tr>
 </tbody>
 </table>
-<pre class="java"><code>import java.util.concurrent.ScheduledThreadPoolExecutor;
+<h5 id="scheduler-shutdown-policies-example">Example. Skip a reminder and keep reporting progress</h5>
+<p>Schedule a reminder for one hour later and a progress report every second. Start shutdown immediately, then wait for three progress reports before closing the scheduler.</p>
+<pre class="java"><code>import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
-ScheduledThreadPoolExecutor scheduler = new ScheduledThreadPoolExecutor(1);
-scheduler.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
-scheduler.setContinueExistingPeriodicTasksAfterShutdownPolicy(true);</code></pre>
+public class SchedulerShutdownPoliciesDemo {
+    public static void main(String[] args) throws InterruptedException {
+        CountDownLatch runsAfterShutdown = new CountDownLatch(3);
+
+        try (ScheduledThreadPoolExecutor scheduler = new ScheduledThreadPoolExecutor(1)) {
+            scheduler.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+            scheduler.setContinueExistingPeriodicTasksAfterShutdownPolicy(true);
+
+            ScheduledFuture&lt;?&gt; reminder = scheduler.schedule(
+                    () -&gt; System.out.println("Reminder sent"), 1, TimeUnit.HOURS);
+
+            ScheduledFuture&lt;?&gt; progress = scheduler.scheduleAtFixedRate(() -&gt; {
+                if (scheduler.isShutdown() &amp;&amp; runsAfterShutdown.getCount() &gt; 0) {
+                    System.out.println("Progress ran after shutdown");
+                    runsAfterShutdown.countDown();
+                }
+            }, 1, 1, TimeUnit.SECONDS);
+
+            try {
+                scheduler.shutdown();
+                System.out.println("Reminder canceled: " + reminder.isCancelled());
+                boolean observed = runsAfterShutdown.await(10, TimeUnit.SECONDS);
+                System.out.println("Saw three runs after shutdown: " + observed);
+            } finally {
+                progress.cancel(false);
+            }
+        }
+
+        System.out.println("Scheduler closed");
+    }
+}</code></pre>
+<p class="label">Typical output</p>
+<pre><code>Reminder canceled: true
+Progress ran after shutdown
+Progress ran after shutdown
+Progress ran after shutdown
+Saw three runs after shutdown: true
+Scheduler closed</code></pre>
+<ol>
+<li><code>shutdown()</code> cancels the pending reminder because the delayed-task policy is <code>false</code>.</li>
+<li>The progress job keeps running because the periodic-task policy is <code>true</code>. It counts only runs that observe <code>isShutdown()</code> as <code>true</code>. The same policy applies to <code>scheduleWithFixedDelay()</code>.</li>
+<li><code>await()</code> lets <code>main</code> continue as soon as three runs are observed, or after a ten-second timeout. This waits for actual work instead of assuming a sleep was long enough.</li>
+<li><code>finally</code> cancels the progress job even if the wait times out or is interrupted. Then try-with-resources calls <code>close()</code> and waits for the scheduler to terminate.</li>
+</ol>
 <p>Both policies apply to orderly shutdown. New submissions are rejected once shutdown begins. If periodic work continues after shutdown, <code>close()</code> can keep waiting until that work stops. Arrange for the periodic task to be canceled before leaving the try block, or have another thread cancel it when shutdown work is done. See the <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ScheduledThreadPoolExecutor.html">Java API documentation</a>.</p>
 <h2 id="virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</h2>
 <p>A <strong>virtual thread is a lightweight Java thread</strong>, available as a standard feature since Java 21. Use it when a task spends much of its time waiting, such as an order handler waiting for a payment API.</p>
