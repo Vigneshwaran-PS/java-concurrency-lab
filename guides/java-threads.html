@@ -3785,6 +3785,22 @@ Waiting tasks removed: 3
 Terminated: true</code></pre>
 <p>The worker is running the long task when <code>main</code> calls <code>shutdownNow()</code>. The three scheduled jobs are still waiting, so all three appear in the returned list. The interruption message and the removal count can print in either order. Removing a queued task does not necessarily mark its <code>ScheduledFuture</code> canceled. If you still hold its future and need it to complete as canceled, call <code>cancel(false)</code> on it.</p>
 <p>A scheduler used for one block of work can also be closed with try-with-resources in Java 19 or later. See the <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ScheduledThreadPoolExecutor.html">Java API documentation</a> for the configurable shutdown policies.</p>
+<h4 id="scheduler-shutdown-policies">Configure what survives scheduler shutdown</h4>
+<p>The fixed-rate and fixed-delay demos use <code>Thread.sleep()</code> in <code>main</code> to leave the scheduler running for a few seconds. When <code>main</code> leaves the try-with-resources block, Java calls <code>close()</code>. That starts an orderly shutdown and waits for termination. With the defaults, an in-progress run can finish and future repeats are canceled.</p>
+<p>Use these settings on a <code>ScheduledThreadPoolExecutor</code> when some already-scheduled work needs a different shutdown behavior.</p>
+<table>
+<thead><tr><th scope="col">Method</th><th scope="col">Default</th><th scope="col">What changing it solves</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>setExecuteExistingDelayedTasksAfterShutdownPolicy(boolean)</code></th><td><code>true</code>. Pending one-time jobs can still run when due.</td><td>Set it to <code>false</code> to cancel one-time jobs whose delay has yet to expire. For example, skip a reminder due in one hour so closing the scheduler does not wait for it.</td></tr>
+<tr><th scope="row"><code>setContinueExistingPeriodicTasksAfterShutdownPolicy(boolean)</code></th><td><code>false</code>. Future fixed-rate and fixed-delay runs are canceled.</td><td>Set it to <code>true</code> to keep an existing periodic job running during a controlled shutdown. For example, keep publishing progress while another part of the application drains its work, then cancel the job through its <code>ScheduledFuture</code>.</td></tr>
+</tbody>
+</table>
+<pre class="java"><code>import java.util.concurrent.ScheduledThreadPoolExecutor;
+
+ScheduledThreadPoolExecutor scheduler = new ScheduledThreadPoolExecutor(1);
+scheduler.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+scheduler.setContinueExistingPeriodicTasksAfterShutdownPolicy(true);</code></pre>
+<p>Both policies apply to orderly shutdown. New submissions are rejected once shutdown begins. If periodic work continues after shutdown, <code>close()</code> can keep waiting until that work stops. Arrange for the periodic task to be canceled before leaving the try block, or have another thread cancel it when shutdown work is done. See the <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ScheduledThreadPoolExecutor.html">Java API documentation</a>.</p>
 <h2 id="virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</h2>
 <p>A <strong>virtual thread is a lightweight Java thread</strong>, available as a standard feature since Java 21. Use it when a task spends much of its time waiting, such as an order handler waiting for a payment API.</p>
 <p><strong>Virtual threads are always daemon threads.</strong> If only daemon threads remain, the JVM can exit even while virtual threads are still running.</p>
