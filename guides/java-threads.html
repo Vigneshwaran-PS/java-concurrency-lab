@@ -3799,6 +3799,7 @@ Terminated: true</code></pre>
 <tr><th scope="row">Unmount</th><td>The JVM saves the virtual thread’s execution state during a supported wait. The carrier can then run other work.</td></tr>
 <tr><th scope="row">Waits that can unmount</th><td>Waiting for a database query result, an HTTP API response, or a reply over a socket. The virtual thread can unmount and free its carrier during the wait when the underlying I/O supports unmounting.</td></tr>
 <tr><th scope="row">Work that keeps the carrier</th><td>While the virtual thread is adding numbers or looping through a list, it uses the carrier to run that code. A blocking native call or some filesystem operations can also keep it occupied.</td></tr>
+<tr><th scope="row">Pinning</th><td>A pinned virtual thread stays mounted while it waits, keeping its carrier occupied until the wait ends.</td></tr>
 <tr><th scope="row"><code>synchronized</code> and Java versions</th><td>In Java 21–23, blocking inside <code>synchronized</code> can pin the virtual thread to its carrier. Java 24 removes that source of pinning. Native code can still pin a virtual thread.</td></tr>
 <tr><th scope="row">Resume</th><td>When the virtual thread becomes ready, the scheduler mounts it again, possibly on another carrier. It continues where it paused.</td></tr>
 </tbody>
