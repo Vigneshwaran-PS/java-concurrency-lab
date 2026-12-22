@@ -83,6 +83,34 @@ INFO  [traceId=req-101] Payment taken</code></pre>
 <li>Configure the Logback pattern to include <code>[traceId=%X{traceId}]</code>. When Logback formats a log event, <code>%X{traceId}</code> fills in the value captured from MDC.</li>
 <li>When the request ends, call <code>MDC.remove("traceId")</code> in <code>finally</code> so the next request on that thread starts clean.</li>
 </ol>
+<h4>Example. Set MDC in the controller</h4>
+<p>For one endpoint, the controller can set the ID before calling the services. This uses the same order flow as the manual example.</p>
+<pre class="java"><code>import org.slf4j.MDC;
+
+// Inside OrderController
+@PostMapping("/orders")
+String placeOrder() {
+    MDC.put("traceId", "req-101"); // Fixed for this demo. Use a unique ID per request.
+    try {
+        String orderId = orderService.createOrder();
+        itemService.createItems(orderId);
+        kitchenService.createTicket(orderId);
+        emailService.sendConfirmation(orderId);
+        inventoryService.updateStock(orderId);
+        paymentService.takePayment(orderId);
+        return orderId;
+    } finally {
+        MDC.remove("traceId");
+    }
+}</code></pre>
+<p>Each service keeps the arguments it needs for its work. For example, <code>ItemService</code> still needs the order ID.</p>
+<pre class="java"><code>void createItems(String orderId) {
+    items.insertFor(orderId);
+    log.info("Order items created");
+}</code></pre>
+<p>In Spring Boot with Logback, put this pattern in <code>application.properties</code> to print the MDC value.</p>
+<pre class="properties"><code>logging.pattern.console=%-5level [traceId=%X{traceId}] %msg%n</code></pre>
+<p>The controller covers the synchronous work inside this method. A request filter is useful when you want the ID available across endpoints and earlier in request handling.</p>
 <p>Search the resulting logs for <code>req-101</code>. Here, inventory fails before payment runs.</p>
 <pre><code>INFO  [traceId=req-101] Order ORD-123 created
 INFO  [traceId=req-101] Order items created
