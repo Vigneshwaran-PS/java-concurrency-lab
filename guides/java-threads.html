@@ -3800,17 +3800,53 @@ Terminated: true</code></pre>
 <tr><th scope="row">Resume</th><td>When the virtual thread becomes ready, the scheduler mounts it again, possibly on another carrier. It continues where it paused.</td></tr>
 </tbody>
 </table>
-<figure id="virtual-thread-stack-diagram" style="margin:1.25rem auto;max-width:44rem">
-<figcaption style="font-weight:700;text-align:left">How four virtual threads share carriers</figcaption>
-<p>Assume 8 logical CPUs and 8 carriers. Each carrier is a platform thread backed by an OS thread. The OS schedules the carriers across the CPUs. This diagram follows Carriers 1–4.</p>
-<ol aria-label="Virtual thread workflow" style="list-style:none;margin:0;padding:0">
-<li style="margin:0"><div style="border:1px solid #b9cfd3;border-radius:.55rem;padding:.65rem .8rem"><strong>1. Mount</strong><p style="margin:.25rem 0 .55rem">Threads 1 and 2 start their reads.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.5rem"><div style="background:#e5efff;color:#17323b;padding:.55rem .65rem;border-radius:.4rem;overflow-wrap:anywhere"><strong>Carrier 1 → Virtual Thread 1</strong><div>Running <code>readReply()</code></div></div><div style="background:#e5efff;color:#17323b;padding:.55rem .65rem;border-radius:.4rem;overflow-wrap:anywhere"><strong>Carrier 2 → Virtual Thread 2</strong><div>Running <code>readReply()</code></div></div></div></div></li>
-<li style="margin:0"><div aria-hidden="true" style="text-align:center;font-size:1.3rem;line-height:1.3">↓</div><div style="border:1px solid #b9cfd3;border-radius:.55rem;padding:.65rem .8rem"><strong>2. Park and unmount</strong><p style="margin:.25rem 0 .55rem">Both reads must wait. The JVM saves the stacks on the heap and frees Carriers 1 and 2.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.5rem"><div style="background:#e5efff;color:#17323b;padding:.55rem .65rem;border-radius:.4rem;overflow-wrap:anywhere"><strong>Thread 1’s saved stack</strong><div><code>readReply()</code> · <code>socket = paymentSocket</code><br><code>payOrder()</code> · <code>orderId = 123</code></div></div><div style="background:#e5efff;color:#17323b;padding:.55rem .65rem;border-radius:.4rem;overflow-wrap:anywhere"><strong>Thread 2’s saved stack</strong><div><code>readReply()</code> · <code>socket = inventorySocket</code><br><code>checkStock()</code> · <code>itemId = 48</code></div></div></div></div></li>
-<li style="margin:0"><div aria-hidden="true" style="text-align:center;font-size:1.3rem;line-height:1.3">↓</div><div style="border:1px solid #b9cfd3;border-radius:.55rem;padding:.65rem .8rem"><strong>3. Reuse the carriers</strong><p style="margin:.25rem 0 .55rem">Threads 1 and 2 are still waiting. Threads 3 and 4 run on the freed carriers.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.5rem"><div style="background:#e3f4ea;color:#17323b;padding:.55rem .65rem;border-radius:.4rem;overflow-wrap:anywhere"><strong>Carrier 1 → Virtual Thread 3</strong><div><code>calculateTax()</code> · <code>rate = 5</code><br><code>buildBill()</code> · <code>orderId = 124</code></div></div><div style="background:#e3f4ea;color:#17323b;padding:.55rem .65rem;border-radius:.4rem;overflow-wrap:anywhere"><strong>Carrier 2 → Virtual Thread 4</strong><div><code>formatReceipt()</code> · <code>total = 200</code><br><code>createReceipt()</code> · <code>orderId = 125</code></div></div></div></div></li>
-<li style="margin:0"><div aria-hidden="true" style="text-align:center;font-size:1.3rem;line-height:1.3">↓</div><div style="border:1px solid #b9cfd3;border-radius:.55rem;padding:.65rem .8rem"><strong>4. Replies arrive</strong><p style="margin:.25rem 0">The I/O runtime makes Threads 1 and 2 runnable. Their stacks stay on the heap until they mount.</p></div></li>
-<li style="margin:0"><div aria-hidden="true" style="text-align:center;font-size:1.3rem;line-height:1.3">↓</div><div style="border:1px solid #b9cfd3;border-radius:.55rem;padding:.65rem .8rem"><strong>5. Remount and resume</strong><p style="margin:.25rem 0 .55rem">Carriers 1 and 2 are still busy, so free Carriers 3 and 4 can pick up Threads 1 and 2.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.5rem"><div style="background:#e5efff;color:#17323b;padding:.55rem .65rem;border-radius:.4rem;overflow-wrap:anywhere"><strong>Carrier 3 → Virtual Thread 1</strong><div>Resumes <code>readReply()</code> for <code>orderId = 123</code>.</div></div><div style="background:#e5efff;color:#17323b;padding:.55rem .65rem;border-radius:.4rem;overflow-wrap:anywhere"><strong>Carrier 4 → Virtual Thread 2</strong><div>Resumes <code>readReply()</code> for <code>itemId = 48</code>.</div></div></div></div></li>
-</ol>
-<p>The top line of each stack is the current method. Threads 1 and 2 resume with the same frames and local values. If all carriers are busy, runnable virtual threads wait for one to become free.</p>
+<figure id="virtual-thread-stack-diagram" class="vt-map">
+<style>
+.vt-map{margin:1.5rem 0;border:1px solid #abc5ca;border-radius:16px;padding:1rem;background:#f7fafb;color:#17333f}.vt-map figcaption{font-weight:700;font-size:1.2rem}.vt-map nav{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem}.vt-map button{font:inherit;color:inherit;border:1px solid #92b1b8;border-radius:6px;background:#fff;padding:.3rem .6rem;cursor:pointer}.vt-map button[aria-pressed=true]{background:#205952;color:#fff}.vt-map .layers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4rem}.vt-map .tile{padding:.5rem;text-align:center;border:1px solid #a6bce3;background:#e3edfc;border-radius:8px;overflow-wrap:anywhere}.vt-map .tile code{display:block;font-size:.78em}.vt-map .tile hr{margin:.25rem 0}.vt-map .green{background:#e4f2eb;border-color:#a4c7b5}.vt-map .purple{background:#efe8fa;border-color:#c2a9de}.vt-map .heap{background:#fff0d5;border-color:#ebc890;margin-top:.4rem}.vt-map .os,.vt-map [data-vt="0"]{background:#edf1f4;border-color:#bdcbd4}.vt-map [data-vt="3"],.vt-map [data-vt="4"]{background:#e4f2eb;border-color:#a4c7b5}.vt-map .arrow{font-size:.88em;text-align:center;margin:.22rem 0}.vt-map .boundary{border-top:2px dashed #a4b7bf;margin:.5rem 0}@media(max-width:650px){.vt-map .stacks{grid-template-columns:repeat(2,minmax(0,1fr))}.vt-map .tile{padding:.35rem;font-size:.84em}}
+</style>
+<figcaption>How virtual threads move between carriers</figcaption>
+<div class="vt-controls" style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.6rem"><button type="button" data-step="0" aria-pressed="true">1. Mount</button><button type="button" data-step="1" aria-pressed="false">2. Park and unmount</button><button type="button" data-step="2" aria-pressed="false">3. Reuse carriers</button><button type="button" data-step="3" aria-pressed="false">4. Replies arrive</button><button type="button" data-step="4" aria-pressed="false">5. Remount</button></div>
+<p class="vt-description" aria-live="polite">VT 1 and VT 2 start reading replies on carriers 1 and 2.</p>
+<strong>JVM · Virtual threads and their Java stack frames</strong>
+<div class="layers stacks"><div class="tile "><strong>VT 1</strong><code>readReply()</code><code>socket = paymentSocket</code><hr><code>payOrder()</code><code>orderId = 123</code></div><div class="tile "><strong>VT 2</strong><code>readReply()</code><code>socket = inventorySocket</code><hr><code>checkStock()</code><code>itemId = 48</code></div><div class="tile green"><strong>VT 3</strong><code>calculateTax()</code><code>rate = 5</code><hr><code>buildBill()</code><code>orderId = 124</code></div><div class="tile green"><strong>VT 4</strong><code>formatReceipt()</code><code>total = 200</code><hr><code>createReceipt()</code><code>orderId = 125</code></div></div>
+<div class="arrow">↓ Runnable virtual threads</div>
+<div class="tile purple"><strong>JVM virtual thread scheduler</strong></div>
+<div class="tile heap"><strong>Saved stacks on the heap</strong> · <span class="vt-saved">None in this step</span></div>
+<div class="arrow">↓ Mount on available carriers</div>
+<div class="layers"><div class="tile" data-vt="1"><strong>Carrier 1</strong><br><span>Runs VT 1</span></div><div class="tile" data-vt="2"><strong>Carrier 2</strong><br><span>Runs VT 2</span></div><div class="tile" data-vt="0"><strong>Carrier 3</strong><br><span>Free</span></div><div class="tile" data-vt="0"><strong>Carrier 4</strong><br><span>Free</span></div></div>
+<div class="arrow">↓ Each carrier is backed by one OS thread</div>
+<div class="boundary"></div>
+<div class="layers"><div class="tile os">OS thread 1</div><div class="tile os">OS thread 2</div><div class="tile os">OS thread 3</div><div class="tile os">OS thread 4</div></div>
+<div class="arrow">↓ OS scheduler assigns CPU time</div>
+<div class="tile os">8 logical CPUs in this example</div>
+<p>Four of the eight example carriers are shown. The top row inside each stack is the current application frame, and the lower row is its caller.</p>
+<script>
+(() => {
+  const diagram = document.getElementById("virtual-thread-stack-diagram");
+  const steps = [
+    ["VT 1 and VT 2 start reading replies on carriers 1 and 2.", [1, 2, 0, 0], "None in this step"],
+    ["Both reads must wait. The JVM saves both stacks on the heap and frees carriers 1 and 2.", [0, 0, 0, 0], "VT 1 and VT 2 parked"],
+    ["VT 3 and VT 4 use carriers 1 and 2 while VT 1 and VT 2 wait.", [3, 4, 0, 0], "VT 1 and VT 2 parked"],
+    ["The I/O runtime makes VT 1 and VT 2 runnable. Their stacks stay on the heap until they mount.", [3, 4, 0, 0], "VT 1 and VT 2 runnable"],
+    ["VT 1 and VT 2 resume on carriers 3 and 4 with their original frames and local values.", [3, 4, 1, 2], "Both threads resumed"]
+  ];
+  const buttons = diagram.querySelectorAll("[data-step]");
+  const carriers = diagram.querySelectorAll("[data-vt]");
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const [description, assignments, saved] = steps[Number(button.dataset.step)];
+      buttons.forEach(step => step.setAttribute("aria-pressed", String(step === button)));
+      diagram.querySelector(".vt-description").textContent = description;
+      diagram.querySelector(".vt-saved").textContent = saved;
+      carriers.forEach((carrier, index) => {
+        const thread = assignments[index];
+        carrier.dataset.vt = thread;
+        carrier.querySelector("span").textContent = thread ? "Runs VT " + thread : "Free";
+      });
+    });
+  }
+})();
+</script>
 </figure>
 <h3 id="virtual-thread-concurrency-and-limits">Why can Java run so many virtual threads?</h3>
 <p>With eight carriers, the JVM can start a batch of payment calls and reuse carriers as each virtual thread waits. Many calls can be <strong>in progress</strong> while only a small number are executing Java code at once. The I/O layer notices when a reply is ready and the waiting virtual thread becomes eligible to run again.</p>
