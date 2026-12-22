@@ -4091,7 +4091,8 @@ System.out.println(&quot;Virtual: &quot; + Thread.currentThread().isVirtual());<
 <div class="example">
 <h4 id="example-pinning-one-carrier">Example: Four sleeping virtual threads on one carrier</h4>
 <p><strong>Question:</strong> With one carrier, how long do four 1-second sleeps take with and without <code>synchronized</code> around the sleep?</p>
-<pre class="java"><code>import java.util.concurrent.Executors;
+<pre class="java"><code>import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class PinningDemo {
     private static final Object[] LOCKS = {new Object(), new Object(), new Object(), new Object()};
@@ -4099,7 +4100,7 @@ public class PinningDemo {
     public static void main(String[] args) {
         boolean pin = args.length &gt; 0 &amp;&amp; args[0].equals("pin");
         long start = System.currentTimeMillis();
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i &lt; LOCKS.length; i++) {
                 Object lock = LOCKS[i];
                 executor.submit(() -&gt; {
