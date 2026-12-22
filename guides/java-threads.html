@@ -14,7 +14,7 @@
 .executor-abstract { background:#fff0df; }
 .executor-class { background:#e3f4ea; }
 @media (max-width:700px) { .executor-tree-layout { grid-template-columns:minmax(0,1fr); } .executor-tree ul { margin-left:.3rem; padding-left:.5rem; } .executor-tree li::before { left:-.5rem; width:.4rem; } }
-</style></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#kinds-of-executors">Kinds of executors</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details><details class="unit"><summary>Test</summary><a href="#thread-test">50-question Java threads test</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
+</style></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#kinds-of-executors">Kinds of executors</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a><a href="#fork-join-pool">ForkJoinPool and work stealing</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details><details class="unit"><summary>Test</summary><a href="#thread-test">50-question Java threads test</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
 <p><a href="#thread-test">Jump to the 50-question Java threads test</a></p>
 <ul>
@@ -3848,6 +3848,87 @@ Scheduler closed</code></pre>
 <li><code>finally</code> cancels the progress job even if the wait times out or is interrupted. Then try-with-resources calls <code>close()</code> and waits for the scheduler to terminate.</li>
 </ol>
 <p>Both policies apply to orderly shutdown. New submissions are rejected once shutdown begins. If periodic work continues after shutdown, <code>close()</code> can keep waiting until that work stops. Arrange for the periodic task to be canceled before leaving the try block, or have another thread cancel it when shutdown work is done. See the <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ScheduledThreadPoolExecutor.html">Java API documentation</a>.</p>
+<h2 id="fork-join-pool">ForkJoinPool and work stealing</h2>
+<p><code>ForkJoinPool</code> is a Java executor whose workers can pick up waiting tasks from another worker’s queue. <strong>Each worker has its own deque</strong>, a queue with two ends. Your code decides what work becomes a separate task.</p>
+<table>
+<thead><tr><th scope="col">Java type</th><th scope="col">Relationship</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>ForkJoinPool</code></th><td>Concrete class that extends <code>AbstractExecutorService</code>.</td></tr>
+<tr><th scope="row"><code>AbstractExecutorService</code></th><td>Abstract class that implements <code>ExecutorService</code>. Through it, <code>ForkJoinPool</code> is also an <code>Executor</code> and, on Java 21, <code>AutoCloseable</code>.</td></tr>
+<tr><th scope="row"><code>ForkJoinTask&lt;V&gt;</code></th><td>Abstract task class that implements <code>Future&lt;V&gt;</code>. <code>RecursiveTask&lt;V&gt;</code> extends it for work that returns a result. <code>RecursiveAction</code> extends it for work without a result.</td></tr>
+</tbody>
+</table>
+<h3 id="fork-join-use-case">When to use it</h3>
+<p>Use it for substantial CPU work you can split into independent pieces and combine afterward. For example, count failed payments across large batches already loaded into memory, then add the counts. Each batch still runs its own loop sequentially. For blocking Keycloak HTTP calls, the bounded executor is a better fit because workers spend most of their time waiting for responses.</p>
+<h3 id="fork-join-worker-deques">How work stealing happens</h3>
+<p>The order below shows one possible run. A worker normally takes the newest task from its own deque in the default mode. An idle worker can steal an older waiting task from the opposite end.</p>
+<figure class="diagram">
+<svg viewBox="0 0 660 290" role="img" aria-labelledby="fork-join-diagram-title" style="width:100%;max-width:660px" xmlns="http://www.w3.org/2000/svg">
+<title id="fork-join-diagram-title">Worker 1 forks the morning batch onto its deque and counts the evening batch. Worker 2 steals the morning batch, counts it, and worker 1 joins the result.</title>
+<defs><marker id="fork-join-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#526d78"/></marker></defs>
+<g stroke="#a2bdd2" fill="#e5efff"><rect x="16" y="16" width="284" height="62" rx="9"/><rect x="16" y="121" width="284" height="62" rx="9"/></g>
+<rect x="360" y="16" width="284" height="62" rx="9" fill="#fff0df" stroke="#d7b182"/>
+<rect x="360" y="121" width="284" height="62" rx="9" fill="#e3f4ea" stroke="#9ac4b0"/>
+<rect x="120" y="224" width="420" height="54" rx="9" fill="#e5efff" stroke="#a2bdd2"/>
+<g fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#fork-join-arrow)"><path d="M300 47H358"/><path d="M158 78V119"/><path d="M502 78V119"/><path d="M158 183V204H250V222"/><path d="M502 183V204H410V222"/></g>
+<g fill="#17323b" text-anchor="middle" font-family="system-ui,sans-serif" font-size="16">
+<text x="158" y="43" font-weight="700">Worker 1 starts the parent</text><text x="158" y="65">Calls morningTask.fork()</text>
+<text x="502" y="43" font-weight="700">Worker 1’s deque</text><text x="502" y="65">Morning task waits here</text>
+<text x="158" y="147" font-weight="700">Worker 1 counts evening</text><text x="158" y="169">Returns 1 failure</text>
+<text x="502" y="147" font-weight="700">Worker 2 steals morning</text><text x="502" y="169">Returns 2 failures</text>
+<text x="330" y="257" font-weight="700">Worker 1 joins and adds 1 + 2 = 3</text>
+</g>
+</svg>
+<figcaption>The steal takes a whole waiting task from a deque. Each worker runs its own counting loop.</figcaption>
+</figure>
+<h3 id="fork-join-payment-example">Runnable example. Count failed payments</h3>
+<pre class="java"><code>import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinTask;
+
+public class FailedPaymentsDemo {
+    public static void main(String[] args) {
+        String[] morning = {"PAID", "FAILED", "FAILED"};
+        String[] evening = {"FAILED", "PAID", "PAID"};
+
+        try (ForkJoinPool pool = new ForkJoinPool(2)) {
+            int total = pool.submit(() -&gt; {
+                System.out.println("Parent on " + Thread.currentThread().getName());
+
+                ForkJoinTask&lt;Integer&gt; morningTask =
+                        ForkJoinTask.adapt(() -&gt; countFailures("Morning", morning));
+
+                morningTask.fork();
+                int eveningFailures = countFailures("Evening", evening);
+                return morningTask.join() + eveningFailures;
+            }).join();
+
+            System.out.println("Total failed payments: " + total);
+        }
+    }
+
+    private static int countFailures(String batch, String[] statuses) {
+        int count = 0;
+        for (String status : statuses) {
+            if ("FAILED".equals(status)) {
+                count++;
+            }
+        }
+        System.out.println(batch + " on " + Thread.currentThread().getName());
+        return count;
+    }
+}</code></pre>
+<p class="label">One possible output</p>
+<pre><code>Parent on ForkJoinPool-1-worker-1
+Evening on ForkJoinPool-1-worker-1
+Morning on ForkJoinPool-1-worker-2
+Total failed payments: 3</code></pre>
+<ol>
+<li><code>submit()</code> starts the parent task in the two-worker pool. The outer <code>join()</code> makes <code>main</code> wait for the total.</li>
+<li><code>adapt()</code> wraps the morning calculation as a <code>ForkJoinTask</code>. <code>fork()</code> puts it on the parent worker’s deque, and the parent immediately counts evening payments.</li>
+<li><code>morningTask.join()</code> collects the morning count. If that task is still waiting locally, the parent worker can run it itself. If another worker stole it, <code>join()</code> returns when the result is ready.</li>
+</ol>
+<p>The worker names and print order can vary. To spot a steal in this example, compare the morning worker’s name with the parent’s. The total is always 3.</p>
+<p>Java 21’s <code>CompletableFuture.supplyAsync(task)</code> usually submits to <code>ForkJoinPool.commonPool()</code> when you omit the executor. Spring Boot’s default <code>@Async</code> executor is a separate pool when virtual threads are disabled and task executor auto-configuration applies. See the <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ForkJoinPool.html">Java 21 ForkJoinPool API</a>.</p>
 <h2 id="virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</h2>
 <p>A <strong>virtual thread is a lightweight Java thread</strong>, available as a standard feature since Java 21. Use it when a task spends much of its time waiting, such as an order handler waiting for a payment API.</p>
 <p><strong>Virtual threads are always daemon threads.</strong> If only daemon threads remain, the JVM can exit even while virtual threads are still running.</p>
