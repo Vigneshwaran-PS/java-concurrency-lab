@@ -122,7 +122,9 @@ ERROR [traceId=req-101] Inventory update failed</code></pre>
 <p>Suppose <code>OrderController</code> calls <code>OrderService</code>, which calls <code>StockService</code>, which calls <code>InventoryClient</code>. If the inventory API is configured to accept the caller’s access token, only <code>InventoryClient</code> needs that token for the outgoing HTTP call. Passing the token as an argument through the other methods is another example of parameter drilling.</p>
 <p>Request context helps deeper code look up information from the current request. For authentication, use Spring Security’s authentication context and the downstream client’s authorization configuration. Keep access tokens out of MDC and logs.</p>
 <h3 id="spring-request-context-holder">How Spring finds the current HTTP request</h3>
-<p>The controller reads <code>X-Request-ID</code> from the request it receives. The service uses <code>RequestContextHolder</code> to find the same request on the same thread. Spring MVC binds the request context during handling. For an <code>Authorization</code> header, the lookup works the same way. Keep the token value out of logs.</p>
+<p><code>RequestContextHolder</code> is a Spring class that holds <code>RequestAttributes</code> for the current thread using <code>ThreadLocal</code> by default. In Spring MVC, those attributes give you access to the current <code>HttpServletRequest</code>, where headers such as <code>X-Request-ID</code> live.</p>
+<p>All threads use the same <code>RequestContextHolder</code> class. Each request thread has its own bound value. Tomcat can reuse a worker for another request, and Spring binds that request’s context for the duration of its handling.</p>
+<p>In the example below, the controller reads the header from its request argument. The service finds the same request through <code>RequestContextHolder</code> because it runs on the same thread. The same lookup works for <code>Authorization</code>. Keep the token value out of logs.</p>
 <p class="label">RequestHeaderController.java</p>
 <pre class="java"><code>import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
