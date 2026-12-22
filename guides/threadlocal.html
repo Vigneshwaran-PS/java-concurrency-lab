@@ -64,6 +64,17 @@ void takePayment(String orderId, String traceId) {
     payments.charge(orderId);
     log.info("[traceId={}] Payment taken", traceId);
 }</code></pre>
+<h4 id="manual-trace-id-output">Sample output from the manual approach</h4>
+<p>When inventory fails, <code>updateStock()</code> logs the error and throws an exception. The controller exits before calling <code>takePayment()</code>.</p>
+<pre><code>INFO  [traceId=req-101] Order ORD-123 created
+INFO  [traceId=req-101] Order items created
+INFO  [traceId=req-101] Kitchen ticket created
+INFO  [traceId=req-101] Confirmation email sent
+ERROR [traceId=req-101] Inventory update failed</code></pre>
+<p>If inventory and payment both succeed, the first four lines are followed by these two lines.</p>
+<pre><code>INFO  [traceId=req-101] Inventory updated
+INFO  [traceId=req-101] Payment taken</code></pre>
+<p>In both runs, every service gets <code>traceId</code> as a method argument and includes it in its log call.</p>
 <h3 id="mdc-without-parameter-drilling">Let MDC add the ID to each log line</h3>
 <p><strong>MDC (Mapped Diagnostic Context)</strong> provides named values for logs, such as a tracking ID or order ID. Use SLF4J’s <code>org.slf4j.MDC</code> class. With Logback, the logging implementation keeps those values in a map backed by <code>ThreadLocal</code>, so each request thread can have its own values. See <a href="https://logback.qos.ch/apidocs/src-html/ch.qos.logback.classic/ch/qos/logback/classic/util/LogbackMDCAdapter.html">Logback’s MDC implementation</a>.</p>
 <ol>
