@@ -4831,116 +4831,23 @@ curl http://localhost:8080/email/self-call
 </div>
 </figure>
 
-<div class="example">
-<h4 id="example-payment-pool-seven-requests">Example: Seven payments into a pool of core 2, queue 2, max 4</h4>
-<p><strong>Question:</strong> Seven 5-second payments are submitted at the same moment. How many run, how many queue, and what happens to the rest?</p>
-<pre class="java"><code>import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
-
-import org.springframework.core.task.TaskRejectedException;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-
-public class PaymentPoolSaturation {
-    public static void main(String[] args) throws InterruptedException {
-        var executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(2);
-        executor.setMaxPoolSize(4);
-        executor.setQueueCapacity(2);
-        executor.setThreadNamePrefix("payment-");
-        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
-        executor.initialize(); // Spring calls this for a @Bean
-
-        for (int id = 1; id &lt;= 7; id++) {
-            int n = id;
-            try {
-                executor.execute(() -&gt; pay(n));
-                System.out.println(secs() + " payment " + n + " accepted");
-            } catch (TaskRejectedException e) {
-                System.out.println(secs() + " payment " + n + " rejected -&gt; HTTP 503 Payment pool full");
-            }
-        }
-        var pool = executor.getThreadPoolExecutor();
-        System.out.println(secs() + " workers=" + pool.getPoolSize()
-                + " active=" + pool.getActiveCount()
-                + " queued=" + pool.getQueue().size());
-        pool.shutdown();                       // accept nothing new, finish accepted work
-        pool.awaitTermination(30, TimeUnit.SECONDS);
-    }
-
-    static final long START = System.nanoTime();
-
-    static String secs() {
-        return String.format("t=%4.1fs", (System.nanoTime() - START) / 1e9);
-    }
-
-    static void pay(int id) {
-        try {
-            Thread.sleep(5_000);
-            System.out.println(secs() + " payment " + id + " done on " + Thread.currentThread().getName());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-    }
-}</code></pre>
-<p class="label">Output (Spring Framework 7.0.2, the version in Spring Boot 4.0.1)</p>
-<pre><code>t= 0.0s payment 1 accepted
-t= 0.0s payment 2 accepted
-t= 0.0s payment 3 accepted
-t= 0.0s payment 4 accepted
-t= 0.0s payment 5 accepted
-t= 0.0s payment 6 accepted
-t= 0.0s payment 7 rejected -&gt; HTTP 503 Payment pool full
-t= 0.0s workers=4 active=4 queued=2
-t= 5.0s payment 2 done on payment-2
-t= 5.0s payment 5 done on payment-3
-t= 5.0s payment 6 done on payment-4
-t= 5.0s payment 1 done on payment-1
-t=10.0s payment 4 done on payment-3
-t=10.0s payment 3 done on payment-2</code></pre>
-<p class="label">Code explanation</p>
-<ul>
-<li>The executor has the same settings as the <code>paymentExecutor</code> bean below: core 2, max 4, queue 2, names <code>payment-</code>, AbortPolicy.</li>
-<li><code>initialize()</code> builds the pool. Spring calls it for you when the executor is a <code>@Bean</code>.</li>
-<li>The loop calls <code>execute</code> seven times. Each task sleeps 5 seconds, like a slow payment provider.</li>
-<li>A rejected task throws <code>TaskRejectedException</code>. The controller version turns that into HTTP 503.</li>
-<li><code>getThreadPoolExecutor()</code> gives the plain <code>ThreadPoolExecutor</code> inside, to read workers, active and queued counts.</li>
-<li><code>pool.shutdown()</code> accepts nothing new but finishes accepted work. <code>awaitTermination</code> waits for it.</li>
-</ul>
-<p class="label">Why this output</p>
-<ul>
-<li>#1 and #2 start the two core workers. #3 and #4 fill the two queue slots.</li>
-<li>#5 and #6 find the queue full, so the pool adds extra workers <code>payment-3</code> and <code>payment-4</code> (max 4).</li>
-<li>#7 finds 4 workers busy and the queue full, so it is rejected.</li>
-<li>At 5 s, #1, #2, #5 and #6 finish. Free workers take #3 and #4 from the queue; they finish at 10 s. The queued tasks finished <em>after</em> later arrivals.</li>
-<li>Completion order inside one second can vary from run to run.</li>
-</ul>
-</div>
-
 <h3 id="the-spring-payment-pool">Custom pool 1. Spring-managed payment executor</h3>
-<p>Same pool as a Spring bean, an <code>@Async</code> service, and a pool-metrics controller:</p>
-<pre class="java"><code>import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ThreadPoolExecutor;
+<p id="example-payment-pool-seven-requests">Put these files in the same <code>demo.payment</code> package as your Spring Boot application with the Web starter. The configuration creates the pool, the service simulates a slow payment call, and the controller exposes the payment and pool-status endpoints.</p>
+<p class="label">PaymentPoolConfiguration.java</p>
+<pre class="java"><code>package demo.payment;
 
-import org.springframework.beans.factory.annotation.Qualifier;
+import java.util.concurrent.ThreadPoolExecutor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.task.TaskRejectedException;
-import org.springframework.http.ResponseEntity;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.stereotype.Service;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RestController;
 
 @Configuration
 @EnableAsync
 public class PaymentPoolConfiguration {
     @Bean(&quot;paymentExecutor&quot;)
     public ThreadPoolTaskExecutor paymentExecutor() {
-        var executor = new ThreadPoolTaskExecutor();
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(2);
         executor.setMaxPoolSize(4);
         executor.setQueueCapacity(2);
@@ -4949,13 +4856,19 @@ public class PaymentPoolConfiguration {
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(15);
-        // Install RequestIdTaskDecorator from the MDC example when needed.
         return executor;
     }
-}
+}</code></pre>
+<p class="label">PaymentWork.java</p>
+<pre class="java"><code>package demo.payment;
+
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
 
 @Service
-class PaymentWork {
+public class PaymentWork {
     @Async(&quot;paymentExecutor&quot;)
     public CompletableFuture&lt;Map&lt;String, String&gt;&gt; process(String id) {
         try {
@@ -4967,14 +4880,27 @@ class PaymentWork {
             return CompletableFuture.failedFuture(e);
         }
     }
-}
+}</code></pre>
+<p class="label">PaymentPoolController.java</p>
+<pre class="java"><code>package demo.payment;
+
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadPoolExecutor;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.TaskRejectedException;
+import org.springframework.http.ResponseEntity;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-class PaymentPoolController {
+public class PaymentPoolController {
     private final PaymentWork work;
     private final ThreadPoolTaskExecutor executor;
 
-    PaymentPoolController(PaymentWork work,
+    public PaymentPoolController(PaymentWork work,
             @Qualifier(&quot;paymentExecutor&quot;) ThreadPoolTaskExecutor executor) {
         this.work = work;
         this.executor = executor;
@@ -4993,7 +4919,7 @@ class PaymentPoolController {
 
     @GetMapping(&quot;/lab/payment-pool&quot;)
     Map&lt;String, Number&gt; pool() {
-        var pool = executor.getThreadPoolExecutor();
+        ThreadPoolExecutor pool = executor.getThreadPoolExecutor();
         return Map.of(&quot;workers&quot;, pool.getPoolSize(),
                 &quot;active&quot;, pool.getActiveCount(),
                 &quot;queued&quot;, pool.getQueue().size(),
@@ -5001,7 +4927,8 @@ class PaymentPoolController {
     }
 }</code></pre>
 <ul>
-<li>If all seven requests arrive before any task finishes: four run, two queue, one gets 503.</li>
+<li>If seven requests are submitted before any task finishes, the first two start core workers, the next two queue, and the fifth and sixth start extra workers. The seventh gets HTTP 503.</li>
+<li>Each simulated payment takes five seconds. The queued payments start when a worker frees up.</li>
 <li>Which ID is rejected and the completion order can vary.</li>
 <li><code>/lab/payment-pool</code> shows one snapshot of workers, active, queued and completed.</li>
 <li><code>setWaitForTasksToCompleteOnShutdown(true)</code> and <code>setAwaitTerminationSeconds(15)</code>: on app shutdown, accepted payments get up to 15 s to finish.</li>
