@@ -5072,21 +5072,21 @@ t=25.0s task 5 ends</code></pre>
 </ul>
 </div>
 
-<h3 id="revisit-the-keycloak-executor-manager">Custom pool 2. Application-managed static Keycloak executor</h3>
-<p>This is the static manager pattern from the Keycloak exercise, adapted as a standalone Java 21 example. It keeps 16 workers, 300 waiting slots, named threads, caller-runs behavior under load, and retirement after 30 seconds of inactivity.</p>
+<h3 id="report-executor-manager">Custom pool 2. Application-managed report executor</h3>
+<p>This standalone Java 21 example uses a shared pool for report generation. It keeps 16 workers, 300 waiting slots, named threads, caller-runs behavior under load, and retirement after 30 seconds of inactivity.</p>
 <div class="example">
 <h4 id="example-idle-shutdown-executor">Example. Create the pool on demand and retire it when idle</h4>
 <pre class="java"><code>import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public final class KeycloakExecutorManager {
+public final class ReportExecutorManager {
     private static final int POOL_SIZE = 16;
     private static final int QUEUE_SIZE = 300;
     private static final long IDLE_NANOS = TimeUnit.SECONDS.toNanos(30);
     private static final AtomicInteger THREAD_NUMBER = new AtomicInteger();
     private static final ScheduledExecutorService MONITOR =
             Executors.newSingleThreadScheduledExecutor(
-                    Thread.ofPlatform().daemon().name("keycloak-idle-monitor").factory());
+                    Thread.ofPlatform().daemon().name("report-idle-monitor").factory());
 
     // These fields are guarded by the class monitor.
     private static ThreadPoolExecutor executor;
@@ -5095,11 +5095,11 @@ public final class KeycloakExecutorManager {
     private static boolean closed;
 
     static {
-        MONITOR.scheduleWithFixedDelay(KeycloakExecutorManager::retireIfIdle,
+        MONITOR.scheduleWithFixedDelay(ReportExecutorManager::retireIfIdle,
                 1, 1, TimeUnit.SECONDS);
     }
 
-    private KeycloakExecutorManager() {}
+    private ReportExecutorManager() {}
 
     public static &lt;T&gt; CompletableFuture&lt;T&gt; submit(Callable&lt;T&gt; task) {
         CompletableFuture&lt;T&gt; result = new CompletableFuture&lt;&gt;();
@@ -5127,7 +5127,7 @@ public final class KeycloakExecutorManager {
             executor = new ThreadPoolExecutor(
                     POOL_SIZE, POOL_SIZE, 0, TimeUnit.SECONDS,
                     new ArrayBlockingQueue&lt;&gt;(QUEUE_SIZE),
-                    task -&gt; new Thread(task, "keycloak-thread-" + THREAD_NUMBER.incrementAndGet()),
+                    task -&gt; new Thread(task, "report-worker-" + THREAD_NUMBER.incrementAndGet()),
                     (task, pool) -&gt; task.run());
         }
         outstanding++;
@@ -5162,21 +5162,22 @@ public final class KeycloakExecutorManager {
 
     public static void main(String[] args) throws Exception {
         try {
-            String thread = submit(() -&gt; Thread.currentThread().getName()).get();
-            System.out.println("Task ran on " + thread);
+            String report = submit(() -&gt; "Sales report generated on "
+                    + Thread.currentThread().getName()).get();
+            System.out.println(report);
         } finally {
             shutdown();
         }
     }
 }</code></pre>
-<p><strong>Expected output.</strong> <code>Task ran on keycloak-thread-1</code>.</p>
+<p><strong>Expected output.</strong> <code>Sales report generated on report-worker-1</code>.</p>
 </div>
 <ul>
 <li><code>reserve()</code> creates the pool on the first submission and counts the task before releasing the class lock. The count covers queued tasks, running tasks, and tasks run by the caller.</li>
 <li>The monitor checks once a second. When the count stays at zero for 30 seconds, the manager shuts down the worker pool and clears its reference. The next submission creates a fresh pool.</li>
 <li>When the pool and queue are full, the rejection handler runs the task on the submitting thread. Reservation keeps the pool open until that task finishes, so the handler is used for saturation.</li>
 <li>All reads and writes of the executor reference use the same class lock. That provides visibility and coordinates submission with idle retirement.</li>
-<li><code>shutdown()</code> closes the manager to new work, stops the monitor, and lets already reserved tasks finish. In plain Java, call it when the application is done. If a Spring component owns this static manager, have its <code>@PreDestroy</code> method call <code>KeycloakExecutorManager.shutdown()</code>.</li>
+<li><code>shutdown()</code> closes the manager to new work, stops the monitor, and lets already reserved tasks finish. In plain Java, call it when the application is done. If a Spring component owns this static manager, have its <code>@PreDestroy</code> method call <code>ReportExecutorManager.shutdown()</code>.</li>
 </ul>
 
 <h3 id="watch-pool-metrics">Watch the pool in production</h3>
