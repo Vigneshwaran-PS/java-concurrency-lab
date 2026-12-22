@@ -3787,6 +3787,7 @@ Terminated: true</code></pre>
 <p>A scheduler used for one block of work can also be closed with try-with-resources in Java 19 or later. See the <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ScheduledThreadPoolExecutor.html">Java API documentation</a> for the configurable shutdown policies.</p>
 <h2 id="virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</h2>
 <p>A <strong>virtual thread is a lightweight Java thread</strong>, available as a standard feature since Java 21. Use it when a task spends much of its time waiting, such as an order handler waiting for a payment API.</p>
+<p><strong>Virtual threads are always daemon threads.</strong> If only daemon threads remain, the JVM can exit even while virtual threads are still running.</p>
 <h3 id="why-virtual-threads-are-lightweight">Why is it lightweight?</h3>
 <p>A platform thread is backed by an operating-system thread, which has a native stack. A virtual thread has no dedicated OS thread. The JVM stores a parked virtual thread’s call stack in chunks on the Java heap. The chunks grow as needed, and the virtual thread can share an OS thread with other virtual threads over time.</p>
 <h3 id="mount-park-and-unmount">What are a carrier, mounting, parking, and unmounting?</h3>
