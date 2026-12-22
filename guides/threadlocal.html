@@ -11,7 +11,9 @@ MDC propagation across @Async</h1>
 
 <h2 id="trace-a-failed-order">How do we trace a failed order?</h2>
 <p>One restaurant API request creates the order and its items, creates a kitchen order ticket (KOT), sends an email, updates inventory, and takes payment. If the request fails, you want to see which steps finished and where it stopped. With many orders being processed at once, their log lines can appear mixed together.</p>
-<p>Give this request a tracking ID, such as <code>req-101</code>. Put that same ID on each log line for the request. Now you can search for <code>req-101</code> to see what happened to this order from start to failure.</p>
+<p>Give this request a tracking ID, such as <code>req-101</code>.</p>
+<p><strong>Manual approach.</strong> Pass <code>req-101</code> as an argument through the controller and each service method, then include it in each log call. Passing it through methods that only forward it is called <strong>parameter drilling</strong>.</p>
+<p><strong>MDC approach.</strong> Store <code>req-101</code> once in MDC on the request thread. The configured log format adds it to each line from that thread. The sample below shows this approach. Search for <code>req-101</code> to follow the request from start to failure.</p>
 <pre><code>INFO  [trackId=req-101] Order ORD-123 created
 INFO  [trackId=req-101] Order items created
 INFO  [trackId=req-101] Kitchen ticket created
