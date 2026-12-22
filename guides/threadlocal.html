@@ -11,41 +11,98 @@ MDC propagation across @Async</h1>
 
 <h2 id="trace-a-failed-order">How do we trace a failed order?</h2>
 <p>One restaurant API request creates the order and its items, creates a kitchen order ticket (KOT), sends an email, updates inventory, and takes payment. If the request fails, you want to see which steps finished and where it stopped. With many orders being processed at once, their log lines can appear mixed together.</p>
-<p>Give this request a tracking ID, such as <code>req-101</code>.</p>
-<p><strong>Manual approach.</strong> Pass <code>req-101</code> as an argument through the controller and each service method, then include it in each log call. Passing it through methods that only forward it is called <strong>parameter drilling</strong>.</p>
-<p><strong>MDC approach.</strong> Store <code>req-101</code> once in MDC on the request thread. The configured log format adds it to each line from that thread. The sample below shows this approach. Search for <code>req-101</code> to follow the request from start to failure.</p>
-<pre><code>INFO  [trackId=req-101] Order ORD-123 created
-INFO  [trackId=req-101] Order items created
-INFO  [trackId=req-101] Kitchen ticket created
-INFO  [trackId=req-101] Confirmation email sent
-ERROR [trackId=req-101] Inventory update failed</code></pre>
-<p><strong>MDC stands for Mapped Diagnostic Context.</strong> It lets you set the tracking ID once on the request thread. Your logger can then print it on each line from that thread.</p>
-<ul>
-<li>In Java, use SLF4J’s <code>org.slf4j.MDC</code> class. <code>MDC.put("trackId", "req-101")</code> saves the ID under the name <code>trackId</code>.</li>
-<li>In the log format, <code>%X{trackId}</code> tells the logger to print that saved value.</li>
-</ul>
-<p>In this example, the inventory error is where the flow stopped, before payment. The tracking ID identifies this API request. The order ID identifies the order itself.</p>
-<p>The guide shows how MDC makes that ID available to logging code on the request thread, why the value needs to be cleared when the request finishes, and how a <code>TaskDecorator</code> can carry it to an <code>@Async</code> worker.</p>
-<p><strong>What can go in MDC?</strong> In this example, <code>trackId</code> is a key we chose, and <code>req-101</code> is a sample value. Your app can use its own request ID format, generate a UUID, or log a trace ID supplied by your tracing library. MDC can hold several values at once. For example, you can store <code>orderId=ORD-123</code> alongside the tracking ID and include both in your log format.</p>
+<h3 id="location-id-parameter-drilling">Manual logging with parameter drilling</h3>
+<p>Give the request an ID, such as <code>req-101</code>. If you log it manually, you wire a <code>traceId</code> argument into every method along the path that needs to log it or forward it. Passing it through methods just to get it to deeper code is called <strong>parameter drilling</strong>.</p>
+<p>These excerpts show the controller and the six service methods. The calls inside the services represent the actual order, inventory, and payment work.</p>
+<pre class="java"><code>// OrderController, with the six services injected
+void placeOrder() {
+    String traceId = "req-101"; // Example value. Use a unique ID per request.
+    String orderId = orderService.createOrder(traceId);
+    itemService.createItems(orderId, traceId);
+    kitchenService.createTicket(orderId, traceId);
+    emailService.sendConfirmation(orderId, traceId);
+    inventoryService.updateStock(orderId, traceId);
+    paymentService.takePayment(orderId, traceId);
+}
+
+// In OrderService
+String createOrder(String traceId) {
+    String orderId = orders.insert();
+    log.info("[traceId={}] Order {} created", traceId, orderId);
+    return orderId;
+}
+
+// In ItemService
+void createItems(String orderId, String traceId) {
+    items.insertFor(orderId);
+    log.info("[traceId={}] Order items created", traceId);
+}
+
+// In KitchenService
+void createTicket(String orderId, String traceId) {
+    kitchen.createTicket(orderId);
+    log.info("[traceId={}] Kitchen ticket created", traceId);
+}
+
+// In EmailService
+void sendConfirmation(String orderId, String traceId) {
+    email.sendConfirmation(orderId);
+    log.info("[traceId={}] Confirmation email sent", traceId);
+}
+
+// In InventoryService
+void updateStock(String orderId, String traceId) {
+    if (!inventory.updateStock(orderId)) {
+        log.error("[traceId={}] Inventory update failed", traceId);
+        throw new IllegalStateException("Inventory update failed");
+    }
+    log.info("[traceId={}] Inventory updated", traceId);
+}
+
+// In PaymentService
+void takePayment(String orderId, String traceId) {
+    payments.charge(orderId);
+    log.info("[traceId={}] Payment taken", traceId);
+}</code></pre>
+<h3 id="mdc-without-parameter-drilling">Let MDC add the ID to each log line</h3>
+<p><strong>MDC (Mapped Diagnostic Context)</strong> provides named values for logs, such as a tracking ID or order ID. Use SLF4J’s <code>org.slf4j.MDC</code> class. With Logback, the logging implementation keeps those values in a map backed by <code>ThreadLocal</code>, so each request thread can have its own values. See <a href="https://logback.qos.ch/apidocs/src-html/ch.qos.logback.classic/ch/qos/logback/classic/util/LogbackMDCAdapter.html">Logback’s MDC implementation</a>.</p>
+<ol>
+<li>At request entry, call <code>MDC.put("traceId", "req-101")</code>.</li>
+<li>In the service, call <code>log.info("Order items created")</code>. The service can leave <code>traceId</code> out of the method signature and log call.</li>
+<li>Configure the Logback pattern to include <code>[traceId=%X{traceId}]</code>. When Logback formats a log event, <code>%X{traceId}</code> fills in the value captured from MDC.</li>
+<li>When the request ends, call <code>MDC.remove("traceId")</code> in <code>finally</code> so the next request on that thread starts clean.</li>
+</ol>
+<p>Search the resulting logs for <code>req-101</code>. Here, inventory fails before payment runs.</p>
+<pre><code>INFO  [traceId=req-101] Order ORD-123 created
+INFO  [traceId=req-101] Order items created
+INFO  [traceId=req-101] Kitchen ticket created
+INFO  [traceId=req-101] Confirmation email sent
+ERROR [traceId=req-101] Inventory update failed</code></pre>
+<p><code>traceId</code> is the key for this example, and <code>req-101</code> is a sample request ID. Your app can use a UUID or a trace ID from its tracing library. MDC can hold other fields too, such as <code>orderId</code> once the order is created. The <a href="#async-runs-on-another-thread"><code>@Async</code> walkthrough</a> shows what changes when the work moves to another thread.</p>
 <h2 id="why-use-request-context">Why use request context?</h2>
-<p>A request comes in to create an order. Give it a tracking ID, <code>req-101</code>, right away. If order creation fails before an order ID exists, you can still find the logs by searching for <code>req-101</code>.</p>
-<p>The controller calls <code>OrderService</code>, which calls <code>StockService</code>. If <code>StockService</code> needs the tracking ID for a log message, one option is to pass it through every method in between. That’s <strong>parameter drilling</strong>. Another option is to save it once in a <code>ThreadLocal</code> so <code>StockService</code> can read it on the same thread.</p>
-<figure class="diagram" id="location-id-parameter-drilling">
-<svg viewBox="0 0 680 300" role="img" aria-labelledby="location-drill-title location-drill-desc" style="width:100%;max-width:680px" xmlns="http://www.w3.org/2000/svg">
-<title id="location-drill-title">Two ways to get the tracking ID to StockService</title>
-<desc id="location-drill-desc">On the left, the controller passes req-101 to OrderService, which passes it to StockService. On the right, the controller saves req-101 in ThreadLocal. StockService reads it directly on the same request thread.</desc>
-<defs><marker id="location-drill-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#526d78"/></marker></defs>
-<g font-family="system-ui,sans-serif" font-size="16" text-anchor="middle" fill="#17323b">
-<text x="170" y="30" font-weight="700">Passing req-101 through each method</text>
-<text x="510" y="30" font-weight="700">Reading req-101 from ThreadLocal</text>
-<rect x="15" y="48" width="310" height="56" rx="8" fill="#e5efff" stroke="#94acb5"/><text x="170" y="71" font-weight="700">Controller</text><text x="170" y="92">Creates tracking ID req-101</text><rect x="15" y="132" width="310" height="56" rx="8" fill="#e5efff" stroke="#94acb5"/><text x="170" y="155" font-weight="700">OrderService</text><text x="170" y="176">Receives and passes req-101</text><rect x="15" y="216" width="310" height="56" rx="8" fill="#e5efff" stroke="#94acb5"/><text x="170" y="239" font-weight="700">StockService</text><text x="170" y="260">Logs with req-101</text><rect x="355" y="48" width="310" height="56" rx="8" fill="#e3f4ea" stroke="#94acb5"/><text x="510" y="71" font-weight="700">Controller</text><text x="510" y="92">Saves req-101 in ThreadLocal</text><rect x="355" y="132" width="310" height="56" rx="8" fill="#e3f4ea" stroke="#94acb5"/><text x="510" y="155" font-weight="700">OrderService</text><text x="510" y="176">Calls StockService</text><rect x="355" y="216" width="310" height="56" rx="8" fill="#e3f4ea" stroke="#94acb5"/><text x="510" y="239" font-weight="700">StockService</text><text x="510" y="260">Reads req-101 for logging</text>
-<g fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#location-drill-arrow)"><path d="M170 106V129"/><path d="M170 190V213"/><path d="M510 106V129"/><path d="M510 190V213"/></g>
-<text x="340" y="292">All three methods run on the same request thread.</text>
-</g></svg>
-<figcaption>Two manual ways to get tracking ID <code>req-101</code> to StockService. The left passes it as a method argument. The right saves it in a plain <code>ThreadLocal</code> and reads it explicitly.</figcaption>
-</figure>
-<p><strong>With MDC, the logger reads the tracking ID for you.</strong> Save <code>req-101</code> in MDC under the key <code>trackId</code>. Then <code>StockService</code> can call <code>log.info(...)</code>, and the log format prints the ID automatically. Add the order ID too once the order exists. Clear the values when the request ends so the next request on that worker starts clean.</p>
-<p>Spring MVC has its own <a href="#spring-request-context-holder"><code>RequestContextHolder</code></a> for accessing the current HTTP request. Later, the <a href="#async-runs-on-another-thread"><code>@Async</code> example</a> shows what changes when the work moves to a different thread.</p>
+<p>Suppose <code>OrderController</code> calls <code>OrderService</code>, which calls <code>StockService</code>, which calls <code>InventoryClient</code>. If the inventory API is configured to accept the caller’s access token, only <code>InventoryClient</code> needs that token for the outgoing HTTP call. Passing the token as an argument through the other methods is another example of parameter drilling.</p>
+<p>Request context helps deeper code look up information from the current request. For authentication, use Spring Security’s authentication context and the downstream client’s authorization configuration. Keep access tokens out of MDC and logs.</p>
+<h3 id="spring-request-context-holder">How Spring finds the current HTTP request</h3>
+<p>The incoming <code>Location-ID</code> header belongs to <code>HttpServletRequest</code>. If your controller or filter already receives the request, read it directly with <code>request.getHeader("Location-ID")</code>.</p>
+<p>During Spring MVC request handling, <code>DispatcherServlet</code> binds <code>RequestAttributes</code> to the current thread. <code>RequestContextHolder</code> lets code on that thread look up the current request. A downstream HTTP client can use the same lookup to access an incoming header when it needs one. Only forward a token when the downstream authorization setup calls for it.</p>
+<pre class="java"><code>import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+// Inside synchronous Spring MVC request handling
+ServletRequestAttributes attributes =
+        (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
+String locationId = attributes.getRequest().getHeader("Location-ID");</code></pre>
+<h4>Does this work inside an @Async method?</h4>
+<p>An <code>@Async</code> worker does not automatically inherit Spring’s request context. With no request context bound on that worker, <code>getRequestAttributes()</code> returns <code>null</code> and <code>currentRequestAttributes()</code> throws <code>IllegalStateException</code>. If the async method only needs the location ID, read it on the request thread and pass the string to the async service.</p>
+<pre class="java"><code>// In the controller
+reportService.generate(request.getHeader("Location-ID"));
+
+// In a separate Spring-managed service bean
+@Async
+public void generate(String locationId) {
+    System.out.println("Generating report for location " + locationId);
+}</code></pre>
+<p>See <a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/context/request/RequestContextHolder.html">Spring’s RequestContextHolder documentation</a> and <a href="#async-runs-on-another-thread">the async thread walkthrough</a>.</p>
 <h2 id="part-1-threadlocal-in-plain-java">Part 1: ThreadLocal in plain Java</h2>
 <ul>
 <li><strong>ThreadLocal</strong> = Stores a separate value for each calling thread.</li>
@@ -396,27 +453,6 @@ Main: User A</code></pre>
 <li>Tomcat reuses the thread, so the filter must clear what it set, in <code>finally</code>.</li>
 </ul></div>
 
-<h3 id="spring-request-context-holder">How Spring finds the current HTTP request</h3>
-<p>The incoming <code>Location-ID</code> header belongs to <code>HttpServletRequest</code>. If your controller or filter already receives the request, read it directly with <code>request.getHeader("Location-ID")</code>.</p>
-<p>During Spring MVC request handling, <code>DispatcherServlet</code> binds <code>RequestAttributes</code> to the current thread. <code>RequestContextHolder</code> lets code on that thread look up the current request. Your custom <code>RequestContext</code> stores the extracted location ID separately.</p>
-<pre class="java"><code>import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
-
-// Inside synchronous Spring MVC request handling
-ServletRequestAttributes attributes =
-        (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
-String locationId = attributes.getRequest().getHeader("Location-ID");</code></pre>
-<h4>Does this work inside an @Async method?</h4>
-<p>An <code>@Async</code> worker does not automatically inherit Spring’s request context. With no request context bound on that worker, <code>getRequestAttributes()</code> returns <code>null</code> and <code>currentRequestAttributes()</code> throws <code>IllegalStateException</code>. If the async method only needs the location ID, read it on the request thread and pass the string to the async service.</p>
-<pre class="java"><code>// In the controller
-reportService.generate(request.getHeader("Location-ID"));
-
-// In a separate Spring-managed service bean
-@Async
-public void generate(String locationId) {
-    System.out.println("Generating report for location " + locationId);
-}</code></pre>
-<p>See <a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/context/request/RequestContextHolder.html">Spring’s RequestContextHolder documentation</a> and <a href="#async-runs-on-another-thread">the async thread walkthrough</a>.</p>
 <h2 id="mdc-for-correlated-logs">MDC for correlated logs</h2>
 <ul>
 <li><strong>MDC</strong> = Stores logging fields for the current thread.</li>
