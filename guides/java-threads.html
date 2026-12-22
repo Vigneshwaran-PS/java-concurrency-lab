@@ -4324,8 +4324,8 @@ virtual thread per request: 20 requests in 0.5 s = 39 requests/s</code></pre>
 <li>With HTTP/2, one connection can carry several requests at once (multiplexing), so connection count and request count differ even more.</li>
 </ul>
 
-<h3 id="tomcat-thread-settings">The four settings</h3>
-<p>The settings from a Tomcat experiment with platform request threads:</p>
+<h3 id="tomcat-thread-settings">Tomcat worker and connection settings</h3>
+<p>This experiment uses platform threads and changes four Tomcat capacity settings. The separate <code>spring.threads.virtual.enabled</code> property selects the threading mode.</p>
 <pre class="properties"><code>spring.threads.virtual.enabled=false
 server.tomcat.threads.max=20
 server.tomcat.threads.min-spare=4
@@ -4345,6 +4345,7 @@ server.tomcat.accept-count=25</code></pre>
 <li>Some Spring Boot versions let you set the worker queue size directly. Check the property list for your Boot version before adding it:</li>
 </ul>
 <pre class="properties"><code>server.tomcat.threads.max-queue-capacity=50</code></pre>
+<p>Other connector settings control how long connections stay open. <code>server.tomcat.connection-timeout</code> limits how long Tomcat waits for the request line after accepting a connection. <code>server.tomcat.keep-alive-timeout</code> controls how long it waits for another request on a reused connection. <code>server.tomcat.max-keep-alive-requests</code> caps how many requests can reuse that connection.</p>
 <p><a href="https://docs.spring.io/spring-boot/appendix/application-properties/index.html">Spring Boot common application properties</a></p>
 <p>Try it on a local server with a slow controller and many requests at once:</p>
 <ol>
