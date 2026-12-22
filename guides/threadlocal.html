@@ -122,24 +122,64 @@ ERROR [traceId=req-101] Inventory update failed</code></pre>
 <p>Suppose <code>OrderController</code> calls <code>OrderService</code>, which calls <code>StockService</code>, which calls <code>InventoryClient</code>. If the inventory API is configured to accept the caller’s access token, only <code>InventoryClient</code> needs that token for the outgoing HTTP call. Passing the token as an argument through the other methods is another example of parameter drilling.</p>
 <p>Request context helps deeper code look up information from the current request. For authentication, use Spring Security’s authentication context and the downstream client’s authorization configuration. Keep access tokens out of MDC and logs.</p>
 <h3 id="spring-request-context-holder">How Spring finds the current HTTP request</h3>
-<p>The incoming <code>Location-ID</code> header belongs to <code>HttpServletRequest</code>. If your controller or filter already receives the request, read it directly with <code>request.getHeader("Location-ID")</code>.</p>
-<p>During Spring MVC request handling, <code>DispatcherServlet</code> binds <code>RequestAttributes</code> to the current thread. <code>RequestContextHolder</code> lets code on that thread look up the current request. A downstream HTTP client can use the same lookup to access an incoming header when it needs one. Only forward a token when the downstream authorization setup calls for it.</p>
-<pre class="java"><code>import org.springframework.web.context.request.RequestContextHolder;
+<p>The controller reads <code>X-Request-ID</code> from the request it receives. The service uses <code>RequestContextHolder</code> to find the same request on the same thread. Spring MVC binds the request context during handling. For an <code>Authorization</code> header, the lookup works the same way. Keep the token value out of logs.</p>
+<p class="label">RequestHeaderController.java</p>
+<pre class="java"><code>import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class RequestHeaderController {
+    private static final Logger log =
+            LoggerFactory.getLogger(RequestHeaderController.class);
+    private final RequestHeaderService service;
+
+    public RequestHeaderController(RequestHeaderService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/request-header")
+    public String showHeader(HttpServletRequest request) {
+        log.info("Controller: X-Request-ID={}", request.getHeader("X-Request-ID"));
+        service.logRequestId();
+        return "OK";
+    }
+}</code></pre>
+<p class="label">RequestHeaderService.java</p>
+<pre class="java"><code>import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-// Inside synchronous Spring MVC request handling
-ServletRequestAttributes attributes =
-        (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
-String locationId = attributes.getRequest().getHeader("Location-ID");</code></pre>
+@Service
+public class RequestHeaderService {
+    private static final Logger log =
+            LoggerFactory.getLogger(RequestHeaderService.class);
+
+    public void logRequestId() {
+        ServletRequestAttributes attributes =
+                (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
+        String requestId = attributes.getRequest().getHeader("X-Request-ID");
+        log.info("Service: X-Request-ID={}", requestId);
+    }
+}</code></pre>
+<p>Put both classes under your Spring Boot Web application’s package. Send this request to the running app.</p>
+<pre class="bash"><code>curl -H 'X-Request-ID: req-101' http://localhost:8080/request-header</code></pre>
+<p>The HTTP response is <code>OK</code>. The server prints both lines.</p>
+<pre><code>INFO Controller: X-Request-ID=req-101
+INFO Service: X-Request-ID=req-101</code></pre>
 <h4>Does this work inside an @Async method?</h4>
-<p>An <code>@Async</code> worker does not automatically inherit Spring’s request context. With no request context bound on that worker, <code>getRequestAttributes()</code> returns <code>null</code> and <code>currentRequestAttributes()</code> throws <code>IllegalStateException</code>. If the async method only needs the location ID, read it on the request thread and pass the string to the async service.</p>
+<p>Spring’s request context stays on the request thread by default. On an async worker with no request context, <code>getRequestAttributes()</code> returns <code>null</code> and <code>currentRequestAttributes()</code> throws <code>IllegalStateException</code>. Read the request ID before calling the async service and pass it as an argument.</p>
 <pre class="java"><code>// In the controller
-reportService.generate(request.getHeader("Location-ID"));
+reportService.generate(request.getHeader("X-Request-ID"));
 
 // In a separate Spring-managed service bean
 @Async
-public void generate(String locationId) {
-    System.out.println("Generating report for location " + locationId);
+public void generate(String requestId) {
+    log.info("Generating report for request {}", requestId);
 }</code></pre>
 <p>See <a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/context/request/RequestContextHolder.html">Spring’s RequestContextHolder documentation</a> and <a href="#async-runs-on-another-thread">the async thread walkthrough</a>.</p>
 <h2 id="part-1-threadlocal-in-plain-java">Part 1: ThreadLocal in plain Java</h2>
