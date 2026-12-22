@@ -184,8 +184,7 @@ public void generate(String requestId) {
     log.info("Generating report for request {}", requestId);
 }</code></pre>
 <p>See <a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/context/request/RequestContextHolder.html">Spring’s RequestContextHolder documentation</a> and <a href="#async-runs-on-another-thread">the async thread walkthrough</a>.</p>
-<h2 id="part-1-threadlocal-in-plain-java">Part 1: ThreadLocal in plain Java</h2>
-<h2 id="threadlocal-stores-a-value-per-thread">What is ThreadLocal?</h2>
+<h2 id="part-1-threadlocal-in-plain-java"><span id="threadlocal-stores-a-value-per-thread">Part 1: What is ThreadLocal?</span></h2>
 <p><code>ThreadLocal&lt;T&gt;</code> is a Java class in <code>java.lang</code>. You create a <code>ThreadLocal</code> object and call <code>set()</code>, <code>get()</code>, or <code>remove()</code> on it.</p>
 <p>A common declaration is <code>private static final ThreadLocal&lt;String&gt; REQUEST_ID = new ThreadLocal&lt;&gt;();</code>. The static field gives your code one shared <code>ThreadLocal</code> object, and each thread has its own value for it. You can also keep a <code>ThreadLocal</code> reference in an instance field or in a local variable inside a method.</p>
 <ul>
