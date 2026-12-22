@@ -4483,8 +4483,10 @@ public class RequestLimitFilter implements Filter {
 <li>Virtual request threads need Java 21+, Boot 3.2+ and <code>spring.threads.virtual.enabled=true</code>; then Tomcat's thread settings no longer apply, but connection limits do.</li>
 </ul></div>
 <h2 id="async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</h2>
+<p><strong><code>@Async</code> lets the caller continue while Spring schedules the method to run separately.</strong> With <code>@EnableAsync</code> and the usual Spring proxy setup, calling an <code>@Async</code> method on an injected bean hands the method to a task executor. The executor decides when and on which thread it will run.</p>
+<p>For example, after saving an order, a controller calls <code>emailService.sendConfirmation()</code>. The controller can return the order response while a worker sends the email. With Spring Boot’s default platform-thread pool, that worker might be an existing thread named <code>task-1</code>. If all workers are busy, the email task can wait in the queue.</p>
+<p>If the method returns a <code>CompletableFuture</code>, the caller can use it to get the result later. Calling <code>join()</code> immediately makes the caller wait if the result is still pending.</p>
 <ul>
-<li><strong><code>@Async</code></strong> = A call through the Spring proxy submits work to an executor.</li>
 <li><strong>Named executor</strong> = <code>@Async("beanName")</code> selects a specific executor bean.</li>
 <li><strong>Default executor</strong> = Spring Boot can supply <code>applicationTaskExecutor</code> when auto-configuration applies.</li>
 <li><strong>Virtual-thread mode</strong> = Boot’s auto-configured task executor uses virtual threads when enabled.</li>
