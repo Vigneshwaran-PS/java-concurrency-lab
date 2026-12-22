@@ -4332,21 +4332,22 @@ server.tomcat.threads.min-spare=4
 server.tomcat.max-connections=100
 server.tomcat.accept-count=25</code></pre>
 <table>
-<thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">What it means in this example</th></tr></thead>
+<thead><tr><th scope="col">Setting</th><th scope="col">Default</th><th scope="col">What it controls</th></tr></thead>
 <tbody>
 <tr><th scope="row"><code>threads.max=20</code></th><td>200</td><td>Tomcat can use up to 20 platform workers for requests. If all 20 are busy, an incoming request on an accepted connection can wait in the worker queue, space permitting. A worker waiting for a blocking database call is still occupied.</td></tr>
 <tr><th scope="row"><code>threads.min-spare=4</code></th><td>10</td><td>Tomcat keeps at least 4 workers in the pool, even during quiet periods. All 4 can handle requests. If more workers are needed, the pool can grow up to 20.</td></tr>
 <tr><th scope="row"><code>max-connections=100</code></th><td>8,192</td><td>Tomcat can have up to 100 accepted client connections open at a time in this example. An idle keep-alive connection still counts toward the 100 while it waits for the client to send another request. It can stay open without occupying a request worker.</td></tr>
 <tr><th scope="row"><code>accept-count=25</code></th><td>100</td><td>When Tomcat reaches its connection limit, additional incoming connections can wait in the operating system’s connection backlog. The value 25 is the backlog size Tomcat requests from the OS. If that backlog fills, a new connection can time out or be refused.</td></tr>
+<tr><th scope="row"><code>threads.max-queue-capacity</code></th><td>2,147,483,647</td><td>Caps the work waiting in the platform worker pool’s queue. Setting it to <code>50</code> allows up to 50 queued tasks while the workers are busy. Check support in your Spring Boot version.</td></tr>
+<tr><th scope="row"><code>connection-timeout</code></th><td>Tomcat connector default</td><td>How long Tomcat waits for the first HTTP request line after accepting a TCP connection.</td></tr>
+<tr><th scope="row"><code>keep-alive-timeout</code></th><td>Uses <code>connection-timeout</code></td><td>How long Tomcat keeps an idle HTTP/1.1 connection open while waiting for the next request.</td></tr>
+<tr><th scope="row"><code>max-keep-alive-requests</code></th><td>100</td><td>How many HTTP/1.1 requests can use one TCP connection before Tomcat closes it.</td></tr>
 </tbody>
 </table>
 <p>Imagine 100 connections are open. If 20 requests are using workers and a client on an already-open connection sends another request, that request can wait for a worker. A new client trying to establish another connection can wait in the OS backlog.</p>
 <ul>
 <li>The <strong>worker queue</strong> holds requests waiting for a worker. The <strong>accept backlog</strong> holds connections waiting to be accepted. They are different queues.</li>
-<li>Some Spring Boot versions let you set the worker queue size directly. Check the property list for your Boot version before adding it:</li>
 </ul>
-<pre class="properties"><code>server.tomcat.threads.max-queue-capacity=50</code></pre>
-<p>Other connector settings control how long connections stay open. <code>server.tomcat.connection-timeout</code> limits how long Tomcat waits for the request line after accepting a connection. <code>server.tomcat.keep-alive-timeout</code> controls how long it waits for another request on a reused connection. <code>server.tomcat.max-keep-alive-requests</code> caps how many requests can reuse that connection.</p>
 <p><a href="https://docs.spring.io/spring-boot/appendix/application-properties/index.html">Spring Boot common application properties</a></p>
 <p>Try it on a local server with a slow controller and many requests at once:</p>
 <ol>
