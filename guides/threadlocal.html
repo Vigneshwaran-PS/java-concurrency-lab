@@ -9,6 +9,16 @@ MDC propagation across @Async</h1>
 </ol></li>
 </ul>
 
+<h2 id="trace-a-failed-order">How do we trace a failed order?</h2>
+<p>One restaurant API request creates the order and its items, creates a kitchen order ticket (KOT), sends an email, updates inventory, and takes payment. If the request fails, you want to see which steps finished and where it stopped. With many orders being processed at once, their log lines can appear mixed together.</p>
+<p>Give each request a unique <strong>tracking ID</strong>, such as <code>req-101</code>. Store it in <strong>MDC</strong> and configure your log format to print it. Then search the logs once for <code>req-101</code> to see the lines for that request across the different methods.</p>
+<pre><code>INFO  [trackId=req-101] Order ORD-123 created
+INFO  [trackId=req-101] Order items created
+INFO  [trackId=req-101] Kitchen ticket created
+INFO  [trackId=req-101] Confirmation email sent
+ERROR [trackId=req-101] Inventory update failed</code></pre>
+<p>In this example, the inventory error is where the flow stopped, before payment. The tracking ID identifies this API request. The order ID identifies the order itself.</p>
+<p>The guide shows how MDC makes that ID available to logging code on the request thread, why the value needs to be cleared when the request finishes, and how a <code>TaskDecorator</code> can carry it to an <code>@Async</code> worker.</p>
 <h2 id="why-use-request-context">Why use request context?</h2>
 <p>Suppose a request comes in to place an order. <code>OrderController.placeOrder()</code> calls <code>OrderService.createOrder()</code>, which calls <code>StockService.reserve()</code>. Deep in that call chain, <code>InventoryClient.reserve()</code> sends an HTTP request to the inventory microservice.</p>
 <p>If the inventory API is designed to accept the caller’s access token, the HTTP client needs that token. One option is to pass it as a parameter from the controller through every method in between, even though only the client uses it. This is sometimes called <strong>parameter drilling</strong>.</p>
