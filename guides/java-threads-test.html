@@ -24,6 +24,7 @@
 #thread-quiz label{display:block;padding:.25rem 0;cursor:pointer}
 #thread-quiz input{accent-color:#205952}
 #thread-quiz button{font:inherit;padding:.42rem .75rem;border:1px solid #8aa9ad;border-radius:7px;background:#edf6f5;color:#183943;cursor:pointer}
+#thread-quiz fieldset.is-incorrect{outline:2px solid #c62828;outline-offset:2px}
 </style>
 <form id="thread-quiz">
 <h3>Thread basics and locks</h3><fieldset data-correct="0"><legend>1. Which call starts a new thread?</legend><label><input type="radio" name="thread-test-1" value="0"> start()</label><label><input type="radio" name="thread-test-1" value="1"> run()</label><label><input type="radio" name="thread-test-1" value="2"> join()</label><p class="quiz-review" hidden><strong></strong> A direct run() call executes on the caller.</p></fieldset>
@@ -283,7 +284,10 @@ return morningTask.join() + evening;</code></pre>
   const questions = [...quiz.querySelectorAll("fieldset")];
   const score = quiz.querySelector('[role="status"]');
   function clearResults() {
-    questions.forEach(question => { question.querySelector(".quiz-review").hidden = true; });
+    for (const question of questions) {
+      question.querySelector(".quiz-review").hidden = true;
+      question.classList.remove("is-incorrect");
+    }
     score.textContent = "";
   }
   quiz.addEventListener("reset", clearResults);
@@ -296,6 +300,7 @@ return morningTask.join() + evening;</code></pre>
       const selected = question.querySelector("input:checked");
       const expected = question.dataset.correct;
       const matches = selected?.value === expected;
+      question.classList.toggle("is-incorrect", Boolean(selected) && !matches);
       if (matches) correct++;
       if (!selected) unanswered++;
       const review = question.querySelector(".quiz-review");
