@@ -279,14 +279,6 @@ INFO Service: X-Request-ID=req-101</code></pre>
 </svg>
 <figcaption>The two threads have separate <code>ThreadLocal</code> values. The async worker gets the ID as a method argument. A <a href="#carry-the-mdc-request-id"><code>TaskDecorator</code> can copy MDC</a> when you want <code>%X{traceId}</code> to print it on worker logs.</figcaption>
 </figure>
-<pre class="java"><code>// In the controller
-reportService.generate(request.getHeader("X-Request-ID"));
-
-// In a separate Spring-managed service bean
-@Async
-public void generate(String requestId) {
-    log.info("Generating report for request {}", requestId);
-}</code></pre>
 <p>See <a href="https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/web/context/request/RequestContextHolder.html">Spring’s RequestContextHolder documentation</a> and <a href="#async-runs-on-another-thread">the async thread walkthrough</a>.</p>
 <h2 id="part-1-threadlocal-in-plain-java"><span id="threadlocal-stores-a-value-per-thread">Part 1: What is ThreadLocal?</span></h2>
 <p><code>ThreadLocal&lt;T&gt;</code> is a Java class in <code>java.lang</code>. You create a <code>ThreadLocal</code> object and call <code>set()</code>, <code>get()</code>, or <code>remove()</code> on it.</p>
