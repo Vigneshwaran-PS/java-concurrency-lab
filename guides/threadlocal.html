@@ -178,6 +178,31 @@ ERROR [traceId=req-101] Inventory update failed</code></pre>
 <h2 id="why-use-request-context">Spring’s ThreadLocal example: RequestContextHolder</h2>
 <p>Suppose <code>OrderController</code> calls <code>OrderService</code>, which calls <code>StockService</code>, which calls <code>InventoryClient</code>. If the inventory API is configured to accept the caller’s access token, only <code>InventoryClient</code> needs that token for the outgoing HTTP call. Passing the token as an argument through the other methods is another example of parameter drilling.</p>
 <p>Request context helps deeper code look up information from the current request. For authentication, use Spring Security’s authentication context and the downstream client’s authorization configuration. Keep access tokens out of MDC and logs.</p>
+<figure class="diagram" id="token-parameter-drilling">
+<svg viewBox="0 0 420 356" role="img" aria-labelledby="token-drill-title token-drill-desc" style="width:100%;max-width:420px" xmlns="http://www.w3.org/2000/svg">
+<title id="token-drill-title">Passing an access token through order services</title>
+<desc id="token-drill-desc">OrderController passes the token to OrderService, which passes it to StockService, which passes it to InventoryClient. InventoryClient puts it in the Authorization header when calling the Inventory API.</desc>
+<defs><marker id="token-drill-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#526d78"/></marker></defs>
+<g font-family="system-ui,sans-serif" font-size="16" text-anchor="middle" fill="#17323b">
+
+<rect x="12" y="8" width="396" height="50" rx="8" fill="#e5efff" stroke="#94acb5"/>
+<text x="210" y="28" font-weight="700">OrderController</text><text x="210" y="47">Receives the incoming token</text>
+<path d="M210 59V77" stroke="#526d78" stroke-width="2" marker-end="url(#token-drill-arrow)"/>
+<rect x="12" y="80" width="396" height="50" rx="8" fill="#e5efff" stroke="#94acb5"/>
+<text x="210" y="100" font-weight="700">OrderService</text><text x="210" y="119">Passes the token along</text>
+<path d="M210 131V149" stroke="#526d78" stroke-width="2" marker-end="url(#token-drill-arrow)"/>
+<rect x="12" y="152" width="396" height="50" rx="8" fill="#e5efff" stroke="#94acb5"/>
+<text x="210" y="172" font-weight="700">StockService</text><text x="210" y="191">Passes the token along</text>
+<path d="M210 203V221" stroke="#526d78" stroke-width="2" marker-end="url(#token-drill-arrow)"/>
+<rect x="12" y="224" width="396" height="50" rx="8" fill="#e3f4ea" stroke="#94acb5"/>
+<text x="210" y="244" font-weight="700">InventoryClient</text><text x="210" y="263">Sets the outgoing Authorization header</text>
+<path d="M210 275V293" stroke="#526d78" stroke-width="2" marker-end="url(#token-drill-arrow)"/>
+<rect x="12" y="296" width="396" height="50" rx="8" fill="#e3f4ea" stroke="#94acb5"/>
+<text x="210" y="316" font-weight="700">Inventory API</text><text x="210" y="335">Receives the HTTP request</text>
+</g>
+</svg>
+<figcaption><code>OrderService</code> and <code>StockService</code> each accept a <code>token</code> argument just to pass it along. That’s parameter drilling.</figcaption>
+</figure>
 <h3 id="spring-request-context-holder">How Spring finds the current HTTP request</h3>
 <p><code>RequestContextHolder</code> is a Spring class that holds <code>RequestAttributes</code> for the current thread using <code>ThreadLocal</code> by default. In Spring MVC, those attributes give you access to the current <code>HttpServletRequest</code>, where headers such as <code>X-Request-ID</code> live.</p>
 <p>All threads use the same <code>RequestContextHolder</code> class. Each request thread has its own bound value. Tomcat can reuse a worker for another request, and Spring binds that request’s context for the duration of its handling.</p>
