@@ -474,6 +474,17 @@ SHOW GLOBAL STATUS LIKE 'Connection_errors_max_connections';</code></pre>
 <li><strong>Connection_errors_max_connections</strong> counts connections refused because the server hit its limit. Check whether it increased during the incident.</li>
 </ul>
 <p>A HikariCP acquisition timeout means the application could not borrow a connection in time. MySQL’s <code>Too many connections</code> error means the server refused a new connection. Compare both sets of metrics over the same time window. If Hikari shows 20 active, zero idle, and pending callers while MySQL has spare connection slots, investigate why that application’s connections are staying checked out. <a href="https://dev.mysql.com/doc/refman/8.4/en/server-status-variables.html">MySQL status variables</a></p>
+<h4 id="before-raising-mysql-max-connections">What to check before raising MySQL’s connection limit</h4>
+<p>A setting of <code>1000</code> or <code>10000</code> lets more clients connect. It gives MySQL no extra CPU, memory, or disk throughput. Choose the limit from measured demand and server capacity.</p>
+<ol>
+<li><strong>Confirm which limit is being hit.</strong> If MySQL’s <code>Connection_errors_max_connections</code> rises during the incident, the server is refusing connections at its cap. If only HikariCP is timing out and MySQL has spare slots, investigate the app pool and how long requests hold its connections.</li>
+<li><strong>Budget for peak connections.</strong> Add each service’s pool maximum multiplied by its peak replica count, including overlapping replicas during a rollout. Include reporting, batch jobs, and admin access. Compare that budget with <code>Threads_connected</code> and <code>Max_used_connections</code>.</li>
+<li><strong>Separate open sessions from database work.</strong> Compare <code>Threads_connected</code> with <code>Threads_running</code>, query latency, CPU, disk I/O, and lock waits during the same period. Many idle sessions suggest reviewing pool sizes or idle targets. If queries are already piling up because of slow SQL, missing indexes, or locks, allowing more work can make latency worse.</li>
+<li><strong>Check memory and system limits.</strong> Leave room for the InnoDB buffer pool and concurrent query allocations. Sessions and threads consume resources, and sorts and joins may allocate extra memory as needed. Check file descriptor limits and any managed-service constraints.</li>
+<li><strong>Validate the proposed increase under load.</strong> Test a modest increase with representative peak traffic. Compare throughput, p95 query latency, memory, CPU, and connection errors before and after. Keep the higher limit only if the server handles the extra connections within your latency and resource targets.</li>
+</ol>
+<p>For example, if the limit is 200 and the server refuses connections during a deployment while query latency and resource usage remain healthy, a measured increase may help. If the server is already saturated, address the query, transaction, or concurrency bottleneck first. <a href="https://dev.mysql.com/doc/refman/8.4/en/connection-interfaces.html">MySQL connection management</a> · <a href="https://dev.mysql.com/doc/refman/8.4/en/memory-use.html">MySQL memory use</a></p>
+
 <h4 id="increase-mysql-max-connections">Increase MySQL’s limit when the server has capacity</h4>
 <p>On self-managed MySQL 8.4, an administrator with <code>SYSTEM_VARIABLES_ADMIN</code> can change this setting without restarting. Choose one of the following approaches. Here, <code>200</code> is an example.</p>
 <pre class="sql"><code>-- Apply to the running server until restart
@@ -482,7 +493,6 @@ SET GLOBAL max_connections = 200;
 -- Apply now and persist across restarts
 SET PERSIST max_connections = 200;</code></pre>
 <p>For a startup configuration managed in <code>my.cnf</code>, set <code>max_connections=200</code> under <code>[mysqld]</code> and restart to apply it. On Google Cloud SQL for MySQL, use the instance’s <code>max_connections</code> database flag. Verify the result with <code>SHOW GLOBAL VARIABLES LIKE 'max_connections';</code>. <a href="https://dev.mysql.com/doc/refman/8.4/en/using-system-variables.html">MySQL variable configuration</a> · <a href="https://docs.cloud.google.com/sql/docs/mysql/flags">Cloud SQL database flags</a></p>
-<p>Review peak connections, replica counts, memory, CPU, and file descriptor limits before raising the cap. MySQL can enforce a lower effective limit when file descriptors are constrained. More open connections also allow more concurrent work, which can increase query latency when the server is already busy.</p>
 <h4 id="check-limits-on-other-databases">Check the limit on PostgreSQL and SQL Server</h4>
 <table>
 <thead><tr><th scope="col">Database</th><th scope="col">Configured limit</th><th scope="col">Current usage</th></tr></thead>
