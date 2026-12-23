@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThreadLocal practice test · Learning Lab</title>
+<link rel="stylesheet" href="guides.css?v=kinds1">
+<link rel="stylesheet" href="../code-tools.css?v=2">
+<script defer src="../code-tools.js?v=2"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./">Guides</a><a href="../simulator.html">Simulator</a></nav></header>
+<main id="content" class="reader" style="display:block;max-width:70rem;margin-inline:auto">
+<article>
+<p><a href="threadlocal.html">← Back to the ThreadLocal guide</a></p>
+<h1>ThreadLocal practice test</h1>
+<section aria-labelledby="threadlocal-practice-test">
+<h2 id="threadlocal-practice-test">30 questions</h2>
+<p>Choose one answer per question. For code questions, read the output options in the order shown. Select <strong>Check answers</strong> to see your score and explanations.</p>
+<style>
+#threadlocal-quiz fieldset{border:1px solid #b8cdd1;border-radius:9px;padding:.6rem .85rem;margin:1.15rem 0}
+#threadlocal-quiz legend{font-weight:650;padding:0 .3rem}
+#threadlocal-quiz label{display:block;padding:.25rem 0;cursor:pointer}
+#threadlocal-quiz input{accent-color:#205952}
+#threadlocal-quiz button{font:inherit;padding:.42rem .75rem;border:1px solid #8aa9ad;border-radius:7px;background:#edf6f5;color:#183943;cursor:pointer}
+</style>
+<form id="threadlocal-quiz">
+<h3>ThreadLocal and worker reuse</h3>
+<fieldset data-correct="0"><legend>1. Where does a shared ThreadLocal keep its values?</legend>
+<label><input type="radio" name="threadlocal-test-1" value="0"> One value per thread</label>
+<label><input type="radio" name="threadlocal-test-1" value="1"> One value per class</label>
+<label><input type="radio" name="threadlocal-test-1" value="2"> One value per executor</label>
+<p class="quiz-review" hidden><strong></strong> Threads share the ThreadLocal key and each thread has its own entry.</p></fieldset>
+<fieldset data-correct="1"><legend>2. Where can you declare a ThreadLocal variable?</legend>
+<label><input type="radio" name="threadlocal-test-2" value="0"> Only in a static field</label>
+<label><input type="radio" name="threadlocal-test-2" value="1"> In a field or inside a method</label>
+<label><input type="radio" name="threadlocal-test-2" value="2"> Only in an instance field</label>
+<p class="quiz-review" hidden><strong></strong> A ThreadLocal is a Java object. A field is convenient when multiple methods need the same key.</p></fieldset>
+<fieldset data-correct="2"><legend>3. What prints on the same thread?</legend>
+<pre class="java"><code>var name = new ThreadLocal&lt;String&gt;();
+name.set("Asha");
+name.remove();
+System.out.println(name.get());</code></pre>
+<label><input type="radio" name="threadlocal-test-3" value="0"> Asha</label>
+<label><input type="radio" name="threadlocal-test-3" value="1"> An exception</label>
+<label><input type="radio" name="threadlocal-test-3" value="2"> null</label>
+<p class="quiz-review" hidden><strong></strong> remove() clears the current thread’s entry. A plain ThreadLocal defaults to null.</p></fieldset>
+<fieldset data-correct="0"><legend>4. What prints for the two workers, in order?</legend>
+<pre class="java"><code>// Worker A sets the value, then prints:
+id.set(100);
+System.out.println(id.get());
+// Worker B then prints using the same plain ThreadLocal:
+System.out.println(id.get());</code></pre>
+<label><input type="radio" name="threadlocal-test-4" value="0"> 100, null</label>
+<label><input type="radio" name="threadlocal-test-4" value="1"> 100, 100</label>
+<label><input type="radio" name="threadlocal-test-4" value="2"> null, null</label>
+<p class="quiz-review" hidden><strong></strong> Worker B has its own entry. Worker A reads the value it set.</p></fieldset>
+<fieldset data-correct="1"><legend>5. Task 2 runs on the same worker after Task 1 completes. What prints?</legend>
+<pre class="java"><code>// Task 1 on worker-1:
+id.set(100);
+// Task 2 on worker-1, with no cleanup in Task 1:
+System.out.println(id.get());</code></pre>
+<label><input type="radio" name="threadlocal-test-5" value="0"> null</label>
+<label><input type="radio" name="threadlocal-test-5" value="1"> 100</label>
+<label><input type="radio" name="threadlocal-test-5" value="2"> An exception</label>
+<p class="quiz-review" hidden><strong></strong> The worker’s entry survives between tasks until it is removed or replaced.</p></fieldset>
+<fieldset data-correct="2"><legend>6. Where should a task clear a value it owns?</legend>
+<label><input type="radio" name="threadlocal-test-6" value="0"> Before every get()</label>
+<label><input type="radio" name="threadlocal-test-6" value="1"> Only after successful work</label>
+<label><input type="radio" name="threadlocal-test-6" value="2"> In finally</label>
+<p class="quiz-review" hidden><strong></strong> finally runs on both the success and exception paths.</p></fieldset>
+<fieldset data-correct="0"><legend>7. When does a new child normally inherit an InheritableThreadLocal value?</legend>
+<label><input type="radio" name="threadlocal-test-7" value="0"> At thread creation</label>
+<label><input type="radio" name="threadlocal-test-7" value="1"> On its first get()</label>
+<label><input type="radio" name="threadlocal-test-7" value="2"> On every task submission</label>
+<p class="quiz-review" hidden><strong></strong> Inheritance happens when the child thread is created.</p></fieldset>
+<fieldset data-correct="1"><legend>8. What prints after this child finishes?</legend>
+<pre class="java"><code>// Parent:
+id.set(100); // id is an InheritableThreadLocal&lt;Integer&gt;
+Thread child = new Thread(() -&gt; {
+    id.set(200);
+    System.out.println(id.get());
+});
+child.start();
+child.join();
+System.out.println(id.get());</code></pre>
+<label><input type="radio" name="threadlocal-test-8" value="0"> 200, 200</label>
+<label><input type="radio" name="threadlocal-test-8" value="1"> 200, 100</label>
+<label><input type="radio" name="threadlocal-test-8" value="2"> 100, 200</label>
+<p class="quiz-review" hidden><strong></strong> The child replaces its own entry. The parent’s entry still holds 100.</p></fieldset>
+<fieldset data-correct="2"><legend>9. What if parent and child inherit a reference to the same mutable list?</legend>
+<label><input type="radio" name="threadlocal-test-9" value="0"> Java deep-copies the list</label>
+<label><input type="radio" name="threadlocal-test-9" value="1"> Child set() replaces the parent’s entry</label>
+<label><input type="radio" name="threadlocal-test-9" value="2"> Both references can point to the same list</label>
+<p class="quiz-review" hidden><strong></strong> Separate entries can hold the same object reference. Shared mutations still need coordination.</p></fieldset>
+<fieldset data-correct="0"><legend>10. Can an already-created pool worker inherit a fresh value at every submission?</legend>
+<label><input type="radio" name="threadlocal-test-10" value="0"> No</label>
+<label><input type="radio" name="threadlocal-test-10" value="1"> Yes, if the pool has one thread</label>
+<label><input type="radio" name="threadlocal-test-10" value="2"> Yes, whenever the task calls get()</label>
+<p class="quiz-review" hidden><strong></strong> A reused worker already exists when the next task is submitted.</p></fieldset>
+<h3>MDC and Spring request context</h3>
+<fieldset data-correct="1"><legend>11. Where does the MDC class come from?</legend>
+<label><input type="radio" name="threadlocal-test-11" value="0"> Spring MVC</label>
+<label><input type="radio" name="threadlocal-test-11" value="1"> SLF4J’s org.slf4j package</label>
+<label><input type="radio" name="threadlocal-test-11" value="2"> java.lang</label>
+<p class="quiz-review" hidden><strong></strong> SLF4J provides the MDC API. Logback is one logging backend that implements it.</p></fieldset>
+<fieldset data-correct="2"><legend>12. How does Logback keep MDC values separate across threads?</legend>
+<label><input type="radio" name="threadlocal-test-12" value="0"> One global map</label>
+<label><input type="radio" name="threadlocal-test-12" value="1"> One map per HTTP header</label>
+<label><input type="radio" name="threadlocal-test-12" value="2"> A map backed by ThreadLocal</label>
+<p class="quiz-review" hidden><strong></strong> Logback keeps MDC entries associated with the current thread.</p></fieldset>
+<fieldset data-correct="0"><legend>13. What does this log line contain with pattern [%X{requestId}] %msg?</legend>
+<pre class="java"><code>MDC.put("requestId", "req-101");
+log.info("Order created");</code></pre>
+<label><input type="radio" name="threadlocal-test-13" value="0"> [req-101] Order created</label>
+<label><input type="radio" name="threadlocal-test-13" value="1"> [] Order created</label>
+<label><input type="radio" name="threadlocal-test-13" value="2"> [requestId] Order created</label>
+<p class="quiz-review" hidden><strong></strong> %X{requestId} reads the saved MDC value for that log event.</p></fieldset>
+<fieldset data-correct="1"><legend>14. What prints?</legend>
+<pre class="java"><code>MDC.put("requestId", "req-101");
+MDC.put("orderId", "ORD-123");
+MDC.remove("requestId");
+System.out.println(MDC.get("requestId") + ", " + MDC.get("orderId"));</code></pre>
+<label><input type="radio" name="threadlocal-test-14" value="0"> req-101, null</label>
+<label><input type="radio" name="threadlocal-test-14" value="1"> null, ORD-123</label>
+<label><input type="radio" name="threadlocal-test-14" value="2"> req-101, ORD-123</label>
+<p class="quiz-review" hidden><strong></strong> remove(key) removes just that key from the current thread’s map.</p></fieldset>
+<fieldset data-correct="1"><legend>15. What does RequestContextHolder expose on the current Spring MVC thread?</legend>
+<label><input type="radio" name="threadlocal-test-15" value="0"> The entire MDC map</label>
+<label><input type="radio" name="threadlocal-test-15" value="1"> RequestAttributes that can give access to the current servlet request</label>
+<label><input type="radio" name="threadlocal-test-15" value="2"> A copy of every incoming header</label>
+<p class="quiz-review" hidden><strong></strong> The headers live on HttpServletRequest. ServletRequestAttributes provides access to that request.</p></fieldset>
+<fieldset data-correct="2"><legend>16. Which object do you call getHeader("X-Request-ID") on?</legend>
+<label><input type="radio" name="threadlocal-test-16" value="0"> RequestContextHolder</label>
+<label><input type="radio" name="threadlocal-test-16" value="1"> MDC</label>
+<label><input type="radio" name="threadlocal-test-16" value="2"> HttpServletRequest</label>
+<p class="quiz-review" hidden><strong></strong> The servlet request contains the incoming HTTP headers.</p></fieldset>
+<fieldset data-correct="0"><legend>17. What does getRequestAttributes() return on a worker with no bound request context?</legend>
+<label><input type="radio" name="threadlocal-test-17" value="0"> null</label>
+<label><input type="radio" name="threadlocal-test-17" value="1"> An empty servlet request</label>
+<label><input type="radio" name="threadlocal-test-17" value="2"> The caller’s RequestAttributes</label>
+<p class="quiz-review" hidden><strong></strong> There is no request bound to that worker by default.</p></fieldset>
+<fieldset data-correct="1"><legend>18. What happens if currentRequestAttributes() is called on that worker in a Spring MVC app?</legend>
+<label><input type="radio" name="threadlocal-test-18" value="0"> It creates a request</label>
+<label><input type="radio" name="threadlocal-test-18" value="1"> It throws IllegalStateException</label>
+<label><input type="radio" name="threadlocal-test-18" value="2"> It returns the last request</label>
+<p class="quiz-review" hidden><strong></strong> Use getRequestAttributes() when an absent context is an expected case.</p></fieldset>
+<fieldset data-correct="2"><legend>19. The background job needs only X-Request-ID. What can the caller pass?</legend>
+<label><input type="radio" name="threadlocal-test-19" value="0"> The entire HttpServletRequest</label>
+<label><input type="radio" name="threadlocal-test-19" value="1"> The worker’s thread name</label>
+<label><input type="radio" name="threadlocal-test-19" value="2"> The header value as a String</label>
+<p class="quiz-review" hidden><strong></strong> Read the value while the request is available and pass it as task data.</p></fieldset>
+<fieldset data-correct="0"><legend>20. What happens to orderId when this runs on the current thread?</legend>
+<pre class="java"><code>MDC.put("orderId", "ORD-123");
+MDC.setContextMap(Map.of("requestId", "req-101"));</code></pre>
+<label><input type="radio" name="threadlocal-test-20" value="0"> It is removed from MDC</label>
+<label><input type="radio" name="threadlocal-test-20" value="1"> It is copied to the request header</label>
+<label><input type="radio" name="threadlocal-test-20" value="2"> It remains in MDC</label>
+<p class="quiz-review" hidden><strong></strong> setContextMap replaces the full map with the supplied entries.</p></fieldset>
+<h3>@Async and task decoration</h3>
+<fieldset data-correct="1"><legend>21. When should a wrapper read the caller’s MDC?</legend>
+<label><input type="radio" name="threadlocal-test-21" value="0"> After task.run()</label>
+<label><input type="radio" name="threadlocal-test-21" value="1"> On the submitting thread before handing off the task</label>
+<label><input type="radio" name="threadlocal-test-21" value="2"> Inside the lambda after it starts on the worker</label>
+<p class="quiz-review" hidden><strong></strong> The caller has the value when the wrapper captures it.</p></fieldset>
+<fieldset data-correct="2"><legend>22. With @Async("employeeExecutor"), which executor’s decorator wraps the task?</legend>
+<label><input type="radio" name="threadlocal-test-22" value="0"> Every registered executor’s decorator</label>
+<label><input type="radio" name="threadlocal-test-22" value="1"> The common pool’s decorator</label>
+<label><input type="radio" name="threadlocal-test-22" value="2"> The decorator configured on employeeExecutor, if any</label>
+<p class="quiz-review" hidden><strong></strong> A TaskDecorator is applied by the executor that receives the task.</p></fieldset>
+<fieldset data-correct="0"><legend>23. Only the named employeeExecutor has a decorator. This method actually uses a different default executor with no propagation. What prints on a clean worker?</legend>
+<pre class="java"><code>// Caller already put requestId=req-101 in MDC.
+@Async
+public void notifyEmployee() {
+    System.out.println(MDC.get("requestId"));
+}</code></pre>
+<label><input type="radio" name="threadlocal-test-23" value="0"> null</label>
+<label><input type="radio" name="threadlocal-test-23" value="1"> req-101</label>
+<label><input type="radio" name="threadlocal-test-23" value="2"> The thread name</label>
+<p class="quiz-review" hidden><strong></strong> The decorated executor did not receive this task, so the worker has no copied ID.</p></fieldset>
+<fieldset data-correct="1"><legend>24. Can you carry the ID when plain @Async uses a default executor without a decorator?</legend>
+<label><input type="radio" name="threadlocal-test-24" value="0"> Only with InheritableThreadLocal</label>
+<label><input type="radio" name="threadlocal-test-24" value="1"> Yes, pass the ID and put it in MDC inside the async method</label>
+<label><input type="radio" name="threadlocal-test-24" value="2"> Yes, by reading the caller’s MDC from the worker</label>
+<p class="quiz-review" hidden><strong></strong> A method argument carries the value. Install and restore it on the thread that runs the method.</p></fieldset>
+<fieldset data-correct="2"><legend>25. Caller passes req-101 to a clean worker. What prints?</legend>
+<pre class="java"><code>// Inside the async method, requestId is the String argument.
+System.out.println(requestId + ", " + MDC.get("requestId"));</code></pre>
+<label><input type="radio" name="threadlocal-test-25" value="0"> null, null</label>
+<label><input type="radio" name="threadlocal-test-25" value="1"> req-101, req-101</label>
+<label><input type="radio" name="threadlocal-test-25" value="2"> req-101, null</label>
+<p class="quiz-review" hidden><strong></strong> The method argument has the ID. MDC needs its own entry before MDC.get() can read it.</p></fieldset>
+<fieldset data-correct="0"><legend>26. The wrapper captures req-101, then the caller clears MDC before the worker starts. What does the wrapped task see?</legend>
+<label><input type="radio" name="threadlocal-test-26" value="0"> req-101</label>
+<label><input type="radio" name="threadlocal-test-26" value="1"> null</label>
+<label><input type="radio" name="threadlocal-test-26" value="2"> An exception</label>
+<p class="quiz-review" hidden><strong></strong> The wrapper already holds the captured String and installs it on the worker.</p></fieldset>
+<fieldset data-correct="1"><legend>27. The worker had req-old before the wrapper ran. Which ID should be present after it restores context?</legend>
+<label><input type="radio" name="threadlocal-test-27" value="0"> req-101</label>
+<label><input type="radio" name="threadlocal-test-27" value="1"> req-old</label>
+<label><input type="radio" name="threadlocal-test-27" value="2"> null</label>
+<p class="quiz-review" hidden><strong></strong> Capture the worker’s previous value before installing the task’s ID and restore it in finally.</p></fieldset>
+<fieldset data-correct="2"><legend>28. What can go wrong if this decorator skips task.run()?</legend>
+<label><input type="radio" name="threadlocal-test-28" value="0"> It runs twice</label>
+<label><input type="radio" name="threadlocal-test-28" value="1"> It switches to the common pool</label>
+<label><input type="radio" name="threadlocal-test-28" value="2"> The underlying task never runs</label>
+<p class="quiz-review" hidden><strong></strong> The executor runs the wrapper. The wrapper must call the original task.</p></fieldset>
+<fieldset data-correct="0"><legend>29. In Spring’s default proxy mode, what happens when a method calls this.sendAsync() directly?</legend>
+<label><input type="radio" name="threadlocal-test-29" value="0"> The call stays on the current thread</label>
+<label><input type="radio" name="threadlocal-test-29" value="1"> The call always switches to a worker</label>
+<label><input type="radio" name="threadlocal-test-29" value="2"> The call copies MDC automatically</label>
+<p class="quiz-review" hidden><strong></strong> A direct call on this bypasses the Spring proxy.</p></fieldset>
+<fieldset data-correct="1"><legend>30. An async method starts another task on a separate, undecorated executor. What value does that task return on a clean worker?</legend>
+<pre class="java"><code>CompletableFuture.supplyAsync(
+        () -&gt; MDC.get("requestId"), otherExecutor);</code></pre>
+<label><input type="radio" name="threadlocal-test-30" value="0"> The original request ID</label>
+<label><input type="radio" name="threadlocal-test-30" value="1"> null</label>
+<label><input type="radio" name="threadlocal-test-30" value="2"> The previous worker’s thread name</label>
+<p class="quiz-review" hidden><strong></strong> The second handoff needs its own propagation.</p></fieldset>
+<button type="submit">Check answers</button>
+<button type="reset">Reset test</button>
+<p role="status"></p>
+</form>
+<script>
+(() => {
+  const quiz = document.getElementById("threadlocal-quiz");
+  const questions = [...quiz.querySelectorAll("fieldset")];
+  const score = quiz.querySelector('[role="status"]');
+  function clearResults() {
+    questions.forEach(question => { question.querySelector(".quiz-review").hidden = true; });
+    score.textContent = "";
+  }
+  quiz.addEventListener("reset", clearResults);
+  quiz.addEventListener("change", clearResults);
+  quiz.addEventListener("submit", event => {
+    event.preventDefault();
+    let correct = 0;
+    let unanswered = 0;
+    for (const question of questions) {
+      const selected = question.querySelector("input:checked");
+      const expected = question.dataset.correct;
+      const matches = selected?.value === expected;
+      if (matches) correct++;
+      if (!selected) unanswered++;
+      const review = question.querySelector(".quiz-review");
+      const answer = question.querySelectorAll("label")[Number(expected)].textContent.trim();
+      review.querySelector("strong").textContent = matches ? "Correct." : (selected ? "Incorrect." : "Unanswered.") + " Answer: " + answer + ".";
+      review.hidden = false;
+    }
+    score.textContent = correct + " of " + questions.length + " correct. " + unanswered + " unanswered.";
+  });
+})();
+</script>
+</section>
+</article>
+</main>
+</body>
+</html>
