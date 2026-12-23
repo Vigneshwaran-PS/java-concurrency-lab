@@ -891,7 +891,32 @@ success
 <li><strong>Run</strong> = Call the original Runnable so the work actually executes.</li>
 <li><strong>Restore</strong> = Return the worker to its prior context in <code>finally</code>.</li>
 </ul>
-<figure class="diagram"><svg viewBox="0 0 800 77" role="img" aria-labelledby="tl-decorate-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif"><title id="tl-decorate-t">TaskDecorator: carry ThreadLocal values to the @Async thread</title><defs><marker id="tl-decorate-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs><rect x="1" y="1" width="798" height="75" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/><rect x="18.0" y="13" width="171.5" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="103.8" y="30" font-size="14" text-anchor="middle" fill="#17323b">Capture on</text><text x="103.8" y="46" font-size="14" text-anchor="middle" fill="#17323b">submitter</text><path d="M193.5 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#tl-decorate-ah)"/><rect x="215.5" y="13" width="171.5" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="301.2" y="38" font-size="14" text-anchor="middle" fill="#17323b">Install on worker</text><path d="M391.0 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#tl-decorate-ah)"/><rect x="413.0" y="13" width="171.5" height="40" rx="8" fill="#fff6e0" stroke="#e0a83d"/><text x="498.8" y="38" font-size="14" text-anchor="middle" fill="#17323b">task.run()</text><path d="M588.5 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#tl-decorate-ah)"/><rect x="610.5" y="13" width="171.5" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="696.2" y="30" font-size="14" text-anchor="middle" fill="#17323b">Restore in</text><text x="696.2" y="46" font-size="14" text-anchor="middle" fill="#17323b">finally</text></svg><figcaption>Capture on submitter → Install on worker → task.run() → Restore in finally.</figcaption></figure>
+<figure class="diagram">
+<svg viewBox="0 0 720 330" role="img" aria-labelledby="tl-decorate-t tl-decorate-d" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
+<title id="tl-decorate-t">How the decorator carries Asha from the request thread to employee-1</title>
+<desc id="tl-decorate-d">On the HTTP request thread, decorate reads Asha from EmployeeContext. The executor queues the wrapper with Asha. On employee-1, the wrapper sets Asha in EmployeeContext, runs the async task, and clears EmployeeContext in finally.</desc>
+<defs><marker id="tl-decorate-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs>
+<rect x="12" y="8" width="696" height="82" rx="12" fill="#e6eefb" stroke="#aac3ee"/>
+<rect x="12" y="150" width="696" height="172" rx="12" fill="#e6f6ee" stroke="#67bd9a"/>
+<g fill="#17323b" text-anchor="middle">
+<text x="360" y="38" font-size="21" font-weight="700">HTTP request thread</text>
+<text x="360" y="67" font-size="18">decorate() reads “Asha” from EmployeeContext</text>
+<text x="382" y="123" text-anchor="start" font-size="17">Executor queues the wrapper with “Asha”</text>
+<text x="360" y="181" font-size="21" font-weight="700">employee-1 · async worker</text>
+</g>
+<g stroke="#5a6f76" stroke-width="2" marker-end="url(#tl-decorate-ah)">
+<path d="M360 95v48"/><path d="M232 246h22"/><path d="M464 246h22"/>
+</g>
+<g fill="#fff" stroke="#97bfb1">
+<rect x="25" y="200" width="205" height="96" rx="8"/><rect x="257" y="200" width="205" height="96" rx="8"/><rect x="489" y="200" width="205" height="96" rx="8"/>
+</g>
+<g fill="#17323b" text-anchor="middle">
+<g font-size="18" font-weight="700"><text x="127" y="228">Set the value</text><text x="359" y="228">Run the task</text><text x="591" y="228">Clear in finally</text></g>
+<g font-size="16"><text x="127" y="254">Worker’s EmployeeContext</text><text x="127" y="277">now holds “Asha”</text><text x="359" y="254">runnable.run()</text><text x="359" y="277">Async method reads “Asha”</text><text x="591" y="254">EmployeeContext.clear()</text><text x="591" y="277">Worker reads null again</text></g>
+</g>
+</svg>
+<figcaption>The wrapper carries the name to <code>employee-1</code>. The worker sets it in its own <code>EmployeeContext</code> for this task and clears it afterward, even if the task throws.</figcaption>
+</figure>
 
 <div class="example">
 <h4 id="example-taskdecorator-copies-employee">Example: a TaskDecorator copies the employee name to employee-1</h4>
