@@ -415,6 +415,37 @@ database</h3>
 <li>Treat pool size as a database-wide budget and keep a reserve.</li>
 <li>If you never set the pool size, each instance gets Hikari's default of 10, so 10 instances open up to 100 connections.</li>
 </ul>
+<h4 id="database-server-connection-limits">Check the database server’s connection limit</h4>
+<p>HikariCP’s <code>maximum-pool-size</code> caps one application instance’s pool. MySQL’s <code>max_connections</code> caps simultaneous client connections to one MySQL server across all applications and databases on that server. An open connection counts even while it sits idle in HikariCP. MySQL 8.4 ships with a default of <strong>151</strong>. Check the running server because configuration and managed service defaults can differ. <a href="https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html#sysvar_max_connections">MySQL system variables</a></p>
+<pre class="sql"><code>SHOW GLOBAL VARIABLES LIKE 'max_connections';
+SHOW GLOBAL STATUS LIKE 'Threads_connected';
+SHOW GLOBAL STATUS LIKE 'Max_used_connections';
+SHOW GLOBAL STATUS LIKE 'Connection_errors_max_connections';</code></pre>
+<ul>
+<li><strong>max_connections</strong> is the configured server-wide cap.</li>
+<li><strong>Threads_connected</strong> counts open connections right now, including idle sessions.</li>
+<li><strong>Max_used_connections</strong> reports the high-water mark, normally since server startup.</li>
+<li><strong>Connection_errors_max_connections</strong> counts connections refused because the server hit its limit. Check whether it increased during the incident.</li>
+</ul>
+<p>A HikariCP acquisition timeout means the application could not borrow a connection in time. MySQL’s <code>Too many connections</code> error means the server refused a new connection. Compare both sets of metrics over the same time window. If Hikari shows 20 active, zero idle, and pending callers while MySQL has spare connection slots, investigate why that application’s connections are staying checked out. <a href="https://dev.mysql.com/doc/refman/8.4/en/server-status-variables.html">MySQL status variables</a></p>
+<h4 id="increase-mysql-max-connections">Increase MySQL’s limit when the server has capacity</h4>
+<p>On self-managed MySQL 8.4, an administrator with <code>SYSTEM_VARIABLES_ADMIN</code> can change this setting without restarting. Choose one of the following approaches. Here, <code>200</code> is an example.</p>
+<pre class="sql"><code>-- Apply to the running server until restart
+SET GLOBAL max_connections = 200;
+
+-- Apply now and persist across restarts
+SET PERSIST max_connections = 200;</code></pre>
+<p>For a startup configuration managed in <code>my.cnf</code>, set <code>max_connections=200</code> under <code>[mysqld]</code> and restart to apply it. On Google Cloud SQL for MySQL, use the instance’s <code>max_connections</code> database flag. Verify the result with <code>SHOW GLOBAL VARIABLES LIKE 'max_connections';</code>. <a href="https://dev.mysql.com/doc/refman/8.4/en/using-system-variables.html">MySQL variable configuration</a> · <a href="https://docs.cloud.google.com/sql/docs/mysql/flags">Cloud SQL database flags</a></p>
+<p>Review peak connections, replica counts, memory, CPU, and file descriptor limits before raising the cap. MySQL can enforce a lower effective limit when file descriptors are constrained. More open connections also allow more concurrent work, which can increase query latency when the server is already busy.</p>
+<h4 id="check-limits-on-other-databases">Check the limit on PostgreSQL and SQL Server</h4>
+<table>
+<thead><tr><th scope="col">Database</th><th scope="col">Configured limit</th><th scope="col">Current usage</th></tr></thead>
+<tbody>
+<tr><td>PostgreSQL</td><td><code>SHOW max_connections;</code> Some slots can be reserved for privileged roles. Changing the setting requires a restart.</td><td><code>SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend';</code> <a href="https://www.postgresql.org/docs/current/runtime-config-connection.html">Connection settings</a></td></tr>
+<tr><td>SQL Server</td><td><code>SELECT value_in_use FROM sys.configurations WHERE name = 'user connections';</code> A value of <code>0</code> permits the engine maximum of 32,767.</td><td><code>SELECT count(*) FROM sys.dm_exec_sessions WHERE is_user_process = 1;</code> Use an account with visibility into all user sessions for a server-wide count. <a href="https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/configure-the-user-connections-server-configuration-option">User connections setting</a></td></tr>
+</tbody>
+</table>
+
 <h4 id="diagnose-before-increasing-pool-size">Find the cause before increasing the pool size</h4>
 <p><code>maximum-pool-size</code> limits one application instance’s HikariCP pool. MySQL’s <code>max_connections</code> limits connections across the server. If three instances each go from 20 to 40, their combined maximum goes from 60 to 120. Also leave room for other services, reporting tools, and admin sessions.</p>
 <p>Start with the case from the introduction. Hikari shows 20 active connections, zero idle connections, and requests waiting. Those numbers tell you the pool is busy. To find out why, check what those connections are doing:</p>
