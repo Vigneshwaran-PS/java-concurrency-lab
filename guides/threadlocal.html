@@ -257,6 +257,28 @@ public class RequestHeaderService {
 INFO Service: X-Request-ID=req-101</code></pre>
 <h4>Does this work inside an @Async method?</h4>
 <p>Spring’s request context stays on the request thread by default. On an async worker with no request context, <code>getRequestAttributes()</code> returns <code>null</code> and <code>currentRequestAttributes()</code> throws <code>IllegalStateException</code>. Read the request ID before calling the async service and pass it as an argument.</p>
+<figure class="diagram" id="async-request-context-boundary">
+<svg viewBox="0 0 720 238" role="img" aria-labelledby="async-context-title async-context-desc" style="width:100%;max-width:720px" xmlns="http://www.w3.org/2000/svg">
+<title id="async-context-title">What crosses from the request thread to the async worker</title>
+<desc id="async-context-desc">The request thread has the HTTP request bound in RequestContextHolder and may have a tracking ID in MDC. The async worker receives the request ID string passed as an argument. By default neither the request context nor the MDC values are copied to the worker.</desc>
+<defs><marker id="async-context-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#526d78"/></marker></defs>
+<rect x="10" y="10" width="338" height="148" rx="9" fill="#e5efff" stroke="#a2bdd2"/>
+<rect x="372" y="10" width="338" height="148" rx="9" fill="#e3f4ea" stroke="#9ac4b0"/>
+<g font-family="system-ui,sans-serif" font-size="16" text-anchor="middle" fill="#17323b">
+<text x="179" y="38" font-weight="700">Request thread · thread-1</text>
+<text x="179" y="70">RequestContextHolder has the request</text>
+<text x="179" y="98">MDC has traceId=req-101, if set</text>
+<text x="179" y="131">Calls generate("req-101")</text>
+<text x="541" y="38" font-weight="700">Async worker · thread-2</text>
+<text x="541" y="70">getRequestAttributes() returns null</text>
+<text x="541" y="98">MDC does not get the caller’s traceId</text>
+<text x="541" y="131">requestId argument is "req-101"</text>
+<text x="360" y="208">Executor handoff carries the argument</text>
+</g>
+<path d="M179 158V179H541V160" fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#async-context-arrow)"/>
+</svg>
+<figcaption>The two threads have separate <code>ThreadLocal</code> values. The async worker gets the ID as a method argument. A <a href="#carry-the-mdc-request-id"><code>TaskDecorator</code> can copy MDC</a> when you want <code>%X{traceId}</code> to print it on worker logs.</figcaption>
+</figure>
 <pre class="java"><code>// In the controller
 reportService.generate(request.getHeader("X-Request-ID"));
 
