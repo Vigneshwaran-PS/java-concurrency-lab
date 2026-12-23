@@ -768,22 +768,57 @@ Buggy finally:
 </ul></div>
 
 <h2 id="part-3-async-and-taskdecorator">Part 3: @Async and TaskDecorator</h2>
-<ul>
-<li><strong>Async boundary</strong> = A task can run on a different thread.</li>
-<li><strong>Capture</strong> = Read the needed context on the submitting thread.</li>
-<li><strong>Install</strong> = Set the captured values on the worker before running the task.</li>
-<li><strong>Cleanup</strong> = Restore the worker’s previous context or clear the values after work.</li>
-</ul>
-<figure class="diagram"><svg viewBox="0 0 800 77" role="img" aria-labelledby="opening-part-3-async-and-taskdecorator-title" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif"><title id="opening-part-3-async-and-taskdecorator-title">Part 3: @Async and TaskDecorator</title><defs><marker id="opening-part-3-async-and-taskdecorator-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs><rect x="1" y="1" width="798" height="75" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/><rect x="18.0" y="13" width="171.5" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="103.8" y="38" font-size="14" text-anchor="middle" fill="#17323b">Capture on caller</text><path d="M193.5 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-part-3-async-and-taskdecorator-arrow)"/><rect x="215.5" y="13" width="171.5" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="301.2" y="38" font-size="14" text-anchor="middle" fill="#17323b">Install on worker</text><path d="M391.0 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-part-3-async-and-taskdecorator-arrow)"/><rect x="413.0" y="13" width="171.5" height="40" rx="8" fill="#fff6e0" stroke="#e0a83d"/><text x="498.8" y="38" font-size="14" text-anchor="middle" fill="#17323b">Run task</text><path d="M588.5 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-part-3-async-and-taskdecorator-arrow)"/><rect x="610.5" y="13" width="171.5" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="696.2" y="38" font-size="14" text-anchor="middle" fill="#17323b">Restore worker</text></svg><figcaption>Capture on caller → Install on worker → Run task → Restore worker.</figcaption></figure>
+<p>Suppose the controller handles request <code>req-101</code> and calls a notification service using <code>@Async</code>. The request filter already put <code>requestId=req-101</code> in MDC, so you can find the controller log by searching for <code>req-101</code>. You want that same search to find the notification log too.</p>
 
-<h2 id="async-runs-on-another-thread">@Async runs the method on another thread</h2>
-<ul>
-<li><strong><code>@Async</code></strong> = Submits work through a Spring proxy to an executor.</li>
-<li><strong>Caller</strong> = Continues after submitting the work.</li>
-<li><strong>Worker</strong> = Has its own ThreadLocal values.</li>
-<li><strong>Propagation</strong> = Capture and install the needed context explicitly when crossing the thread boundary.</li>
-</ul>
-<figure class="diagram"><svg viewBox="0 0 800 77" role="img" aria-labelledby="tl-async-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif"><title id="tl-async-t">@Async runs the method on another thread</title><defs><marker id="tl-async-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs><rect x="1" y="1" width="798" height="75" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/><rect x="18.0" y="13" width="237.3" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="136.7" y="38" font-size="14" text-anchor="middle" fill="#17323b">Request thread</text><path d="M259.3 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#tl-async-ah)"/><rect x="281.3" y="13" width="237.3" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="400.0" y="38" font-size="14" text-anchor="middle" fill="#17323b">Spring proxy</text><path d="M522.7 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#tl-async-ah)"/><rect x="544.7" y="13" width="237.3" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="663.3" y="38" font-size="14" text-anchor="middle" fill="#17323b">Executor worker</text></svg><figcaption>Request thread → Spring proxy → Executor worker.</figcaption></figure>
+<h2 id="async-runs-on-another-thread">Why the request ID is missing from the @Async log</h2>
+<p>The controller calls the notification service through a Spring proxy. The proxy submits the method to an executor, so the controller can continue while the worker runs the notification. Logback stores MDC in a <code>ThreadLocal</code> map. When the worker logs, it uses its own map. By default, the executor hands off the task without copying the caller’s MDC.</p>
+<figure class="diagram"><svg viewBox="0 0 800 156" role="img" aria-labelledby="tl-async-missing-title tl-async-missing-desc" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
+<title id="tl-async-missing-title">Without a TaskDecorator</title><desc id="tl-async-missing-desc">thread-1 · HTTP request. Filter sets MDC requestId. Controller logs req-101. Calls the @Async service. Spring proxy + executor. Proxy submits the task. Caller can continue. MDC stays on thread-1. thread-2 · async worker. Runs the notification. MDC requestId is null. Log has no request ID</desc>
+<defs><marker id="tl-async-missing-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs>
+<rect x="1" y="1" width="798" height="154" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/>
+<rect x="12" y="13" width="248" height="130" rx="8" fill="#e6eefb" stroke="#aac3ee"/>
+<text x="136" y="40" font-size="17" font-weight="700" text-anchor="middle" fill="#17323b">thread-1 · HTTP request</text>
+<text x="136" y="67" font-size="15" text-anchor="middle" fill="#17323b">Filter sets MDC requestId</text>
+<text x="136" y="87" font-size="15" text-anchor="middle" fill="#17323b">Controller logs req-101</text>
+<text x="136" y="107" font-size="15" text-anchor="middle" fill="#17323b">Calls the @Async service</text>
+<path d="M261 78h14" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#tl-async-missing-arrow)"/>
+<rect x="276" y="13" width="248" height="130" rx="8" fill="#f0ecfd" stroke="#a995e8"/>
+<text x="400" y="40" font-size="17" font-weight="700" text-anchor="middle" fill="#17323b">Spring proxy + executor</text>
+<text x="400" y="67" font-size="15" text-anchor="middle" fill="#17323b">Proxy submits the task</text>
+<text x="400" y="87" font-size="15" text-anchor="middle" fill="#17323b">Caller can continue</text>
+<text x="400" y="107" font-size="15" text-anchor="middle" fill="#17323b">MDC stays on thread-1</text>
+<path d="M525 78h14" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#tl-async-missing-arrow)"/>
+<rect x="540" y="13" width="248" height="130" rx="8" fill="#e6f6ee" stroke="#67bd9a"/>
+<text x="664" y="40" font-size="17" font-weight="700" text-anchor="middle" fill="#17323b">thread-2 · async worker</text>
+<text x="664" y="67" font-size="15" text-anchor="middle" fill="#17323b">Runs the notification</text>
+<text x="664" y="87" font-size="15" text-anchor="middle" fill="#17323b">MDC requestId is null</text>
+<text x="664" y="107" font-size="15" text-anchor="middle" fill="#17323b">Log has no request ID</text>
+
+</svg><figcaption>The controller and notification belong to the same request, but only the controller log contains req-101.</figcaption></figure>
+
+<h3>How TaskDecorator carries the request ID to the worker</h3>
+<p>A <code>TaskDecorator</code> wraps the task on the executor used by <code>@Async</code>. The wrapper remembers a snapshot of the caller’s MDC and puts it on the worker just for that task.</p>
+<figure class="diagram"><svg viewBox="0 0 800 156" role="img" aria-labelledby="tl-async-propagated-title tl-async-propagated-desc" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
+<title id="tl-async-propagated-title">With a TaskDecorator</title><desc id="tl-async-propagated-desc">thread-1 · at submission. Copy the caller’s MDC. Snapshot has req-101. thread-2 · before the task. Save the worker’s old MDC. Install the caller’s snapshot. thread-2 · run and clean up. Notification logs req-101. Restore or clear in finally</desc>
+<defs><marker id="tl-async-propagated-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs>
+<rect x="1" y="1" width="798" height="154" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/>
+<rect x="12" y="13" width="248" height="130" rx="8" fill="#e6eefb" stroke="#aac3ee"/>
+<text x="136" y="40" font-size="17" font-weight="700" text-anchor="middle" fill="#17323b">thread-1 · at submission</text>
+<text x="136" y="67" font-size="15" text-anchor="middle" fill="#17323b">Copy the caller’s MDC</text>
+<text x="136" y="87" font-size="15" text-anchor="middle" fill="#17323b">Snapshot has req-101</text>
+<path d="M261 78h14" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#tl-async-propagated-arrow)"/>
+<rect x="276" y="13" width="248" height="130" rx="8" fill="#f0ecfd" stroke="#a995e8"/>
+<text x="400" y="40" font-size="17" font-weight="700" text-anchor="middle" fill="#17323b">thread-2 · before the task</text>
+<text x="400" y="67" font-size="15" text-anchor="middle" fill="#17323b">Save the worker’s old MDC</text>
+<text x="400" y="87" font-size="15" text-anchor="middle" fill="#17323b">Install the caller’s snapshot</text>
+<path d="M525 78h14" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#tl-async-propagated-arrow)"/>
+<rect x="540" y="13" width="248" height="130" rx="8" fill="#e6f6ee" stroke="#67bd9a"/>
+<text x="664" y="40" font-size="17" font-weight="700" text-anchor="middle" fill="#17323b">thread-2 · run and clean up</text>
+<text x="664" y="67" font-size="15" text-anchor="middle" fill="#17323b">Notification logs req-101</text>
+<text x="664" y="87" font-size="15" text-anchor="middle" fill="#17323b">Restore or clear in finally</text>
+
+</svg><figcaption>The worker log now has req-101, so one search finds both log lines. Cleanup keeps the ID out of the next task’s logs.</figcaption></figure>
+<p>The snapshot is taken before the task can wait in the queue, so the request filter can clear its own MDC even if the notification starts later. The worker restores its previous MDC in <code>finally</code>, or clears it if it was empty, even when the task throws. This decorator copies MDC. Spring’s HTTP request context stays on the request thread by default.</p>
 
 <div class="example">
 <h4 id="example-async-loses-threadlocal">Example: the @Async method cannot see the caller's values</h4>
