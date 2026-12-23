@@ -612,11 +612,19 @@ borrow a connection within <code>connection-timeout</code>.</li>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>Pool size is per pool, per app instance; MySQL sees the sum of every pool and client against <code>max_connections</code> (151 by default).</li><li>Each pool can look fine alone while the total is too big: budget the sum and keep a reserve.</li><li>"Connection is not available" comes from Hikari; "Too many connections" comes from MySQL.</li><li>"All 20 Hikari connections are busy and 100 threads are waiting" is pool exhaustion: check slow queries, long transactions, leaks and database health before raising the pool size.</li><li>Shorter transactions let each connection serve more requests; keep external calls outside <code>@Transactional</code>.</li></ul></div>
 <h3 id="match-app-pool-metrics-to-mysql-activity">Match app pool metrics
 to MySQL activity</h3>
-<pre class="sql"><code>SHOW VARIABLES LIKE 'max_connections';
-SHOW STATUS LIKE 'Threads_connected';  -- all clients, not only this app
-SHOW STATUS LIKE 'Threads_running';    -- executing right now
-SHOW FULL PROCESSLIST;                 -- Sleep = idle pooled connection
+<pre class="sql"><code>SHOW GLOBAL VARIABLES LIKE 'max_connections';
+SHOW GLOBAL STATUS LIKE 'Threads_connected';  -- all clients, not only this app
+SHOW GLOBAL STATUS LIKE 'Threads_running';    -- threads that are not sleeping
+SHOW FULL PROCESSLIST;                 -- Sleep = waiting for the next client command
 SHOW GLOBAL STATUS LIKE 'Max_used_connections';  -- peak since MySQL started</code></pre>
+<h4 id="mysql-workbench-metric-screenshots">Sample results from MySQL Workbench</h4>
+<p>These screenshots were captured one query at a time, so the current counts can vary between captures.</p>
+<figure class="diagram"><img src="images/mysql-max-connections.png" alt="Workbench result showing max_connections set to 151" loading="lazy"><figcaption><code>max_connections = 151</code> is the configured server-wide connection limit in this sample.</figcaption></figure>
+<figure class="diagram"><img src="images/mysql-threads-connected.png" alt="Workbench result showing Threads_connected equal to 2" loading="lazy"><figcaption><code>Threads_connected = 2</code> counts two open client connections at the time of the query.</figcaption></figure>
+<figure class="diagram"><img src="images/mysql-threads-running.png" alt="Workbench result showing Threads_running equal to 2" loading="lazy"><figcaption><code>Threads_running = 2</code> counts non-sleeping threads at the time of this capture.</figcaption></figure>
+<figure class="diagram"><img src="images/mysql-processlist.png" alt="Workbench process list showing an event scheduler, a sleeping client, and the diagnostic query" loading="lazy"><figcaption><code>SHOW FULL PROCESSLIST</code> lists individual sessions. <code>Sleep</code> means the client session is waiting for its next command.</figcaption></figure>
+<figure class="diagram"><img src="images/mysql-max-used-connections.png" alt="Workbench result showing Max_used_connections equal to 2" loading="lazy"><figcaption><code>Max_used_connections = 2</code> is the highest simultaneous connection count recorded in this sample.</figcaption></figure>
+
 <ul>
 <li>In <code>PROCESSLIST</code>, <code>Command = Query</code> means the connection is executing a statement now.</li>
 <li>The <code>Time</code> column is how many seconds the connection has been in its current state.</li>
