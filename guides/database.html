@@ -109,9 +109,7 @@ public class OrderHoldController {
     }
 }</code></pre>
 <p>The controller calls a separate Spring bean so the call goes through the transaction proxy. The query uses a pooled connection. During the pause, the transaction is still open, so its connection stays active in HikariCP even though the query has finished. Spring returns it to the pool after the transaction commits.</p>
-<p>Run the load tests separately against the local app after the pool has warmed up. Each output line shows the HTTP status and elapsed time in seconds.</p>
-<pre class="bash"><code>seq 1 5 | xargs -n 1 -P 5 sh -c 'curl -sS -o /dev/null -w "%{http_code} %{time_total}\n" "http://localhost:8080/lab/orders/hold?request=$1"' _
-seq 1 10 | xargs -n 1 -P 10 sh -c 'curl -sS -o /dev/null -w "%{http_code} %{time_total}\n" "http://localhost:8080/lab/orders/hold?request=$1"' _</code></pre>
+<p>Send <strong>5 requests at the same time</strong> to <code>GET /lab/orders/hold</code>. Once they finish, send <strong>10 requests at the same time</strong> to the same endpoint and compare the results below.</p>
 <table>
 <thead><tr><th scope="col">Concurrent requests</th><th scope="col">Expected result</th></tr></thead>
 <tbody>
