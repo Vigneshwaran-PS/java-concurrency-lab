@@ -419,9 +419,9 @@ With cleanup: null</code></pre>
 
 <p><strong>Exercise: the failure path.</strong></p>
 <ol>
-<li>Change task 1 to throw an exception after setting the value.</li>
-<li>Catch <code>ExecutionException</code> (what <code>get()</code> throws when the task failed) around its <code>get</code>, so task 2 still runs.</li>
-<li>Check that the <code>finally</code> block still cleaned up: task 2 must read <code>null</code>.</li>
+<li>In Case 2, throw an exception inside the <code>try</code> block after printing the request ID.</li>
+<li>Catch <code>ExecutionException</code> around that task’s <code>get()</code> so the final read still runs.</li>
+<li>Check that the final read still prints <code>With cleanup: null</code>.</li>
 </ol>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul>
 <li>Pool threads are reused, so a value left behind leaks into the next task on that thread.</li>
