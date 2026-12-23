@@ -460,14 +460,14 @@ database</h3>
 </ul>
 <h4 id="database-server-connection-limits">Important: Check the database server’s connection limit</h4>
 <div class="key-points"><p><strong>Before increasing a pool size</strong></p><p>Check the running server’s connection limit and count connections from every app replica and other database clients. An idle connection still uses a server slot.</p></div>
-<p>HikariCP’s <code>maximum-pool-size</code> caps one application instance’s pool. MySQL’s <code>max_connections</code> caps simultaneous client connections to one MySQL server across all applications and databases on that server. An open connection counts even while it sits idle in HikariCP. MySQL 8.4 ships with a default of <strong>151</strong>. Check the running server because configuration and managed service defaults can differ. <a href="https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html#sysvar_max_connections">MySQL system variables</a></p>
+<p>HikariCP’s <code>maximum-pool-size</code> caps one application instance’s pool. <strong>MySQL’s <code>max_connections</code> sets the maximum number of client connections a MySQL server allows to be open at the same time.</strong> All clients connecting to that server share this limit, including Spring Boot instances, reporting tools, and admin sessions. An open connection counts even while it sits idle in HikariCP. MySQL 8.4 ships with a default of <strong>151</strong>. Check the running server because configuration and managed service defaults can differ. <a href="https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html#sysvar_max_connections">MySQL system variables</a></p>
 <p><strong>These values come from the MySQL server.</strong> <code>max_connections</code> is a configurable MySQL system variable. The other three are status variables that MySQL reports as it runs. Spring Boot’s <code>spring.datasource.hikari.*</code> settings configure the application’s connection pool separately.</p>
 <pre class="sql"><code>SHOW GLOBAL VARIABLES LIKE 'max_connections';
 SHOW GLOBAL STATUS LIKE 'Threads_connected';
 SHOW GLOBAL STATUS LIKE 'Max_used_connections';
 SHOW GLOBAL STATUS LIKE 'Connection_errors_max_connections';</code></pre>
 <ul>
-<li><strong>max_connections</strong> is the configured server-wide cap.</li>
+<li><strong>max_connections</strong> shows the maximum number of connections that can be open at the same time between this MySQL server and all its clients combined.</li>
 <li><strong>Threads_connected</strong> counts open connections right now, including idle sessions.</li>
 <li><strong>Max_used_connections</strong> reports the high-water mark, normally since server startup.</li>
 <li><strong>Connection_errors_max_connections</strong> counts connections refused because the server hit its limit. Check whether it increased during the incident.</li>
