@@ -7,6 +7,14 @@ Boot database transactions and connection pools</h1>
 <p>Investigate what is keeping connections checked out. Correlate HikariCP metrics with MySQL activity during the incident. Check for slow queries, execution plans that suggest a missing index, lock waits, and transactions that hold connections during other work. Before increasing the pool size, check how much concurrent work MySQL can handle and how much of its server-wide <code>max_connections</code> budget is already allocated to application replicas and other clients.</p>
 <p>The rest of this guide follows that investigation from connection checkout and transaction lifetime to <a href="#diagnose-before-increasing-pool-size">diagnosing pool saturation</a> and choosing a fix.</p>
 
+<h2 id="what-is-hikaricp">What is HikariCP?</h2>
+<ul>
+<li><strong>What it is.</strong> HikariCP is an open-source JDBC connection pool created by Brett Wooldridge and developed by the HikariCP project. Its Maven dependency is <code>com.zaxxer:HikariCP</code>. <a href="https://github.com/brettwooldridge/HikariCP">HikariCP project</a></li>
+<li><strong>What it does.</strong> It keeps database connections available for reuse. When application code needs a connection, it borrows one from the pool. Closing the borrowed connection normally returns it to the pool. If none becomes available before <code>connectionTimeout</code>, the caller gets a connection acquisition timeout.</li>
+<li><strong>How Spring Boot uses it.</strong> Both <code>spring-boot-starter-jdbc</code> and <code>spring-boot-starter-data-jpa</code> bring in HikariCP. When Spring Boot auto-configures a pooled <code>DataSource</code>, it prefers HikariCP if available. Use <code>spring.datasource.hikari.*</code> to configure the pool, including its size and acquisition timeout. <a href="https://docs.spring.io/spring-boot/reference/data/sql.html#data.sql.datasource.connection-pool">Spring Boot SQL database documentation</a></li>
+<li><strong>How it connects to MySQL.</strong> Spring Boot configures the <code>HikariDataSource</code>. HikariCP manages the pool inside the application. MySQL Connector/J is the JDBC driver that opens the physical connections and communicates with MySQL.</li>
+</ul>
+
 <h2 id="basics-connections-and-transactions">Basics: connections and transactions</h2>
 <ul>
 <li><strong>Connection</strong> = A session the app uses to send statements to the database.</li>
