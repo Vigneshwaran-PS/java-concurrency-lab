@@ -3942,54 +3942,23 @@ Total failed payments: 3</code></pre>
 </svg>
 <figcaption>Even if an idle worker steals the child, the child still needs the parent to finish. That circular wait is the deadlock in question 100.</figcaption>
 </figure>
-<h4 id="fork-join-deadlock-example">Runnable example. Parent and child wait for each other</h4>
-<p>Save as <code>ForkJoinDeadlockDemo.java</code> and run <code>java ForkJoinDeadlockDemo.java</code>. The main thread waits at most one second on a latch, so you can see the hang without leaving the demo running.</p>
-<pre class="java"><code>import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ForkJoinPool;
-import java.util.concurrent.ForkJoinTask;
-import java.util.concurrent.RecursiveAction;
-import java.util.concurrent.TimeUnit;
+<h4 id="fork-join-deadlock-example">Code example. Two calls that wait on each other</h4>
+<p>This is the parent task’s <code>compute()</code> method. Here, <code>this</code> is the parent task. The snippet shows the deadlock, so running it as a task will hang.</p>
+<pre class="java"><code>@Override
+protected void compute() {
+    ForkJoinTask&lt;?&gt; parent = this;
+    ForkJoinTask&lt;?&gt; child = ForkJoinTask.adapt(() -&gt; {
+        parent.join(); // Child waits for parent
+    });
 
-public class ForkJoinDeadlockDemo {
-    public static void main(String[] args) throws Exception {
-        ForkJoinPool pool = new ForkJoinPool(2);
-        CountDownLatch parentFinished = new CountDownLatch(1);
-        try {
-            RecursiveAction parent = new RecursiveAction() {
-                @Override
-                protected void compute() {
-                    ForkJoinTask&lt;?&gt; parentTask = this;
-                    ForkJoinTask&lt;?&gt; child = ForkJoinTask.adapt(() -&gt; {
-                        parentTask.join(); // Child waits for parent
-                    });
-
-                    child.fork();
-                    child.join(); // Parent waits for child
-                    parentFinished.countDown();
-                }
-            };
-
-            pool.execute(parent);
-            if (!parentFinished.await(1, TimeUnit.SECONDS)) {
-                System.out.println("Timed out waiting for the parent");
-            }
-        } finally {
-            pool.shutdownNow(); // This demo uses daemon workers
-        }
-    }
+    child.fork();
+    child.join(); // Parent waits for child
 }</code></pre>
-<p class="label">Expected output</p>
-<pre><code>Timed out waiting for the parent</code></pre>
-<ol>
-<li><code>child.fork()</code> makes the child available to run. The parent then calls <code>child.join()</code> and needs the child to finish.</li>
-<li>The child calls <code>parentTask.join()</code> and needs the parent to finish. The same circular wait exists whether the parent’s worker runs the child itself or a second worker steals it.</li>
-<li>The parent never reaches <code>parentFinished.countDown()</code>, so the main thread times out. The timeout lets the demo exit. It does not resolve the dependency.</li>
-</ol>
-<p>To break the cycle, give the child all the inputs it needs before <code>fork()</code>. For example, replace its body with an independent calculation and let the parent read the result:</p>
+<p>The parent can finish only after <code>child.join()</code> returns. The child can finish only after <code>parent.join()</code> returns. A second worker can start the child, but it still cannot finish.</p>
+<p>To fix it, let the child finish its own work without waiting for the parent. For example, the parent’s <code>compute()</code> can run these three lines:</p>
 <pre class="java"><code>ForkJoinTask&lt;Integer&gt; child = ForkJoinTask.adapt(() -&gt; 20 + 22);
 child.fork();
-System.out.println(child.join()); // 42
-parentFinished.countDown();</code></pre>
+System.out.println(child.join()); // 42</code></pre>
 <p>Compare that with two parent tasks filling a fixed pool and calling <code>Future.get()</code> while their children sit in the queue. In that case the children could finish if a worker ran them. With fork/join, a worker joining a forked task may execute it itself if it is still available locally, or another worker may steal it. That helps when the child can finish independently.</p>
 <p>Pass the child the inputs it needs before calling <code>fork()</code>. Let the child finish and return its result, then let the parent combine the results after <code>join()</code>.</p>
 
