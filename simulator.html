@@ -448,7 +448,6 @@ function renderBoard(){
    const state=current?.state??steps.filter(step=>step.time===0).at(-1)?.state;
    if(state){
     addTiles(board,'Checked-out connections',state.busy.map(id=>'Request '+id),'mint');
-    addTiles(board,'Waiting for a connection',state.waiting.map(id=>'Request '+id),'amber');
    }
   }
  }
@@ -457,15 +456,15 @@ function renderMetrics(){
  const kind=el('scenario').value;
  const bar=el('stats'),metrics=el('metrics');
  bar.replaceChildren();metrics.replaceChildren();
- const step=kind==='executor'?steps.find(s=>s.title==='shutdown()'):steps.filter(s=>s.time===0).at(-1);
+ const step=kind==='executor'?steps.find(s=>s.title==='shutdown()'):(steps[cursor-1]??steps[0]);
  if(!step?.state || !['executor','hikari'].includes(kind))return;
  const state=step.state;
  const values=kind==='executor'?
   [['Executing',state.workers.filter(w=>w.task!==null).length],['Queued',state.waiting.length],['Rejected',state.rejected],...(state.completed?[['Completed',state.completed]]:[]),...(state.caller!==null?[['Caller',1]]:[])]:
-  [['Active',state.busy.length],['Waiting',state.waiting.length],['Idle',state.connections-state.busy.length]];
- const total=values.reduce((sum,item)=>sum+item[1],0);
+  [['Active',state.busy.length],['Idle',state.connections-state.busy.length],['Requests rejected after timeout',state.timedOut]];
+ const total=kind==='hikari'?state.connections:values.reduce((sum,item)=>sum+item[1],0);
  values.forEach(([label,count],i)=>{
-  const segment=document.createElement('span');segment.style.width=(total?count/total*100:0)+'%';segment.style.background=colors[i];bar.append(segment);
+  const segment=document.createElement('span');segment.style.width=(total?count/total*100:0)+'%';segment.style.background=colors[i];if(kind!=='hikari'||i<2)bar.append(segment);
   const metric=document.createElement('div'),figure=document.createElement('strong');
   metric.className='metric';metric.textContent=label;figure.textContent=count;figure.style.color=colors[i];metric.append(figure);metrics.append(metric);
  });
@@ -503,6 +502,7 @@ function draw(){
   el('empty').hidden=cursor>0;
   el('next').disabled=el('all').disabled=cursor>=steps.length;
   if(embedded){el('answer').closest('details').hidden=!steps.length||cursor<steps.length;el('timeline').scrollTop=el('timeline').scrollHeight;}
+  renderMetrics();
   renderBoard();
 }
 function reset(){
@@ -528,7 +528,6 @@ function reset(){
     steps=scenario.run(el('variant').value,values);
     el('empty').textContent='Choose Next step to reveal the first event.';
   }catch(error){steps=[];el('empty').textContent=error.message;}
-  renderMetrics();
   draw();
 }
 function selectScenario(){
