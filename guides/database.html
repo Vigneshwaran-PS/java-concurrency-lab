@@ -52,13 +52,13 @@ Boot database transactions and connection pools</h1>
 <p>The next section explains what determines how soon request A returns its connection when it runs inside a transaction.</p>
 
 <h2 id="what-does-a-transaction-hold">What does a transaction hold?</h2>
-<ul>
-<li><strong>Pool</strong> = Keeps reusable database connections ready to borrow.</li>
-<li><strong>Borrow</strong> = A transaction obtains a connection when it needs database access.</li>
-<li><strong>Hold</strong> = The connection stays checked out while the transaction uses it.</li>
-<li><strong>Return</strong> = Commit or rollback lets the app return the connection to the pool.</li>
-<li><strong>Long transactions</strong> = Reduce how many other requests can borrow connections.</li>
-</ul>
+<p>Suppose <code>placeOrder()</code> starts a Spring-managed database transaction that inserts an order and updates inventory.</p>
+<ol>
+<li><strong>Borrow a connection.</strong> Spring or Hibernate obtains a JDBC connection from HikariCP when the transaction needs one. HikariCP now counts that connection as active.</li>
+<li><strong>Use the same connection for the transaction.</strong> The order insert and inventory update run on that connection. Once borrowed, it usually stays checked out until the transaction ends, including gaps between SQL statements.</li>
+<li><strong>Finish the transaction and return the connection.</strong> Spring commits or rolls back the work, then releases the connection during cleanup. HikariCP can lend the same physical connection to another request.</li>
+</ol>
+<p><strong>Why this matters under load.</strong> If <code>placeOrder()</code> calls an external payment API after the insert and waits two seconds before the transaction ends, the connection can remain checked out for those two seconds even while MySQL is running no SQL for that request. If every connection is checked out, the next request must wait for one to be returned.</p>
 <figure class="diagram"><svg viewBox="0 0 800 77" role="img" aria-labelledby="db-pool-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif"><title id="db-pool-t">What does a transaction hold?</title><defs><marker id="db-pool-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs><rect x="1" y="1" width="798" height="75" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/><rect x="18.0" y="13" width="171.5" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="103.8" y="38" font-size="14" text-anchor="middle" fill="#17323b">Borrow connection</text><path d="M193.5 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-pool-ah)"/><rect x="215.5" y="13" width="171.5" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="301.2" y="38" font-size="14" text-anchor="middle" fill="#17323b">Run transaction</text><path d="M391.0 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-pool-ah)"/><rect x="413.0" y="13" width="171.5" height="40" rx="8" fill="#fff6e0" stroke="#e0a83d"/><text x="498.8" y="30" font-size="14" text-anchor="middle" fill="#17323b">Commit or</text><text x="498.8" y="46" font-size="14" text-anchor="middle" fill="#17323b">rollback</text><path d="M588.5 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-pool-ah)"/><rect x="610.5" y="13" width="171.5" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="696.2" y="38" font-size="14" text-anchor="middle" fill="#17323b">Return connection</text></svg><figcaption>Borrow connection → Run transaction → Commit or rollback → Return connection.</figcaption></figure>
 
 <h3 id="connection-budgets-for-shared-services">Connection limits across application instances</h3>
