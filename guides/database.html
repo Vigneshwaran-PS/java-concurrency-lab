@@ -119,6 +119,13 @@ public class OrderHoldController {
 </table>
 <p>If you restart the lab with <code>connection-timeout=5000</code> and send ten requests again, the second group can borrow the returned connections. Expect five successes after about two seconds and five more after about four seconds. The pool still has five connections. The longer timeout gives waiting requests enough time to reuse them.</p>
 
+<div class="example">
+<h4 id="example-hikari-pool-timeout">Simulator exercise. Two connections and three requests</h4>
+<p>The <a href="#transaction-hold-five-connections">Spring Boot example above</a> shows how to run the same experiment in an application. Here, the simulator starts all three requests together. The pool has two connections, each request holds its connection for three seconds, and the acquisition timeout is one second.</p>
+<div class="sim" data-sim="#hikari" data-hide-code data-title="Two connections and three requests"></div>
+<p class="label">Output</p>
+<p>Two requests finish after about three seconds. The third times out after one second, before it can run SQL. At the end, the simulator shows <strong>0 active, 2 idle, and 1 request rejected after timeout</strong>.</p>
+</div>
 <h3 id="connection-budgets-for-shared-services">Connection limits across application instances</h3>
 <p>Each application instance typically creates its own client, with its own pool limit or a small set of persistent connections. Replicas may use the same library and connect to the same endpoint, but each replica opens its own connections. The destination sees the combined load from all replicas and other services.</p>
 <ul>
@@ -129,13 +136,6 @@ public class OrderHoldController {
 </ul>
 <p><strong>Budget across all clients.</strong> If one app replica can open 10 connections to a destination, six replicas can open up to 60. Another service with four replicas and a limit of five each can add 20, for a combined maximum of 80. Use the maximum replica counts you expect during scaling or deployment and leave room for other clients.</p>
 <p>Choose each client’s limit based on what the shared destination can handle. MySQL has a server-wide <code>max_connections</code> setting. Other services may have their own connection caps, concurrency limits, or quotas. Check the limit that applies to that destination, then cap connections or in-flight work on the application side as appropriate.</p>
-<div class="example">
-<h4 id="example-hikari-pool-timeout">Simulator exercise. Two connections and three requests</h4>
-<p>The <a href="#transaction-hold-five-connections">Spring Boot example above</a> shows how to run the same experiment in an application. Here, the simulator starts all three requests together. The pool has two connections, each request holds its connection for three seconds, and the acquisition timeout is one second.</p>
-<div class="sim" data-sim="#hikari" data-hide-code data-title="Two connections and three requests"></div>
-<p class="label">Output</p>
-<p>Two requests finish after about three seconds. The third times out after one second, before it can run SQL. At the end, the simulator shows <strong>0 active, 2 idle, and 1 request rejected after timeout</strong>.</p>
-</div>
 <p>What a connection is, and how Spring uses it:</p>
 <ul>
 <li>A JDBC connection is your app's handle to one database session.</li>
