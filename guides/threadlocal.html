@@ -83,6 +83,63 @@ INFO  [traceId=req-101] Payment taken</code></pre>
 <li><strong>Print.</strong> A service calls <code>log.info(...)</code>. The Logback pattern <code>%X{traceId}</code> adds the ID to the log line automatically.</li>
 <li><strong>Remove.</strong> The code that sets the ID clears it in <code>finally</code> when its work ends. Use <code>MDC.remove("traceId")</code> if there was no previous value, or restore the previous value if this scope temporarily replaced it.</li>
 </ol>
+<figure class="diagram" id="mdc-two-request-flow">
+<svg viewBox="0 0 644 375" role="img" aria-labelledby="mdc-flow-title" style="width:100%;max-width:644px" xmlns="http://www.w3.org/2000/svg">
+<title id="mdc-flow-title">Request 1 uses trace ID 100 on thread-1. Request 2 uses trace ID 101 on thread-2. Each thread sets its MDC value before the controller runs, logs it in the controller and service, then removes it in finally.</title>
+<defs><marker id="mdc-flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#526d78"/></marker></defs>
+<g font-family="system-ui,sans-serif" font-size="16" fill="#17323b" text-anchor="middle">
+
+<rect x="12" y="10" width="304" height="44" rx="8" fill="#e5efff" stroke="#a2bdd2"/>
+<text x="164" y="28" font-weight="700">Request 1</text>
+<text x="164" y="45">req-id = 100</text>
+<path d="M164 55V69" fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#mdc-flow-arrow)"/>
+<rect x="12" y="72" width="304" height="44" rx="8" fill="#e5efff" stroke="#a2bdd2"/>
+<text x="164" y="100" font-weight="700">thread-1</text>
+
+<path d="M164 117V131" fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#mdc-flow-arrow)"/>
+<rect x="12" y="134" width="304" height="44" rx="8" fill="#e5efff" stroke="#a2bdd2"/>
+<text x="164" y="162" font-weight="700">MDC.put("traceId", "100")</text>
+
+<path d="M164 179V193" fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#mdc-flow-arrow)"/>
+<rect x="12" y="196" width="304" height="44" rx="8" fill="#e5efff" stroke="#a2bdd2"/>
+<text x="164" y="214" font-weight="700">Controller logs</text>
+<text x="164" y="231">traceId=100</text>
+<path d="M164 241V255" fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#mdc-flow-arrow)"/>
+<rect x="12" y="258" width="304" height="44" rx="8" fill="#e5efff" stroke="#a2bdd2"/>
+<text x="164" y="276" font-weight="700">Service logs</text>
+<text x="164" y="293">traceId=100</text>
+<path d="M164 303V317" fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#mdc-flow-arrow)"/>
+<rect x="12" y="320" width="304" height="44" rx="8" fill="#e5efff" stroke="#a2bdd2"/>
+<text x="164" y="338" font-weight="700">Cleanup in finally</text>
+<text x="164" y="355">MDC.remove("traceId")</text>
+
+<rect x="328" y="10" width="304" height="44" rx="8" fill="#e3f4ea" stroke="#9ac4b0"/>
+<text x="480" y="28" font-weight="700">Request 2</text>
+<text x="480" y="45">req-id = 101</text>
+<path d="M480 55V69" fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#mdc-flow-arrow)"/>
+<rect x="328" y="72" width="304" height="44" rx="8" fill="#e3f4ea" stroke="#9ac4b0"/>
+<text x="480" y="100" font-weight="700">thread-2</text>
+
+<path d="M480 117V131" fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#mdc-flow-arrow)"/>
+<rect x="328" y="134" width="304" height="44" rx="8" fill="#e3f4ea" stroke="#9ac4b0"/>
+<text x="480" y="162" font-weight="700">MDC.put("traceId", "101")</text>
+
+<path d="M480 179V193" fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#mdc-flow-arrow)"/>
+<rect x="328" y="196" width="304" height="44" rx="8" fill="#e3f4ea" stroke="#9ac4b0"/>
+<text x="480" y="214" font-weight="700">Controller logs</text>
+<text x="480" y="231">traceId=101</text>
+<path d="M480 241V255" fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#mdc-flow-arrow)"/>
+<rect x="328" y="258" width="304" height="44" rx="8" fill="#e3f4ea" stroke="#9ac4b0"/>
+<text x="480" y="276" font-weight="700">Service logs</text>
+<text x="480" y="293">traceId=101</text>
+<path d="M480 303V317" fill="none" stroke="#526d78" stroke-width="2" marker-end="url(#mdc-flow-arrow)"/>
+<rect x="328" y="320" width="304" height="44" rx="8" fill="#e3f4ea" stroke="#9ac4b0"/>
+<text x="480" y="338" font-weight="700">Cleanup in finally</text>
+<text x="480" y="355">MDC.remove("traceId")</text>
+</g>
+</svg>
+<figcaption>Each request stays on its own thread from setup through cleanup. The controller and service logs get that thread’s <code>traceId</code> from the log pattern.</figcaption>
+</figure>
 <h4>Example. Set MDC in the controller</h4>
 <p>For one endpoint, the controller can set the ID before calling the services. This uses the same order flow as the manual example.</p>
 <pre class="java"><code>import org.slf4j.MDC;
