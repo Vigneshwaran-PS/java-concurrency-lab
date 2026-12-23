@@ -1220,56 +1220,59 @@ success
 </ul>
 <figure class="diagram"><svg viewBox="0 0 800 77" role="img" aria-labelledby="tl-flow-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif"><title id="tl-flow-t">Carry the MDC request ID the same way</title><defs><marker id="tl-flow-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs><rect x="1" y="1" width="798" height="75" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/><rect x="18.0" y="13" width="171.5" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="103.8" y="38" font-size="14" text-anchor="middle" fill="#17323b">Caller request ID</text><path d="M193.5 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#tl-flow-ah)"/><rect x="215.5" y="13" width="171.5" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="301.2" y="38" font-size="14" text-anchor="middle" fill="#17323b">Capture</text><path d="M391.0 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#tl-flow-ah)"/><rect x="413.0" y="13" width="171.5" height="40" rx="8" fill="#fff6e0" stroke="#e0a83d"/><text x="498.8" y="30" font-size="14" text-anchor="middle" fill="#17323b">Worker logs with</text><text x="498.8" y="46" font-size="14" text-anchor="middle" fill="#17323b">ID</text><path d="M588.5 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#tl-flow-ah)"/><rect x="610.5" y="13" width="171.5" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="696.2" y="38" font-size="14" text-anchor="middle" fill="#17323b">Restore prior ID</text></svg><figcaption>Caller request ID → Capture → Worker logs with ID → Restore prior ID.</figcaption></figure>
 
-<p><strong>The core of it:</strong> carry req-101 into the worker's logs.</p>
-<pre class="java"><code>String requestId = MDC.get("requestId"); // in decorate(): submitting thread
-return () -&gt; {
-    try {
-        if (requestId != null) MDC.put("requestId", requestId);
-        else MDC.remove("requestId");
-        task.run();
-    } finally {
-        MDC.remove("requestId"); // isolated worker in this lab
-    }
-};</code></pre>
 <div class="example">
-<h4 id="example-decorator-enabled-and-cleaned">Example: a TaskDecorator carries the request ID to the async worker</h4>
-<p><strong>Question:</strong> Compare the request ID on the HTTP thread and the async worker. Does the worker see req-101?</p>
-<div class="sim" data-sim="#context/Decorator%20enabled%20and%20cleaned" data-title="TaskDecorator copies MDC"></div>
-<p class="label">Code explanation</p>
-<ul>
-<li><code>employeeExecutor</code> is a <code>ThreadPoolTaskExecutor</code> with exactly one thread named <code>employee-</code>. <code>@EnableAsync</code> turns on <code>@Async</code>.</li>
-<li><code>setTaskDecorator(...)</code> wraps every task. The outer part runs on the <strong>caller</strong> thread: <code>MDC.getCopyOfContextMap()</code> takes a snapshot (<code>captured</code>) of the request's whole MDC map.</li>
-<li>The returned lambda runs on the <strong>worker</strong>. It first saves the worker's own MDC as <code>previous</code>.</li>
-<li>Then it installs the snapshot:<ul>
-<li><code>MDC.setContextMap(captured)</code> replaces the worker's whole MDC with the full copied map.</li>
-<li>If there was none, <code>MDC.clear()</code> empties it.</li>
-</ul></li>
-<li>Then it calls the original <code>task.run()</code>.</li>
-<li>In <code>finally</code> it puts back <code>previous</code> (or clears), so the worker never keeps this request's ID.</li>
-<li>The controller reads the optional <code>X-Request-ID</code> HTTP header with <code>@RequestHeader</code>, does <code>MDC.put("requestId", id)</code>, calls <code>worker.inspect()</code>, and removes the key in its own <code>finally</code>.</li>
-<li><code>ContextWorker.inspect()</code> is <code>@Async("employeeExecutor")</code> on a separate bean. It returns <code>CompletableFuture.completedFuture("Worker request ID: " + MDC.get("requestId"))</code>, a future that is already finished with that text.</li>
-<li>The controller returns that future. Spring sends the HTTP response when the future completes.</li>
-</ul>
-<p class="label">What happens, step by step</p>
-<ol>
-<li>The HTTP thread puts req-101 in its MDC and calls <code>inspect()</code>. On submission, the decorator captures req-101 from the caller thread.</li>
-<li>On <code>employee-1</code>, the wrapper installs req-101 and calls the original Runnable, so <code>inspect()</code> reads req-101.</li>
-<li>The wrapper's <code>finally</code> restores the worker's old MDC. The worker is clean and can be reused.</li>
-<li>A next request with no header puts nothing in MDC, so the snapshot is empty and the worker sees <code>null</code>, not the old req-101.</li>
-</ol>
-<p class="label">Why this output</p>
-<ul>
-<li>The <code>curl</code> command sends <code>X-Request-ID: req-101</code>, and the response is <code>Worker request ID: req-101</code>.</li>
-<li>The worker has its own MDC. It only has req-101 because the decorator copied it across the thread boundary.</li>
-<li>Without the decorator (the <strong>Decorator disabled</strong> case) the same request prints <code>Worker request ID: null</code>.</li>
-</ul>
+<h4 id="example-decorator-enabled-and-cleaned">Add the request ID to the async logs</h4>
+<p>Continue with the <a href="#example-taskdecorator-copies-employee">Spring example above</a>. The filter already puts <code>X-Request-ID</code> in MDC, and the async service already logs it. Replace only <code>EmployeeDecorator.java</code> to carry both the employee name and the request ID.</p>
+<pre class="java"><code>package com.example.demo;
+
+import org.slf4j.MDC;
+import org.springframework.core.task.TaskDecorator;
+
+public class EmployeeDecorator implements TaskDecorator {
+    @Override
+    public Runnable decorate(Runnable task) {
+        String name = EmployeeContext.get();
+        String requestId = MDC.get("requestId");
+
+        return () -&gt; {
+            String previousName = EmployeeContext.get();
+            String previousRequestId = MDC.get("requestId");
+            try {
+                EmployeeContext.set(name);
+                setRequestId(requestId);
+                task.run();
+            } finally {
+                if (previousName == null) {
+                    EmployeeContext.clear();
+                } else {
+                    EmployeeContext.set(previousName);
+                }
+                setRequestId(previousRequestId);
+            }
+        };
+    }
+
+    private static void setRequestId(String requestId) {
+        if (requestId == null) {
+            MDC.remove("requestId");
+        } else {
+            MDC.put("requestId", requestId);
+        }
+    }
+}</code></pre>
+<p>Run the same <code>/emp2</code> requests. With the header, the async log now includes <code>req-101</code>. Without the header, the async method reads <code>null</code>.</p>
+<pre><code>$ curl -H 'X-Request-ID: req-101' -H 'emp-name: Asha' localhost:18091/emp2
+[employee-1] requestId=req-101 NotificationService - employee=Asha, MDC requestId=req-101
+
+$ curl localhost:18091/emp2
+[employee-1] requestId= NotificationService - employee=null, MDC requestId=null</code></pre>
 </div>
 
 <h3 id="dont-replace-the-whole-mdc">Do not replace the whole MDC with a one-entry map</h3>
 <ul>
 <li><code>MDC.setContextMap(map)</code> replaces <strong>every</strong> key on that thread with the map you pass.</li>
 <li>With a one-entry map, any other keys on that thread (from other filters or libraries) are wiped.</li>
-<li>Copying the <strong>whole</strong> captured map, as the simulator example does, is fine. Building a new one-entry map is not.</li>
+<li>To carry the whole MDC, copy the full map from the caller and restore the worker’s previous map afterward.</li>
 </ul>
 <pre class="java"><code>// A common mistake, in both the filter and the decorator:
 Map&lt;String, String&gt; map = new HashMap&lt;&gt;();
