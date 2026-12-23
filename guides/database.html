@@ -804,13 +804,10 @@ public interface EmployeeRepository extends JpaRepository&lt;Employee, Long&gt; 
 public String test() throws InterruptedException {
     return poolLabService.holdConnection();
 }</code></pre>
-<p>Send <strong>four requests at the same time</strong> to <code>GET /test</code>.</p>
-<p>While the requests are in progress, check these Actuator endpoints on the app’s port:</p>
-<ul>
-<li><code>/actuator/metrics/hikaricp.connections.active</code> shows borrowed connections.</li>
-<li><code>/actuator/metrics/hikaricp.connections.idle</code> shows connections available to borrow.</li>
-<li><code>/actuator/metrics/hikaricp.connections.pending</code> shows callers waiting for a connection. Check this within the first second, before the waiting requests time out.</li>
-</ul>
+<p class="label">Sample Actuator output during four concurrent requests</p>
+<pre><code>Before the 1-second timeout: active=2, idle=0, pending=2
+After the timeout:           active=2, idle=0, pending=0
+After the 3-second hold:     active=0, idle=2, pending=0</code></pre>
 <p><strong>Exercise.</strong></p>
 <ol>
 <li>Map a local GET endpoint to the service.</li>
