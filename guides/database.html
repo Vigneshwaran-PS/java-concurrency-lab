@@ -126,6 +126,7 @@ public class OrderHoldController {
     // JdbcTemplate has returned the connection to HikariCP.
     Thread.sleep(2000); // The request thread is still busy.
 }</code></pre>
+<p><strong>Both versions borrow a JDBC connection from HikariCP.</strong> With <code>@Transactional</code>, Spring starts a transaction that spans the query and the sleep. Without the annotation, assuming no existing transaction and JDBC auto-commit is enabled, MySQL handles <code>SELECT 1</code> as a single statement in auto-commit mode. <code>JdbcTemplate</code> returns the connection after the query, before the sleep.</p>
 <table>
 <thead><tr><th scope="col">Version</th><th scope="col">When the connection returns</th><th scope="col">10 concurrent requests with a 1-second timeout</th></tr></thead>
 <tbody>
