@@ -3942,23 +3942,49 @@ Total failed payments: 3</code></pre>
 </svg>
 <figcaption>Even if an idle worker steals the child, the child still needs the parent to finish. That circular wait is the deadlock in question 100.</figcaption>
 </figure>
-<h4 id="fork-join-deadlock-example">Code example. Two calls that wait on each other</h4>
-<p>This is the parent task’s <code>compute()</code> method. Here, <code>this</code> is the parent task. The snippet shows the deadlock, so running it as a task will hang.</p>
-<pre class="java"><code>@Override
-protected void compute() {
-    ForkJoinTask&lt;?&gt; parent = this;
-    ForkJoinTask&lt;?&gt; child = ForkJoinTask.adapt(() -&gt; {
-        parent.join(); // Child waits for parent
-    });
+<h4 id="fork-join-deadlock-example">Runnable example. Packing a box and printing its label</h4>
+<p>Packing waits for the shipping label. Printing the label waits for the packed box to get its weight. Submit both jobs to a <code>ForkJoinPool</code> and watch what happens.</p>
+<p>Save this as <code>PackingDeadlockDemo.java</code> and run <code>java PackingDeadlockDemo.java</code>.</p>
+<pre class="java"><code>import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinTask;
 
-    child.fork();
-    child.join(); // Parent waits for child
+public class PackingDeadlockDemo {
+    private final ForkJoinTask&lt;?&gt; packBox = ForkJoinTask.adapt(this::packBox);
+    private final ForkJoinTask&lt;?&gt; printLabel = ForkJoinTask.adapt(this::printLabel);
+
+    private void packBox() {
+        System.out.println("Packing: waiting for the label");
+        printLabel.join();
+    }
+
+    private void printLabel() {
+        System.out.println("Printing: waiting for the packed box");
+        packBox.join();
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        PackingDeadlockDemo demo = new PackingDeadlockDemo();
+        ForkJoinPool pool = new ForkJoinPool(2);
+        pool.execute(demo.packBox);
+        pool.execute(demo.printLabel);
+        Thread.sleep(1000); // Give the tasks time to start
+        System.out.println("Packing finished: " + demo.packBox.isDone());
+        System.out.println("Printing finished: " + demo.printLabel.isDone());
+        pool.shutdownNow();
+    }
 }</code></pre>
-<p>The parent can finish only after <code>child.join()</code> returns. The child can finish only after <code>parent.join()</code> returns. A second worker can start the child, but it still cannot finish.</p>
-<p>To fix it, let the child finish its own work without waiting for the parent. For example, the parent’s <code>compute()</code> can run these three lines:</p>
-<pre class="java"><code>ForkJoinTask&lt;Integer&gt; child = ForkJoinTask.adapt(() -&gt; 20 + 22);
-child.fork();
-System.out.println(child.join()); // 42</code></pre>
+<p class="label">Sample output</p>
+<pre><code>Packing: waiting for the label
+Printing: waiting for the packed box
+Packing finished: false
+Printing finished: false</code></pre>
+<ol>
+<li><code>packBox()</code> calls <code>printLabel.join()</code>. Packing stops there until printing finishes.</li>
+<li><code>printLabel()</code> calls <code>packBox.join()</code>. Printing stops there until packing finishes.</li>
+<li>The first two log lines can appear in either order. After a one-second pause, <code>main</code> checks whether the tasks finished. The pause is only for the demo. The two <code>join()</code> calls create the deadlock.</li>
+</ol>
+<p>To fix the workflow, pack and weigh the box first, print the label using that weight, then attach it. In code, let <code>packBox()</code> finish without calling <code>printLabel.join()</code>. The label task can then wait for packing and continue once it’s done.</p>
+
 <p>Compare that with two parent tasks filling a fixed pool and calling <code>Future.get()</code> while their children sit in the queue. In that case the children could finish if a worker ran them. With fork/join, a worker joining a forked task may execute it itself if it is still available locally, or another worker may steal it. That helps when the child can finish independently.</p>
 <p>Pass the child the inputs it needs before calling <code>fork()</code>. Let the child finish and return its result, then let the parent combine the results after <code>join()</code>.</p>
 
