@@ -374,6 +374,17 @@ database</h3>
 <li>Treat pool size as a database-wide budget and keep a reserve.</li>
 <li>If you never set the pool size, each instance gets Hikari's default of 10, so 10 instances open up to 100 connections.</li>
 </ul>
+<h4 id="diagnose-before-increasing-pool-size">Find the cause before increasing the pool size</h4>
+<p><code>maximum-pool-size</code> limits one application instance’s HikariCP pool. MySQL’s <code>max_connections</code> limits connections across the server. If three instances each go from 20 to 40, their combined maximum goes from 60 to 120. Also leave room for other services, reporting tools, and admin sessions.</p>
+<p>Start with the case from the introduction. Hikari shows 20 active connections, zero idle connections, and requests waiting. Those numbers tell you the pool is busy. To find out why, check what those connections are doing:</p>
+<ul>
+<li><strong>Slow queries.</strong> Look for long-running SQL in MySQL. Use the slow query log and <code>EXPLAIN</code> to check whether a query scans many rows or could benefit from an index.</li>
+<li><strong>Lock waits.</strong> Check whether statements are waiting for another transaction to commit or roll back. More connections can mean more sessions waiting on the same lock.</li>
+<li><strong>Long transactions or connections held open.</strong> Check for an HTTP call or other slow work inside a transaction after it has borrowed a connection. In code that borrows connections directly, verify they’re returned on both success and failure.</li>
+<li><strong>A traffic spike.</strong> If queries are quick and connections return promptly, check whether peak demand exceeds the pool’s capacity. Compare the combined pool sizes with MySQL’s connection limit and check whether the server has capacity for more concurrent work.</li>
+</ul>
+<p>For example, if order lookups take two seconds because they scan the orders table, increasing the pool can send more slow queries to MySQL at once. Fixing the query or adding an index supported by the query plan can help each request return its connection sooner. See <a href="#match-app-pool-metrics-to-mysql-activity">how to compare HikariCP metrics with MySQL activity</a>.</p>
+
 <p>A worked budget, when MySQL allows 200 connections:</p>
 <ul>
 <li>Three app instances × 20 = 60 connections.</li>
