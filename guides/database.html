@@ -1,4 +1,25 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Database connection pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=kinds1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="database" open><summary>Database connection pools</summary><details class="unit" open><summary>Connections</summary><a href="#basics-connections-and-transactions">Basics</a><a href="#hikaricp-application-properties">HikariCP settings</a><a href="#what-does-a-transaction-hold">What a transaction holds</a><a href="#reading-hikaricp-under-load">HikariCP under load</a><a href="#a-connection-pool-is-not-a-thread-pool">Connection pool vs thread pool</a><a href="#size-the-pool-against-the-database">Sizing the pool</a><a href="#database-server-connection-limits">Server connection limit</a><a href="#match-app-pool-metrics-to-mysql-activity">MySQL diagnostics</a></details><details class="unit"><summary>Practice</summary><a href="#references">References</a></details></details></nav></details></aside><article><h1 id="spring-boot-database-transactions-and-connection-pools">Spring Boot database connection pools</h1>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Database connection pools · Learning Lab</title><link rel="stylesheet" href="guides.css?v=kinds1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script><style>
+.connection-pool-guide :is(h1,h2,h3,h4,h5,h6) {
+  color: #16535a;
+  text-decoration: underline;
+  text-decoration-color: #69a49f;
+  text-decoration-thickness: .08em;
+  text-underline-offset: .18em;
+}
+.connection-pool-guide h1 { font-size: clamp(1.85rem, 3.8vw, 2.95rem); }
+.connection-pool-guide h2 { font-size: clamp(1.55rem, 2.6vw, 1.9rem); }
+.connection-pool-guide h3 { font-size: clamp(1.3rem, 2vw, 1.55rem); }
+.connection-pool-guide h4 { font-size: 1.2rem; }
+.connection-pool-guide :is(h5,h6) { font-size: 1.1rem; }
+.connection-pool-guide #database-server-connection-limits {
+  color: #754300;
+  background: #fff2d6;
+  border-inline-start: 4px solid #c58313;
+  border-radius: 6px;
+  padding: .65em .8em;
+  text-decoration-color: #b57613;
+}
+</style></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="database" open><summary>Database connection pools</summary><details class="unit" open><summary>Connections</summary><a href="#basics-connections-and-transactions">Basics</a><a href="#hikaricp-application-properties">HikariCP settings</a><a href="#what-does-a-transaction-hold">What a transaction holds</a><a href="#reading-hikaricp-under-load">HikariCP under load</a><a href="#a-connection-pool-is-not-a-thread-pool">Connection pool vs thread pool</a><a href="#size-the-pool-against-the-database">Sizing the pool</a><a href="#database-server-connection-limits">Server connection limit</a><a href="#match-app-pool-metrics-to-mysql-activity">MySQL diagnostics</a></details><details class="unit"><summary>Practice</summary><a href="#references">References</a></details></details></nav></details></aside><article class="connection-pool-guide"><h1 id="spring-boot-database-transactions-and-connection-pools">Spring Boot database connection pools</h1>
 <h2 id="why-study-connection-pools">Production incident scenario: order creation fails as the connection pool saturates</h2>
 <p>During peak ordering traffic, latency and HTTP 5xx responses rise for <code>POST /orders</code>. The application instances stay up, but some customers cannot place orders. On the affected instances, HikariCP shows 20 active connections, zero idle connections, and a growing number of threads waiting for a connection.</p>
 <pre><code>HikariPool-1 - Connection is not available, request timed out after 3000ms.</code></pre>
