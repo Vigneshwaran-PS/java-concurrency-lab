@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Database Connection Pools test · Learning Lab</title>
+<link rel="stylesheet" href="guides.css?v=kinds1">
+<link rel="stylesheet" href="../code-tools.css?v=2">
+<script defer src="../code-tools.js?v=2"></script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./">Guides</a><a href="../simulator.html">Simulator</a></nav></header>
+<main id="content" class="reader" style="display:block;max-width:70rem;margin-inline:auto">
+<article>
+<p><a href="database.html">← Back to the connection pool guide</a></p>
+<h1>Database Connection Pools test</h1>
+<section aria-labelledby="database-practice-test">
+<h2 id="database-practice-test">30 questions</h2>
+<p>Choose one answer per question. Select <strong>Check answers</strong> to see your score and explanations.</p>
+<style>
+#database-quiz fieldset{border:1px solid #b8cdd1;border-radius:9px;padding:.6rem .85rem;margin:1.15rem 0}
+#database-quiz legend{font-weight:650;padding:0 .3rem}
+#database-quiz label{display:block;padding:.25rem 0;cursor:pointer}
+#database-quiz input{accent-color:#205952}
+#database-quiz button{font:inherit;padding:.42rem .75rem;border:1px solid #8aa9ad;border-radius:7px;background:#edf6f5;color:#183943;cursor:pointer}
+#database-quiz fieldset.is-incorrect{outline:2px solid #c62828;outline-offset:2px}
+</style>
+<form id="database-quiz">
+<h3>Pool basics and configuration</h3>
+<fieldset data-correct="0"><legend>1. What does maximum-pool-size=20 limit?</legend>
+<label><input type="radio" name="database-test-1" value="0"> Physical connections in one HikariCP pool</label>
+<label><input type="radio" name="database-test-1" value="1"> All connections on the MySQL server</label>
+<label><input type="radio" name="database-test-1" value="2"> Requests handled per second</label>
+<p class="quiz-review" hidden><strong></strong> The pool counts both borrowed and idle connections. <a href="database.html#hikaricp-application-properties">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>2. What does HikariCP do in a Spring Boot app?</legend>
+<label><input type="radio" name="database-test-2" value="0"> Executes the SQL on behalf of MySQL</label>
+<label><input type="radio" name="database-test-2" value="1"> Lends and reuses JDBC connections</label>
+<label><input type="radio" name="database-test-2" value="2"> Manages the HTTP request threads</label>
+<p class="quiz-review" hidden><strong></strong> The JDBC driver communicates with MySQL. HikariCP manages the pool. <a href="database.html#hikaricp-application-properties">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>3. A pool has 20 open connections and 15 are active. How many are idle?</legend>
+<label><input type="radio" name="database-test-3" value="0"> 10</label>
+<label><input type="radio" name="database-test-3" value="1"> 15</label>
+<label><input type="radio" name="database-test-3" value="2"> 5</label>
+<p class="quiz-review" hidden><strong></strong> Idle connections are the open connections currently available to borrow. <a href="database.html#hikaricp-application-properties">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>4. With a max of 20 and minimum-idle=10, can the pool have only 5 idle connections?</legend>
+<label><input type="radio" name="database-test-4" value="0"> Yes, when 15 are borrowed</label>
+<label><input type="radio" name="database-test-4" value="1"> Only after MySQL restarts</label>
+<label><input type="radio" name="database-test-4" value="2"> No, the minimum reserves 10 for later</label>
+<p class="quiz-review" hidden><strong></strong> The minimum is a target within the total capacity. <a href="database.html#hikaricp-application-properties">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>5. What does connection-timeout limit?</legend>
+<label><input type="radio" name="database-test-5" value="0"> SQL execution time</label>
+<label><input type="radio" name="database-test-5" value="1"> How long a caller waits to borrow a connection</label>
+<label><input type="radio" name="database-test-5" value="2"> How long the application can keep a transaction open</label>
+<p class="quiz-review" hidden><strong></strong> It applies to acquisition. The caller may time out before running any SQL. <a href="database.html#hikaricp-application-properties">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>6. With minimum-idle=10, 15 idle connections have each exceeded idle-timeout. How many can be retired for idleness?</legend>
+<label><input type="radio" name="database-test-6" value="0"> 15</label>
+<label><input type="radio" name="database-test-6" value="1"> 10</label>
+<label><input type="radio" name="database-test-6" value="2"> 5</label>
+<p class="quiz-review" hidden><strong></strong> Idle retirement can remove the five above the minimum target. <a href="database.html#hikaricp-application-properties">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>7. Can max-lifetime retire one of the 10 idle connections at the minimum target?</legend>
+<label><input type="radio" name="database-test-7" value="0"> Yes, then HikariCP can open a replacement</label>
+<label><input type="radio" name="database-test-7" value="1"> Only if all 10 are borrowed</label>
+<label><input type="radio" name="database-test-7" value="2"> Only if the application stops</label>
+<p class="quiz-review" hidden><strong></strong> Maximum lifetime applies to individual physical connections, including idle ones. <a href="database.html#hikaricp-application-properties">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>8. What happens when a connection reaches max-lifetime while borrowed?</legend>
+<label><input type="radio" name="database-test-8" value="0"> The ongoing SQL is always interrupted</label>
+<label><input type="radio" name="database-test-8" value="1"> It is retired after the borrower returns it</label>
+<label><input type="radio" name="database-test-8" value="2"> Its age resets immediately</label>
+<p class="quiz-review" hidden><strong></strong> HikariCP lets the borrower finish before retiring the connection. <a href="database.html#hikaricp-application-properties">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>9. What can keepalive-time do?</legend>
+<label><input type="radio" name="database-test-9" value="0"> Increase maximum-pool-size</label>
+<label><input type="radio" name="database-test-9" value="1"> Reset the connection’s maximum lifetime</label>
+<label><input type="radio" name="database-test-9" value="2"> Periodically ping an idle connection</label>
+<p class="quiz-review" hidden><strong></strong> The check helps keep idle connections usable. It leaves the physical connection’s age unchanged. <a href="database.html#hikaricp-application-properties">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>10. What does leak-detection-threshold do when a checkout lasts too long?</legend>
+<label><input type="radio" name="database-test-10" value="0"> Logs a possible leak</label>
+<label><input type="radio" name="database-test-10" value="1"> Automatically returns the connection</label>
+<label><input type="radio" name="database-test-10" value="2"> Rolls back the transaction</label>
+<p class="quiz-review" hidden><strong></strong> The warning helps locate the borrower. Long legitimate work can also trigger it. <a href="database.html#hikaricp-application-properties">Review the topic</a></p></fieldset>
+<h3>Connection holds and load</h3>
+<fieldset data-correct="1"><legend>11. When is the connection reusable in this JDBC example?</legend>
+<pre class="java"><code>@Transactional
+public void holdConnection() throws InterruptedException {
+    jdbc.queryForObject("SELECT 1", Integer.class);
+    Thread.sleep(2000);
+}</code></pre>
+<label><input type="radio" name="database-test-11" value="0"> As soon as SELECT 1 finishes</label>
+<label><input type="radio" name="database-test-11" value="1"> After the method’s transaction ends</label>
+<label><input type="radio" name="database-test-11" value="2"> When the sleep begins</label>
+<p class="quiz-review" hidden><strong></strong> Spring keeps the borrowed connection checked out during the transaction. <a href="database.html#transaction-hold-five-connections">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>12. Remove @Transactional from the example. With no existing transaction, when does JdbcTemplate return the connection?</legend>
+<label><input type="radio" name="database-test-12" value="0"> After the two-second sleep</label>
+<label><input type="radio" name="database-test-12" value="1"> After the HTTP response</label>
+<label><input type="radio" name="database-test-12" value="2"> As soon as the query call finishes</label>
+<p class="quiz-review" hidden><strong></strong> The application thread still sleeps, and another caller can use the returned connection. <a href="database.html#transaction-hold-five-connections">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>13. Five warmed connections, ten simultaneous requests, two-second holds, one-second acquisition timeout. What is the expected result?</legend>
+<label><input type="radio" name="database-test-13" value="0"> Five succeed and five time out</label>
+<label><input type="radio" name="database-test-13" value="1"> All ten succeed after one second</label>
+<label><input type="radio" name="database-test-13" value="2"> All ten time out</label>
+<p class="quiz-review" hidden><strong></strong> Five hold the connections for longer than the waiting callers’ deadline. <a href="database.html#transaction-hold-five-connections">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>14. Repeat the previous case with a five-second acquisition timeout. What is the expected result?</legend>
+<label><input type="radio" name="database-test-14" value="0"> Five still time out after one second</label>
+<label><input type="radio" name="database-test-14" value="1"> All ten succeed in about two waves</label>
+<label><input type="radio" name="database-test-14" value="2"> The pool opens ten connections</label>
+<p class="quiz-review" hidden><strong></strong> The second group can reuse the connections after the first group returns them. <a href="database.html#transaction-hold-five-connections">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>15. A request times out acquiring a connection. How many SQL statements from that acquisition attempt could it have run on a borrowed connection?</legend>
+<label><input type="radio" name="database-test-15" value="0"> One</label>
+<label><input type="radio" name="database-test-15" value="1"> All statements</label>
+<label><input type="radio" name="database-test-15" value="2"> Zero</label>
+<p class="quiz-review" hidden><strong></strong> The attempt failed before it got a connection. <a href="database.html#transaction-hold-five-connections">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>16. How many of 10,000 requests can hold connections at once in a pool of 20, assuming one connection per request?</legend>
+<label><input type="radio" name="database-test-16" value="0"> Up to 20</label>
+<label><input type="radio" name="database-test-16" value="1"> Up to 10,000</label>
+<label><input type="radio" name="database-test-16" value="2"> Exactly 9,980</label>
+<p class="quiz-review" hidden><strong></strong> The same 20 connections serve successive requests as they are returned. <a href="database.html#transaction-hold-five-connections">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>17. If every checkout lasts 10 ms, what is the ideal throughput of 20 continuously busy connections?</legend>
+<label><input type="radio" name="database-test-17" value="0"> 200 requests per second</label>
+<label><input type="radio" name="database-test-17" value="1"> 2,000 requests per second</label>
+<label><input type="radio" name="database-test-17" value="2"> 20,000 requests per second</label>
+<p class="quiz-review" hidden><strong></strong> Each connection can handle about 100 checkouts per second under these assumptions. <a href="database.html#transaction-hold-five-connections">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>18. If each checkout instead lasts 2 seconds, what is the ideal time for 10,000 requests on 20 connections without acquisition timeouts?</legend>
+<label><input type="radio" name="database-test-18" value="0"> 5 seconds</label>
+<label><input type="radio" name="database-test-18" value="1"> 20 seconds</label>
+<label><input type="radio" name="database-test-18" value="2"> 16 minutes 40 seconds</label>
+<p class="quiz-review" hidden><strong></strong> 500 groups of 20 at 2 seconds per group take 1,000 seconds. <a href="database.html#transaction-hold-five-connections">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>19. Why can a connection be active in HikariCP while no SQL is running for that request?</legend>
+<label><input type="radio" name="database-test-19" value="0"> An open transaction can hold the connection while the application waits on an API</label>
+<label><input type="radio" name="database-test-19" value="1"> MySQL counts idle pool connections as active in HikariCP</label>
+<label><input type="radio" name="database-test-19" value="2"> Every Tomcat thread permanently owns a connection</label>
+<p class="quiz-review" hidden><strong></strong> Active means checked out and includes time between statements. <a href="database.html#transaction-hold-five-connections">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>20. Can virtual threads raise a HikariCP max pool size of 20 by themselves?</legend>
+<label><input type="radio" name="database-test-20" value="0"> Yes, when 20 threads are parked</label>
+<label><input type="radio" name="database-test-20" value="1"> No, the pool still has its configured connection limit</label>
+<label><input type="radio" name="database-test-20" value="2"> Yes, with enough virtual threads</label>
+<p class="quiz-review" hidden><strong></strong> Virtual threads change how application work is scheduled. Pool capacity remains a separate setting. <a href="database.html#transaction-hold-five-connections">Review the topic</a></p></fieldset>
+<h3>MySQL limits and production diagnosis</h3>
+<fieldset data-correct="2"><legend>21. What does MySQL max_connections control?</legend>
+<label><input type="radio" name="database-test-21" value="0"> One app replica’s HikariCP settings</label>
+<label><input type="radio" name="database-test-21" value="1"> How many SQL queries may execute per second</label>
+<label><input type="radio" name="database-test-21" value="2"> The total simultaneous client connections the MySQL server allows</label>
+<p class="quiz-review" hidden><strong></strong> The cap is shared by all clients connecting to the server, including idle pooled sessions. <a href="database.html#database-server-connection-limits">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>22. Which command checks the configured MySQL connection cap?</legend>
+<label><input type="radio" name="database-test-22" value="0"> SHOW GLOBAL VARIABLES LIKE 'max_connections';</label>
+<label><input type="radio" name="database-test-22" value="1"> SHOW GLOBAL STATUS LIKE 'Threads_connected';</label>
+<label><input type="radio" name="database-test-22" value="2"> SHOW GLOBAL STATUS LIKE 'Max_used_connections';</label>
+<p class="quiz-review" hidden><strong></strong> max_connections is a system setting. The other two are runtime status values. <a href="database.html#database-server-connection-limits">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>23. What is the documented upstream default for max_connections in MySQL 8.4?</legend>
+<label><input type="radio" name="database-test-23" value="0"> 20</label>
+<label><input type="radio" name="database-test-23" value="1"> 151</label>
+<label><input type="radio" name="database-test-23" value="2"> 500</label>
+<p class="quiz-review" hidden><strong></strong> Check the running instance. Its configured limit can differ from the upstream default. <a href="database.html#database-server-connection-limits">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>24. Which MySQL status value counts connections open right now, including idle sessions?</legend>
+<label><input type="radio" name="database-test-24" value="0"> Max_used_connections</label>
+<label><input type="radio" name="database-test-24" value="1"> Connection_errors_max_connections</label>
+<label><input type="radio" name="database-test-24" value="2"> Threads_connected</label>
+<p class="quiz-review" hidden><strong></strong> Max_used_connections is the observed peak, and the error counter records limit-based refusals. <a href="database.html#database-server-connection-limits">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>25. Which MySQL metric should you watch for an increase when the server refuses new connections at its cap?</legend>
+<label><input type="radio" name="database-test-25" value="0"> Connection_errors_max_connections</label>
+<label><input type="radio" name="database-test-25" value="1"> Threads_connected</label>
+<label><input type="radio" name="database-test-25" value="2"> hikaricp.connections.idle</label>
+<p class="quiz-review" hidden><strong></strong> An increase during the incident shows that the server refused new connections at the cap. <a href="database.html#database-server-connection-limits">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>26. Which command changes and persists the limit on self-managed MySQL with the appropriate privileges?</legend>
+<label><input type="radio" name="database-test-26" value="0"> SET GLOBAL max_connections = 200;</label>
+<label><input type="radio" name="database-test-26" value="1"> SET PERSIST max_connections = 200;</label>
+<label><input type="radio" name="database-test-26" value="2"> SHOW GLOBAL VARIABLES LIKE 'max_connections';</label>
+<p class="quiz-review" hidden><strong></strong> SET GLOBAL changes the running server only. SET PERSIST also saves the change for later startups. <a href="database.html#database-server-connection-limits">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>27. Three replicas can each open 20 connections. Another service can open 15. What is the combined maximum?</legend>
+<label><input type="radio" name="database-test-27" value="0"> 35</label>
+<label><input type="radio" name="database-test-27" value="1"> 60</label>
+<label><input type="radio" name="database-test-27" value="2"> 75</label>
+<p class="quiz-review" hidden><strong></strong> Add the maximum connections each client can contribute to the same server. <a href="database.html#database-server-connection-limits">Review the topic</a></p></fieldset>
+<fieldset data-correct="0"><legend>28. During a timeout, Hikari has 20 active and zero idle while MySQL has spare connection slots. What should you inspect first?</legend>
+<label><input type="radio" name="database-test-28" value="0"> Connection hold time, slow queries, and lock waits</label>
+<label><input type="radio" name="database-test-28" value="1"> The number of virtual threads only</label>
+<label><input type="radio" name="database-test-28" value="2"> Whether MySQL must raise max_connections immediately</label>
+<p class="quiz-review" hidden><strong></strong> The app pool is saturated. Inspect what keeps its existing connections borrowed. <a href="database.html#database-server-connection-limits">Review the topic</a></p></fieldset>
+<fieldset data-correct="1"><legend>29. A query holds connections while scanning many rows. What is a useful next step?</legend>
+<label><input type="radio" name="database-test-29" value="0"> Double every replica’s pool</label>
+<label><input type="radio" name="database-test-29" value="1"> Check the query plan and whether an index would help</label>
+<label><input type="radio" name="database-test-29" value="2"> Turn off connection timeout</label>
+<p class="quiz-review" hidden><strong></strong> Shorter queries can return connections sooner and reduce pressure on the pool. <a href="database.html#database-server-connection-limits">Review the topic</a></p></fieldset>
+<fieldset data-correct="2"><legend>30. What should you include when planning the database’s connection budget?</legend>
+<label><input type="radio" name="database-test-30" value="0"> Only currently active Hikari connections</label>
+<label><input type="radio" name="database-test-30" value="1"> Only the pool for the busiest replica</label>
+<label><input type="radio" name="database-test-30" value="2"> Peak replica counts and other clients, with room for admin access</label>
+<p class="quiz-review" hidden><strong></strong> Include scaling and rolling deployments, and leave capacity for reporting tools and operators. <a href="database.html#database-server-connection-limits">Review the topic</a></p></fieldset>
+<button type="submit">Check answers</button>
+<button type="reset">Reset test</button>
+<p role="status"></p>
+</form>
+<script>
+(() => {
+  const quiz = document.getElementById("database-quiz");
+  const questions = [...quiz.querySelectorAll("fieldset")];
+  const score = quiz.querySelector('[role="status"]');
+  function clearResults() {
+    for (const question of questions) {
+      question.querySelector(".quiz-review").hidden = true;
+      question.classList.remove("is-incorrect");
+    }
+    score.textContent = "";
+  }
+  quiz.addEventListener("reset", clearResults);
+  quiz.addEventListener("change", clearResults);
+  quiz.addEventListener("submit", event => {
+    event.preventDefault();
+    let correct = 0;
+    let unanswered = 0;
+    for (const question of questions) {
+      const selected = question.querySelector("input:checked");
+      const expected = question.dataset.correct;
+      const matches = selected?.value === expected;
+      question.classList.toggle("is-incorrect", Boolean(selected) && !matches);
+      if (matches) correct++;
+      if (!selected) unanswered++;
+      const review = question.querySelector(".quiz-review");
+      const answer = question.querySelectorAll("label")[Number(expected)].textContent.trim();
+      review.querySelector("strong").textContent = matches ? "Correct." : (selected ? "Incorrect." : "Unanswered.") + " Answer: " + answer + ".";
+      review.hidden = false;
+    }
+    score.textContent = correct + " of " + questions.length + " correct. " + unanswered + " unanswered.";
+  });
+})();
+</script>
+</section>
+</article>
+</main>
+</body>
+</html>
