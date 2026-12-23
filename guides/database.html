@@ -747,11 +747,7 @@ public class PoolLabController {
         return poolLabService.holdConnection();
     }
 }</code></pre>
-<p>The four requests were sent with:</p>
-<pre class="bash"><code>for i in 1 2 3 4; do
-  curl -s -o /dev/null -w &quot;HTTP %{http_code} after %{time_total}s\n&quot; http://127.0.0.1:18091/test &amp;
-done
-wait</code></pre>
+<p>Send <strong>four requests at the same time</strong> to <code>GET http://127.0.0.1:18091/test</code>.</p>
 <p class="label">Output</p>
 <ul>
 <li>Real run: Java 21, Spring Boot 4.0.1, H2 in memory instead of MySQL, port 18091.</li>
