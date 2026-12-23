@@ -461,6 +461,7 @@ database</h3>
 <h4 id="database-server-connection-limits">Important: Check the database server’s connection limit</h4>
 <div class="key-points"><p><strong>Before increasing a pool size</strong></p><p>Check the running server’s connection limit and count connections from every app replica and other database clients. An idle connection still uses a server slot.</p></div>
 <p>HikariCP’s <code>maximum-pool-size</code> caps one application instance’s pool. MySQL’s <code>max_connections</code> caps simultaneous client connections to one MySQL server across all applications and databases on that server. An open connection counts even while it sits idle in HikariCP. MySQL 8.4 ships with a default of <strong>151</strong>. Check the running server because configuration and managed service defaults can differ. <a href="https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html#sysvar_max_connections">MySQL system variables</a></p>
+<p><strong>These values come from the MySQL server.</strong> <code>max_connections</code> is a configurable MySQL system variable. The other three are status variables that MySQL reports as it runs. Spring Boot’s <code>spring.datasource.hikari.*</code> settings configure the application’s connection pool separately.</p>
 <pre class="sql"><code>SHOW GLOBAL VARIABLES LIKE 'max_connections';
 SHOW GLOBAL STATUS LIKE 'Threads_connected';
 SHOW GLOBAL STATUS LIKE 'Max_used_connections';
