@@ -804,23 +804,13 @@ public interface EmployeeRepository extends JpaRepository&lt;Employee, Long&gt; 
 public String test() throws InterruptedException {
     return poolLabService.holdConnection();
 }</code></pre>
-<p>You don't need JMeter or Postman to send concurrent requests. A bash loop is enough:</p>
-<pre class="bash"><code>for i in {1..4}; do
-  (curl -s http://127.0.0.1:8080/test &gt;/dev/null; echo &quot;Request $i finished&quot;) &amp;
-done
-wait</code></pre>
+<p>Send <strong>four requests at the same time</strong> to <code>GET /test</code>.</p>
+<p>While the requests are in progress, check these Actuator endpoints on the app’s port:</p>
 <ul>
-<li><code>&amp;</code> runs each <code>curl</code> in the background, so all requests start at almost the same time.</li>
-<li><code>wait</code> blocks until every background request has finished.</li>
-<li>Change <code>4</code> to <code>10</code> for a bigger burst.</li>
+<li><code>/actuator/metrics/hikaricp.connections.active</code> shows borrowed connections.</li>
+<li><code>/actuator/metrics/hikaricp.connections.idle</code> shows connections available to borrow.</li>
+<li><code>/actuator/metrics/hikaricp.connections.pending</code> shows callers waiting for a connection. Check this within the first second, before the waiting requests time out.</li>
 </ul>
-<p>In a second terminal, watch the pool once a second while the loop runs:</p>
-<pre class="bash"><code>while true; do
-  curl -s localhost:8080/actuator/metrics/hikaricp.connections.active
-  curl -s localhost:8080/actuator/metrics/hikaricp.connections.idle
-  curl -s localhost:8080/actuator/metrics/hikaricp.connections.pending
-  echo; sleep 1
-done</code></pre>
 <p><strong>Exercise.</strong></p>
 <ol>
 <li>Map a local GET endpoint to the service.</li>
