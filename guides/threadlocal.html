@@ -919,40 +919,186 @@ success
 </figure>
 
 <div class="example">
-<h4 id="example-taskdecorator-copies-employee">Example: a TaskDecorator copies the employee name to employee-1</h4>
-<p><strong>Question:</strong> With <code>EmployeeDecorator</code> on <code>employeeExecutor</code>, what does the async method read for request 1 (Asha) and for request 2 (no headers)?</p>
-<pre class="java"><code>public class EmployeeDecorator implements TaskDecorator {
-    @Override
-    public Runnable decorate(Runnable runnable) {
-        String name = EmployeeContext.get();     // runs on the CALLER thread
-        return () -&gt; {                           // runs later on the WORKER thread
+<h4 id="example-plain-java-wrap-employee">Plain Java: wrap a task with the caller’s ThreadLocal value</h4>
+<p>The main thread holds <code>Asha</code>. A task on <code>employee-1</code> reads <code>null</code> on its own. To carry the name over, call <code>wrap()</code> on the main thread before submitting the task.</p>
+<pre class="java"><code>import java.util.concurrent.Executors;
+
+public class ThreadLocalWrapDemo {
+    private static final ThreadLocal&lt;String&gt; EMPLOYEE = new ThreadLocal&lt;&gt;();
+
+    static Runnable wrap(Runnable task) {
+        String name = EMPLOYEE.get(); // caller thread reads Asha now
+
+        return () -&gt; {
             try {
-                EmployeeContext.set(name);
-                runnable.run();                  // the real @Async method
+                EMPLOYEE.set(name);  // worker thread sets its own value
+                task.run();
             } finally {
-                EmployeeContext.clear();
+                EMPLOYEE.remove();   // clean up this worker
             }
         };
     }
-}
 
-@Bean("employeeExecutor")
-ThreadPoolTaskExecutor employeeExecutor() {
-    var executor = new ThreadPoolTaskExecutor();
-    executor.setCorePoolSize(1);
-    executor.setMaxPoolSize(1);
-    executor.setQueueCapacity(10);
-    executor.setThreadNamePrefix("employee-");
-    executor.setTaskDecorator(new EmployeeDecorator());
-    return executor;
-}
+    static void sendNotification() {
+        System.out.println(Thread.currentThread().getName()
+                + " notification: " + EMPLOYEE.get());
+    }
 
-@Async("employeeExecutor")
-public void sendEmployee() {
-    log.info("employee={}, MDC requestId={}", EmployeeContext.get(), MDC.get("requestId"));
+    public static void main(String[] args) throws Exception {
+        try (var executor = Executors.newSingleThreadExecutor(
+                task -&gt; new Thread(task, "employee-1"))) {
+            EMPLOYEE.set("Asha");
+            Runnable wrapped;
+            try {
+                wrapped = wrap(ThreadLocalWrapDemo::sendNotification);
+            } finally {
+                EMPLOYEE.remove(); // main can clear its value before submission
+            }
+
+            executor.submit(ThreadLocalWrapDemo::sendNotification).get();
+            executor.submit(wrapped).get();
+            executor.submit(() -&gt; System.out.println(
+                    "employee-1 after cleanup: " + EMPLOYEE.get())).get();
+        }
+    }
 }</code></pre>
 <p class="label">Output</p>
-<p>Real run: Java 21, Spring Boot 4.0.1, Part 2's filter, Tomcat with one thread.</p>
+<pre><code>employee-1 notification: null
+employee-1 notification: Asha
+employee-1 after cleanup: null</code></pre>
+<p><code>wrap()</code> reads the caller’s value and returns a new <code>Runnable</code> that remembers it. When the worker runs that wrapper, it sets its own value, calls the original task, and clears the value in <code>finally</code>. Spring’s <code>TaskDecorator</code> uses the same pattern and wraps each task for you.</p>
+</div>
+
+<div class="example">
+<h4 id="example-taskdecorator-copies-employee">Example: a TaskDecorator copies the employee name to employee-1</h4>
+<p><strong>Question:</strong> With <code>EmployeeDecorator</code> on <code>employeeExecutor</code>, what does the async method read for request 1 (Asha) and for request 2 (no headers)?</p>
+<p>Put this in <code>EmployeeAsyncDemo.java</code> in a Spring Boot project with <code>spring-boot-starter-web</code>. The controller calls a separate service bean so Spring can intercept the <code>@Async</code> call.</p>
+<pre class="java"><code>package com.example.demo;
+
+import java.io.IOException;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.task.TaskDecorator;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+@SpringBootApplication
+@EnableAsync
+public class EmployeeAsyncDemo {
+    public static void main(String[] args) {
+        SpringApplication.run(EmployeeAsyncDemo.class, args);
+    }
+
+    static class EmployeeContext {
+        private static final ThreadLocal&lt;String&gt; NAME = new ThreadLocal&lt;&gt;();
+
+        static String get() {
+            return NAME.get();
+        }
+
+        static void set(String name) {
+            NAME.set(name);
+        }
+
+        static void clear() {
+            NAME.remove();
+        }
+    }
+
+    @Component
+    public static class EmployeeFilter extends OncePerRequestFilter {
+        @Override
+        protected void doFilterInternal(HttpServletRequest request,
+                HttpServletResponse response, FilterChain chain)
+                throws ServletException, IOException {
+            EmployeeContext.set(request.getHeader("emp-name"));
+            String requestId = request.getHeader("X-Request-ID");
+            try {
+                if (requestId != null) {
+                    MDC.put("requestId", requestId);
+                }
+                chain.doFilter(request, response);
+            } finally {
+                EmployeeContext.clear();
+                MDC.remove("requestId");
+            }
+        }
+    }
+
+    static class EmployeeDecorator implements TaskDecorator {
+        @Override
+        public Runnable decorate(Runnable task) {
+            String name = EmployeeContext.get(); // HTTP request thread
+            return () -&gt; {                       // employee-1
+                try {
+                    EmployeeContext.set(name);
+                    task.run();
+                } finally {
+                    EmployeeContext.clear();
+                }
+            };
+        }
+    }
+
+    @Bean("employeeExecutor")
+    ThreadPoolTaskExecutor employeeExecutor() {
+        var executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(10);
+        executor.setThreadNamePrefix("employee-");
+        executor.setTaskDecorator(new EmployeeDecorator());
+        return executor;
+    }
+
+    @RestController
+    public static class EmployeeController {
+        private static final Logger log = LoggerFactory.getLogger("EmployeeController");
+        private final NotificationService notifications;
+
+        public EmployeeController(NotificationService notifications) {
+            this.notifications = notifications;
+        }
+
+        @GetMapping("/emp2")
+        public String employee() {
+            log.info("employee={}", EmployeeContext.get());
+            notifications.sendEmployee();
+            return "success";
+        }
+    }
+
+    @Service
+    public static class NotificationService {
+        private static final Logger log = LoggerFactory.getLogger("NotificationService");
+
+        @Async("employeeExecutor")
+        public void sendEmployee() {
+            log.info("employee={}, MDC requestId={}",
+                    EmployeeContext.get(), MDC.get("requestId"));
+        }
+    }
+}</code></pre>
+<p>Use these settings in <code>application.properties</code> to match the sample port and log format.</p>
+<pre><code>server.port=18091
+logging.pattern.console=[%thread] requestId=%X{requestId} %logger - %msg%n</code></pre>
+<p class="label">Output</p>
+<p>Run these requests one at a time. The async log line can appear after the HTTP response.</p>
 <pre><code>$ curl -H 'X-Request-ID: req-101' -H 'emp-name: Asha' localhost:18091/emp2
 success
 $ curl localhost:18091/emp2
