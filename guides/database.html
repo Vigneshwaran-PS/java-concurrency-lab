@@ -403,18 +403,9 @@ for transaction</code> → HTTP 500.</li>
 <div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>Thread exhaustion and connection exhaustion are different: 200 idle threads can wait on 5 busy connections.</li><li>Hikari has no task queue or rejection policy: a borrower waits up to <code>connectionTimeout</code>, then gets an exception.</li><li>One pool per app instance is shared by all its threads.</li><li>Virtual threads do not add connections or make MySQL faster.</li></ul></div>
 <h3 id="size-the-pool-against-the-database">Size the pool against the
 database</h3>
-<p>What <code>spring.datasource.hikari.maximum-pool-size=20</code> really means:</p>
-<ul>
-<li>At most 20 connections <em>per pool, per application instance</em>.</li>
-<li>It is not 20 requests per second, and not 20 threads.</li>
-<li>All request threads in that instance share the pool.</li>
-<li>Each borrows a connection for a transaction and then returns it.</li>
-<li>If 100 requests need the database at once, 20 borrow and 80 wait.</li>
-<li>With 10,000 virtual threads, 9,980 wait.</li>
-<li>Each thread or request does <strong>not</strong> get its own pool. There is one pool per instance, shared by all threads.</li>
-<li>1,000 threads does not mean 1,000 connections. A thread holds a connection only while its transaction or query runs.</li>
-<li>A request waiting on an external API outside a transaction holds no connection.</li>
-</ul>
+<p><code>spring.datasource.hikari.maximum-pool-size=20</code> caps this application instance’s pool at 20 physical connections. All request threads share them. As soon as a request returns a connection, another request can borrow it and run SQL. The same 20 connections can serve many more than 20 requests over time.</p>
+<p>If 100 requests reach connection checkout while all 20 connections are still occupied by the first 20 of those requests, the other 80 can be waiting at that instant. Likewise, 9,980 waiting is possible only if all 10,000 virtual threads are competing for this same pool and only 20 have acquired a connection. Threads doing other work never enter that connection wait.</p>
+<p>Quick queries and short transactions return connections sooner, so waiting requests can move through the pool quickly. A slow query, a lock wait, or a transaction that holds its connection during an external API call delays reuse. If a caller waits longer than the configured <code>connection-timeout</code>, it fails to acquire a connection.</p>
 <p>The database sees the sum of every pool:</p>
 <ul>
 <li>Three instances with 20 each can open 60 connections.</li>
