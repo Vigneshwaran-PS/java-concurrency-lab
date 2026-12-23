@@ -61,6 +61,66 @@ Boot database transactions and connection pools</h1>
 <p><strong>Why this matters under load.</strong> If <code>placeOrder()</code> calls an external payment API after the insert and waits two seconds before the transaction ends, the connection can remain checked out for those two seconds even while MySQL is running no SQL for that request. If every connection is checked out, the next request must wait for one to be returned.</p>
 <figure class="diagram"><svg viewBox="0 0 800 77" role="img" aria-labelledby="db-pool-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif"><title id="db-pool-t">What does a transaction hold?</title><defs><marker id="db-pool-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs><rect x="1" y="1" width="798" height="75" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/><rect x="18.0" y="13" width="171.5" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="103.8" y="38" font-size="14" text-anchor="middle" fill="#17323b">Borrow connection</text><path d="M193.5 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-pool-ah)"/><rect x="215.5" y="13" width="171.5" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="301.2" y="38" font-size="14" text-anchor="middle" fill="#17323b">Run transaction</text><path d="M391.0 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-pool-ah)"/><rect x="413.0" y="13" width="171.5" height="40" rx="8" fill="#fff6e0" stroke="#e0a83d"/><text x="498.8" y="30" font-size="14" text-anchor="middle" fill="#17323b">Commit or</text><text x="498.8" y="46" font-size="14" text-anchor="middle" fill="#17323b">rollback</text><path d="M588.5 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-pool-ah)"/><rect x="610.5" y="13" width="171.5" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="696.2" y="38" font-size="14" text-anchor="middle" fill="#17323b">Return connection</text></svg><figcaption>Borrow connection → Run transaction → Commit or rollback → Return connection.</figcaption></figure>
 
+<h3 id="transaction-hold-five-connections">Spring Boot example with five connections</h3>
+<p>Run this in a local Spring Boot app with Spring MVC, JDBC, and a configured MySQL data source. The test runs <code>SELECT 1</code> and then simulates a slow payment API call with a two-second pause. It needs no order tables and writes no data.</p>
+<p class="label">application.properties</p>
+<pre class="properties"><code>spring.datasource.hikari.maximum-pool-size=5
+spring.datasource.hikari.minimum-idle=5
+spring.datasource.hikari.connection-timeout=1000</code></pre>
+<p class="label">OrderHoldService.java</p>
+<pre class="java"><code>package com.example.demo;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class OrderHoldService {
+    private final JdbcTemplate jdbc;
+
+    public OrderHoldService(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    @Transactional
+    public void holdConnection() throws InterruptedException {
+        jdbc.queryForObject("SELECT 1", Integer.class);
+        Thread.sleep(2000); // Simulate waiting for the payment API
+    }
+}</code></pre>
+<p class="label">OrderHoldController.java</p>
+<pre class="java"><code>package com.example.demo;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+public class OrderHoldController {
+    private final OrderHoldService service;
+
+    public OrderHoldController(OrderHoldService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/lab/orders/hold")
+    public String hold() throws InterruptedException {
+        service.holdConnection();
+        return "Done";
+    }
+}</code></pre>
+<p>The controller calls a separate Spring bean so the call goes through the transaction proxy. The query uses a pooled connection. During the pause, the transaction is still open, so its connection stays active in HikariCP even though the query has finished. Spring returns it to the pool after the transaction commits.</p>
+<p>Run the load tests separately against the local app after the pool has warmed up. Each output line shows the HTTP status and elapsed time in seconds.</p>
+<pre class="bash"><code>seq 1 5 | xargs -n 1 -P 5 sh -c 'curl -sS -o /dev/null -w "%{http_code} %{time_total}\n" "http://localhost:8080/lab/orders/hold?request=$1"' _
+seq 1 10 | xargs -n 1 -P 10 sh -c 'curl -sS -o /dev/null -w "%{http_code} %{time_total}\n" "http://localhost:8080/lab/orders/hold?request=$1"' _</code></pre>
+<table>
+<thead><tr><th scope="col">Concurrent requests</th><th scope="col">Expected result</th></tr></thead>
+<tbody>
+<tr><td>5</td><td>All five borrow a connection. Expect five HTTP 200 responses after about two seconds.</td></tr>
+<tr><td>10</td><td>Five borrow a connection and return HTTP 200 after about two seconds. The other five hit the one-second acquisition timeout before running SQL. Expect HTTP 500 for those five with default error handling.</td></tr>
+</tbody>
+</table>
+<p>If you restart the lab with <code>connection-timeout=5000</code> and send ten requests again, the second group can borrow the returned connections. Expect five successes after about two seconds and five more after about four seconds. The pool still has five connections. The longer timeout gives waiting requests enough time to reuse them.</p>
+
 <h3 id="connection-budgets-for-shared-services">Connection limits across application instances</h3>
 <p>Each application instance typically creates its own client, with its own pool limit or a small set of persistent connections. Replicas may use the same library and connect to the same endpoint, but each replica opens its own connections. The destination sees the combined load from all replicas and other services.</p>
 <ul>
