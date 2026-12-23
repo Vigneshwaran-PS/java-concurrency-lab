@@ -119,6 +119,22 @@ public class OrderHoldController {
 </table>
 <p>If you restart the lab with <code>connection-timeout=5000</code> and send ten requests again, the second group can borrow the returned connections. Expect five successes after about two seconds and five more after about four seconds. The pool still has five connections. The longer timeout gives waiting requests enough time to reuse them.</p>
 
+<h4 id="transaction-hold-without-annotation">Run the same endpoint without @Transactional</h4>
+<p>Replace only <code>holdConnection()</code> in <code>OrderHoldService.java</code>. Keep the controller and pool size of five. Set <code>connection-timeout</code> back to <code>1000</code> if you changed it for the previous run. The controller calls this method without an existing transaction.</p>
+<pre class="java"><code>public void holdConnection() throws InterruptedException {
+    jdbc.queryForObject("SELECT 1", Integer.class);
+    // JdbcTemplate has returned the connection to HikariCP.
+    Thread.sleep(2000); // The request thread is still busy.
+}</code></pre>
+<table>
+<thead><tr><th scope="col">Version</th><th scope="col">When the connection returns</th><th scope="col">10 concurrent requests with a 1-second timeout</th></tr></thead>
+<tbody>
+<tr><td>With <code>@Transactional</code></td><td>Spring keeps the borrowed connection through the query and the two-second sleep. It returns the connection after the transaction finishes.</td><td>Expect five successes and five acquisition timeouts when the requests arrive together.</td></tr>
+<tr><td>Without <code>@Transactional</code></td><td><code>JdbcTemplate</code> returns the connection when <code>queryForObject()</code> finishes. The two-second sleep then runs with no connection checked out by the request.</td><td>On a healthy local database, all ten typically succeed. The second group can reuse connections while the first group is still sleeping.</td></tr>
+</tbody>
+</table>
+<p>Send ten requests at the same time to <code>GET /lab/orders/hold</code> again. Each successful response still takes about two seconds because it still runs the sleep. What changes is how long each request borrows a connection. This lab uses a single read. For an order insert and inventory update that must commit or roll back together, keep those writes inside one transaction.</p>
+
 <div class="example">
 <h4 id="example-hikari-pool-timeout">Simulator exercise. Two connections and three requests</h4>
 <p>The <a href="#transaction-hold-five-connections">Spring Boot example above</a> shows how to run the same experiment in an application. Here, the simulator starts all three requests together. The pool has two connections, each request holds its connection for three seconds, and the acquisition timeout is one second.</p>
