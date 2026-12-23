@@ -1,0 +1,787 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Spring transactions · Learning Lab</title><link rel="stylesheet" href="guides.css?v=kinds1"><link rel="stylesheet" href="../code-tools.css?v=2"><script defer src="../code-tools.js?v=2"></script></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="transactions" open><summary>Spring transactions</summary><details class="unit" open><summary>Transactions</summary><a href="#acid-and-the-difference-between-flush-and-commit">ACID, flush, and commit</a><a href="#isolation-with-concrete-reads">Isolation levels</a><a href="#transaction-propagation">Propagation</a><a href="#when-async-writes-survive-a-caller-rollback">Async writes and rollback</a><a href="#send-an-event-after-the-order-commits">Transaction events</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details></details></nav></details></aside><article><h1>Spring Boot database transactions</h1>
+<p>Follow a transaction from flush and commit through isolation, propagation, async writes, and transaction events. For JDBC checkout and HikariCP, see the <a href="database.html">database connection pools guide</a>.</p>
+<h2 id="acid-and-the-difference-between-flush-and-commit">ACID and the
+difference between flush and commit</h2>
+<ul>
+<li><strong>Atomicity</strong> = All changes in the transaction succeed or roll back together.</li>
+<li><strong>Consistency</strong> = A completed transaction preserves database rules and constraints.</li>
+<li><strong>Isolation</strong> = Controls what concurrent transactions observe.</li>
+<li><strong>Durability</strong> = Committed changes survive a failure under the database’s durability guarantees.</li>
+<li><strong>Flush</strong> = Sends pending SQL while the transaction remains open.</li>
+<li><strong>Commit</strong> = Finalizes the transaction. Flushed writes can still roll back before it.</li>
+</ul>
+<figure class="diagram"><svg viewBox="0 0 800 130" role="img" aria-labelledby="opening-acid-and-the-difference-between-flush-and-commit-title" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif"><title id="opening-acid-and-the-difference-between-flush-and-commit-title">ACID and the
+difference between flush and commit</title><defs><marker id="opening-acid-and-the-difference-between-flush-and-commit-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs><rect x="1" y="1" width="798" height="128" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/><rect x="18.0" y="13" width="237.3" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="136.7" y="38" font-size="14" text-anchor="middle" fill="#17323b">Entity changes</text><path d="M259.3 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-acid-and-the-difference-between-flush-and-commit-arrow)"/><rect x="281.3" y="13" width="237.3" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="400.0" y="38" font-size="14" text-anchor="middle" fill="#17323b">Flush sends SQL</text><path d="M522.7 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-acid-and-the-difference-between-flush-and-commit-arrow)"/><rect x="544.7" y="13" width="237.3" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="663.3" y="30" font-size="14" text-anchor="middle" fill="#17323b">Commit makes changes</text><text x="663.3" y="46" font-size="14" text-anchor="middle" fill="#17323b">durable</text><rect x="18.0" y="66" width="237.3" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="136.7" y="91" font-size="14" text-anchor="middle" fill="#17323b">Flush sends SQL</text><path d="M259.3 86h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-acid-and-the-difference-between-flush-and-commit-arrow)"/><rect x="281.3" y="66" width="237.3" height="40" rx="8" fill="#fdecec" stroke="#d9534f"/><text x="400.0" y="91" font-size="14" text-anchor="middle" fill="#17323b">Rollback</text><path d="M522.7 86h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-acid-and-the-difference-between-flush-and-commit-arrow)"/><rect x="544.7" y="66" width="237.3" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="663.3" y="91" font-size="14" text-anchor="middle" fill="#17323b">Changes undone</text></svg><figcaption>Entity changes → Flush sends SQL → Commit makes changes durable / Flush sends SQL → Rollback → Changes undone.</figcaption></figure>
+
+<p><strong>Example.</strong> Flush an order insert and force
+rollback.</p>
+<pre class="java"><code>@Transactional
+public void createOrder(Order order) {
+    orderRepo.saveAndFlush(order);
+    throw new IllegalStateException(&quot;Rollback demo&quot;);
+}</code></pre>
+<div class="example">
+<h4 id="example-one-transaction-rollback">Example: INSERT is sent, then the transaction rolls back</h4>
+<p><strong>Question:</strong> Will the order exist after the rollback even though the SQL log shows INSERT?</p>
+<div class="sim" data-sim="#transaction/One%20transaction" data-title="INSERT is sent, then the transaction rolls back"></div>
+<p class="label">Code explanation</p>
+<ul>
+<li><code>Writes.insert(id)</code> runs <code>INSERT INTO lab_write(id) VALUES (?)</code>. It has no <code>@Transactional</code> of its own.</li>
+<li><code>OrderRun.run()</code> has <code>@Transactional</code>. Spring starts one transaction (and borrows one connection) when <code>run()</code> starts.</li>
+<li><code>writes.insert(1)</code> and <code>writes.insert(2)</code> run inside that same transaction: <code>insert</code> has no transaction of its own, so its SQL runs on <code>run()</code>'s connection.</li>
+<li><code>throw new IllegalStateException("Force caller rollback")</code>: a runtime exception leaves <code>run()</code>. Spring rolls the transaction back.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: Spring begins the transaction and acquires a connection. Both inserts will take part in this one transaction.</li>
+<li>Step 1: The INSERT statements are sent to the database (this is what a flush does). They are not committed yet, so the transaction can still roll back.</li>
+<li>Step 2: The method throws. Spring rolls back, which undoes both writes, and returns the connection to the pool.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>java.lang.IllegalStateException: Force caller rollback</code>: the exception from <code>run()</code> reaches the caller.</li>
+<li><code>-- Empty set: both inserts rolled back with the caller</code>: the rows were sent but never committed, so the rollback removed them.</li>
+<li>Seeing INSERT in the SQL log only means the SQL was sent. It does not mean the row is saved for good.</li>
+</ul>
+<p class="label">Key points for interviews</p>
+<ul>
+<li>Flush sends SQL. Commit makes it durable. Only commit makes changes permanent.</li>
+<li>A transaction is all or nothing: every write inside it commits together or rolls back together.</li>
+</ul>
+</div>
+<ul>
+<li><strong>Atomicity</strong> means the writes in one transaction
+commit or roll back as a unit.</li>
+<li><strong>Consistency</strong> means a successful transaction preserves the invariants.<ul>
+<li>Invariants = rules the data must always follow, such as a foreign key or a NOT NULL column.</li>
+<li>They are enforced by database constraints and correct application logic.</li>
+</ul></li>
+<li><strong>Isolation</strong> defines which effects of concurrent
+transactions a transaction can observe (taught in the <a href="#isolation-with-concrete-reads">next section</a>).</li>
+<li><strong>Durability</strong> means a committed change survives
+failures within the database's durability guarantees.</li>
+</ul>
+<p>How JPA knows what to write:</p>
+<ul>
+<li>JPA tracks managed entities (entities it loaded or saved in this transaction) inside a persistence context (its in-memory set of loaded entities).</li>
+<li>A loaded entity is dirty-checked: at flush, Hibernate compares it with the copy it loaded, so it finds and flushes changes without a second save call.</li>
+<li>An entity returned by an entity-mapped native query (raw SQL whose result is mapped to an entity class) can also be managed, once loaded into the active persistence context.</li>
+<li>A projection (a query that returns only some columns, not an entity) or a detached object (an entity JPA no longer tracks) behaves differently: changing it writes nothing.</li>
+</ul>
+<table>
+<thead>
+<tr class="header"><th>Flush</th><th>Commit</th></tr>
+</thead>
+<tbody>
+<tr class="odd"><td>Sends pending SQL to the database.</td><td>Makes the transaction's changes final.</td></tr>
+<tr class="even"><td>Can still be rolled back later.</td><td>After it, the changes are final.</td></tr>
+</tbody>
+</table>
+<ul>
+<li>A transaction can flush and then roll back.</li>
+</ul>
+<p>Three separate steps end a unit of database work:</p>
+<ul>
+<li><strong>Flush:</strong> send pending SQL to the database.</li>
+<li><strong>Commit:</strong> finish the transaction and make its changes final.</li>
+<li><strong>Release:</strong> return the connection to the pool.</li>
+<li>A plain <code>SELECT</code> has nothing to flush. It only reads.</li>
+<li>Without a service-level <code>@Transactional</code>, each repository call runs its own short transaction.</li>
+<li>That transaction commits and the connection goes back to the pool right after the query.</li>
+<li>A sleep after the query then blocks only the thread, not a connection.</li>
+<li>With <code>@Transactional</code> on the service, commit and release wait until the method returns, so the sleep holds the connection.</li>
+</ul>
+<figure class="diagram"><svg viewBox="0 0 800 296" role="img" aria-labelledby="db-flush-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="db-flush-t">A transaction begins and borrows a connection, save keeps changes in memory, flush sends SQL, then commit makes it final or rollback undoes it, then the connection is released.</title><defs><marker id="db-flush-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="236" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >Three steps end a unit of database work: flush, commit (or rollback), release</text><rect x="12" y="74" width="130" height="62" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="77.0" y="101.5" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >Begin</text><text x="77.0" y="117.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >borrow a connection</text><line x1="142" y1="105" x2="164" y2="105" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-flush-ah)"/><rect x="166" y="74" width="160" height="62" rx="10" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="246.0" y="101.5" font-size="12.5" font-weight="700" fill="#1d4580" text-anchor="middle" >save()</text><text x="246.0" y="117.5" font-size="11.5" font-weight="400" fill="#1d4580" text-anchor="middle" >change kept in memory</text><line x1="326" y1="105" x2="348" y2="105" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-flush-ah)"/><rect x="350" y="74" width="160" height="62" rx="10" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="430.0" y="101.5" font-size="12.5" font-weight="700" fill="#1d4580" text-anchor="middle" >Flush</text><text x="430.0" y="117.5" font-size="11.5" font-weight="400" fill="#1d4580" text-anchor="middle" >SQL sent, not final yet</text><line x1="510" y1="98" x2="548" y2="70" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-flush-ah)"/><line x1="510" y1="112" x2="548" y2="140" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-flush-ah)"/><rect x="550" y="44" width="124" height="52" rx="10" fill="#23816d" stroke="#23816d" stroke-width="1"/><text x="612.0" y="66.5" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle" >Commit</text><text x="612.0" y="82.5" font-size="11.5" font-weight="400" fill="#e3f3ee" text-anchor="middle" >changes are final</text><rect x="550" y="114" width="124" height="52" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="612.0" y="136.5" font-size="12.5" font-weight="700" fill="#6b4a00" text-anchor="middle" >Rollback</text><text x="612.0" y="152.5" font-size="11.5" font-weight="400" fill="#6b4a00" text-anchor="middle" >flushed SQL undone</text><line x1="674" y1="70" x2="700" y2="96" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-flush-ah)"/><line x1="674" y1="140" x2="700" y2="114" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#db-flush-ah)"/><rect x="702" y="76" width="90" height="58" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="747.0" y="101.32" font-size="12" font-weight="700" fill="#17323b" text-anchor="middle" >Release</text><text x="747.0" y="117.32" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="middle" >to the pool</text><line x1="16" y1="190" x2="508" y2="190" stroke="#e0a83d" stroke-width="3"/><line x1="16" y1="184" x2="16" y2="196" stroke="#e0a83d" stroke-width="2"/><line x1="508" y1="184" x2="508" y2="196" stroke="#e0a83d" stroke-width="2"/><text x="262" y="212" font-size="11.5" font-weight="600" fill="#6b4a00" text-anchor="middle" >a rollback can still undo everything here, even after flush</text><line x1="550" y1="190" x2="674" y2="190" stroke="#23816d" stroke-width="3"/><line x1="550" y1="184" x2="550" y2="196" stroke="#23816d" stroke-width="2"/><line x1="674" y1="184" x2="674" y2="196" stroke="#23816d" stroke-width="2"/><text x="612" y="212" font-size="11.5" font-weight="600" fill="#23816d" text-anchor="middle" >final after commit</text><rect x="0" y="250" width="800" height="44" rx="12" fill="#fff" stroke="#c4cfd2" stroke-width="1" stroke-dasharray="5 4"/><text x="400.0" y="277" font-size="12.5" font-weight="600" fill="#17323b" text-anchor="middle" >Seeing INSERT in the SQL log means the SQL was flushed. It does not prove a commit.</text></svg><figcaption>Flush sends SQL but a rollback can still undo it; only commit makes it final, then the connection is released.</figcaption></figure>
+<ul>
+<li>Rollback only happens when the exception <strong>leaves</strong> the <code>@Transactional</code> method.</li>
+<li>A <code>try/catch</code> inside the method changes the outcome.</li>
+</ul>
+<div class="example">
+<h4 id="example-catch-decides-rollback">Example: Catching the exception decides commit or rollback</h4>
+<p><strong>Question:</strong> The stock check fails in both versions. In which version does the order row stay in the table?</p>
+<pre class="java"><code>public class OrderException extends RuntimeException {
+    public OrderException(String message, Throwable cause) {
+        super(message, cause);
+    }
+}
+
+// Version A: catch and log
+@Transactional
+public String createOrder(Order order) {
+    try {
+        orderRepo.saveAndFlush(order);
+        checkStock(order);   // private method, throws IllegalStateException
+        return &quot;created&quot;;
+    } catch (IllegalStateException e) {
+        log.warn(&quot;Order failed: {}&quot;, e.getMessage());
+        return &quot;failed&quot;;
+    }
+}
+
+// Version B: catch, then throw a runtime exception
+@Transactional
+public String createOrder(Order order) {
+    try {
+        orderRepo.saveAndFlush(order);
+        checkStock(order);
+        return &quot;created&quot;;
+    } catch (IllegalStateException e) {
+        throw new OrderException(&quot;Out of stock&quot;, e);
+    }
+}</code></pre>
+<p class="label">Output</p>
+<ul>
+<li>Real run: Java 21, Spring Boot 4.0.1, H2 instead of MySQL.</li>
+<li>Each line calls one version on an empty table and counts the rows afterwards.</li>
+<li>The last three lines test the checked-exception and repository-exception rules from "Why this result" and "Key points for interviews" below.</li>
+<li>For the last one:<ul>
+<li>the table already holds one row</li>
+<li>the method catches the <code>DataIntegrityViolationException</code> from a <code>saveAndFlush</code> that breaks a unique key</li>
+</ul></li>
+<li>Log timestamps are cut.</li>
+</ul>
+<pre><code>WARN lab.tx.OrderService : Order failed: item out of stock
+Version A: returned "failed", rows 0 -&gt; 1
+Version B: threw OrderException, rows 0 -&gt; 0
+Checked IOException: threw IOException, rows 0 -&gt; 1
+rollbackFor = IOException.class: threw IOException, rows 0 -&gt; 0
+WARN lab.tx.OrderService : Repository failed: DataIntegrityViolationException
+Catch repo exception: threw UnexpectedRollbackException, rows 1 -&gt; 1</code></pre>
+<p class="label">Result</p>
+<ul>
+<li>Version A: the caller gets <code>"failed"</code>, but the order row is committed and stays in the table.</li>
+<li>Version B: the <code>OrderException</code> reaches the caller and the order row is gone.</li>
+</ul>
+<p class="label">Code explanation</p>
+<ul>
+<li><code>OrderException</code> extends <code>RuntimeException</code>, so it is a runtime exception.</li>
+<li>Both versions save and flush the order, so the INSERT is sent to the database.</li>
+<li><code>checkStock(order)</code> is a private method in the same class. It throws <code>IllegalStateException</code> because the item is out of stock.</li>
+<li>Version A catches the exception, logs it and returns normally.</li>
+<li>Version B catches it and throws a new <code>OrderException</code>, keeping the first exception as the cause.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Spring starts the transaction and borrows a connection.</li>
+<li><code>saveAndFlush</code> sends the INSERT. It is not committed yet.</li>
+<li><code>checkStock</code> throws inside the <code>try</code> block.</li>
+<li>Version A: the <code>catch</code> block returns <code>"failed"</code>. The method ends normally, so Spring commits. The order row is saved.</li>
+<li>Version B: the <code>catch</code> block throws <code>OrderException</code>. A runtime exception leaves the method, so Spring rolls back. The INSERT is undone.</li>
+</ol>
+<p class="label">Why this result</p>
+<ul>
+<li>Spring does not see exceptions you catch. It only sees how the method ends.</li>
+<li>Normal return means commit. A runtime exception leaving the method means rollback.</li>
+<li>A checked exception (one you must declare with <code>throws</code>, such as <code>IOException</code>) leaving the method still commits by default.</li>
+<li>To roll back on a checked exception, use <code>@Transactional(rollbackFor = IOException.class)</code>.</li>
+<li><code>jakarta.transaction.Transactional</code> has the same option under the name <code>rollbackOn</code>.</li>
+</ul>
+<p class="label">Key points for interviews</p>
+<ul>
+<li>Catch and log inside a <code>@Transactional</code> method = commit, even when the work failed.</li>
+<li>To roll back, let a runtime exception leave the method, for example by rethrowing it.</li>
+<li>If the exception came out of a repository call, Spring already marked the transaction for rollback. Catching it then makes the commit fail with <code>UnexpectedRollbackException</code>.</li>
+</ul>
+</div>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>ACID: atomicity, consistency, isolation, durability.</li><li>Flush sends SQL to the database; commit makes it final.</li><li>A flushed INSERT can still be rolled back, so seeing INSERT in the log does not prove a commit.</li><li>Catching an exception inside a <code>@Transactional</code> method means commit; rethrow a runtime exception (or set <code>rollbackFor</code> for checked ones) to roll back.</li><li>Managed entities are dirty-checked, so changes can flush without an explicit second save.</li></ul></div>
+<h2 id="isolation-with-concrete-reads">Isolation with concrete
+reads</h2>
+<ul>
+<li><strong>Isolation level</strong> = Controls which changes one transaction can observe from another.</li>
+<li><strong>Dirty read</strong> = Reads another transaction’s uncommitted write.</li>
+<li><strong>Non-repeatable read</strong> = A second read of the same row can return a different value.</li>
+<li><strong>Phantom read</strong> = A repeated query can see a different set of matching rows.</li>
+<li><strong>READ COMMITTED vs REPEATABLE READ</strong> = The second read can see a fresh committed version in the first. A consistent snapshot can preserve the earlier view in the second.</li>
+</ul>
+<figure class="diagram"><svg viewBox="0 0 800 77" role="img" aria-labelledby="opening-isolation-with-concrete-reads-title" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif"><title id="opening-isolation-with-concrete-reads-title">Isolation with concrete
+reads</title><defs><marker id="opening-isolation-with-concrete-reads-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs><rect x="1" y="1" width="798" height="75" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/><rect x="18.0" y="13" width="237.3" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="136.7" y="38" font-size="14" text-anchor="middle" fill="#17323b">A reads</text><path d="M259.3 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-isolation-with-concrete-reads-arrow)"/><rect x="281.3" y="13" width="237.3" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="400.0" y="38" font-size="14" text-anchor="middle" fill="#17323b">B updates and commits</text><path d="M522.7 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-isolation-with-concrete-reads-arrow)"/><rect x="544.7" y="13" width="237.3" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="663.3" y="38" font-size="14" text-anchor="middle" fill="#17323b">A reads again</text></svg><figcaption>A reads → B updates and commits → A reads again.</figcaption></figure>
+
+<p><strong>Example.</strong> Two sessions read the same price.</p>
+<ul>
+<li>Two sessions = two separate connections, for example two MySQL client windows.</li>
+</ul>
+<pre class="sql"><code>-- Session A, choose an isolation level first
+START TRANSACTION;
+SELECT price FROM lab_order WHERE id = 123;
+-- Session B updates the price to 120 and commits
+-- Session A repeats its SELECT before committing</code></pre>
+<div class="example">
+<h4 id="example-isolation-read-committed">Example: READ COMMITTED sees the new price</h4>
+<p><strong>Question:</strong> Predict whether A sees 100 or 120 under READ COMMITTED.</p>
+<div class="sim" data-sim="#isolation/READ%20COMMITTED" data-title="READ COMMITTED sees the new price"></div>
+<p class="label">Code explanation</p>
+<ul>
+<li>Setup: creates <code>lab_order</code> (InnoDB, MySQL's default table engine) and puts row <code>id = 123</code> with <code>price = 100</code>.</li>
+<li>Session A: <code>SET TRANSACTION ISOLATION LEVEL READ COMMITTED</code>, then <code>START TRANSACTION</code> and the first <code>SELECT price</code>.</li>
+<li>Session B, while A is still open: <code>UPDATE lab_order SET price = 120</code> and <code>COMMIT</code>.</li>
+<li>Back in session A: the same <code>SELECT price</code> runs again, still inside A's open transaction. Then A commits.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: A reads price 100. Transaction A has started.</li>
+<li>Step 1: B changes the price to 120 and commits. The new price is now committed.</li>
+<li>Step 2: A reads again. Under READ COMMITTED each read sees the latest committed data, so A sees 120.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>price: 100</code> (first SELECT): B had not changed anything yet.</li>
+<li><code>price: 120</code> (after B commits): READ COMMITTED lets a fresh read see another transaction's commit.</li>
+<li>The same query in the same transaction gave two different answers. This is called a nonrepeatable read.</li>
+</ul>
+<p class="label">Key points for interviews</p>
+<ul>
+<li>READ COMMITTED: you never see uncommitted data, but a repeated read can change.</li>
+<li>Nonrepeatable read = same row, read twice in one transaction, different values.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-isolation-repeatable-read">Example: REPEATABLE READ keeps the old price</h4>
+<p><strong>Question:</strong> Predict whether A sees 100 or 120 under REPEATABLE READ.</p>
+<div class="sim" data-sim="#isolation/REPEATABLE%20READ" data-title="REPEATABLE READ keeps the old price"></div>
+<p class="label">Code explanation</p>
+<ul>
+<li>Same setup and same steps as the READ COMMITTED example.</li>
+<li>The only change: session A runs <code>SET TRANSACTION ISOLATION LEVEL REPEATABLE READ</code> before <code>START TRANSACTION</code>.</li>
+<li>Session B still updates the price to 120 and commits while A is open.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: A reads price 100. A establishes its consistent snapshot (a frozen view of committed data as of this first read).</li>
+<li>Step 1: B changes the price to 120 and commits on its own.</li>
+<li>Step 2: A repeats its snapshot read. It still sees 100 in this model.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>price: 100</code> (first SELECT): the value before B's change.</li>
+<li><code>price: 100</code> (after B commits): A keeps reading from its own snapshot, so B's commit is not visible to A's plain SELECT.</li>
+<li>After A commits, a new transaction would see 120.</li>
+</ul>
+<p class="label">Key points for interviews</p>
+<ul>
+<li>REPEATABLE READ: plain reads in one transaction keep returning the same values (snapshot reads).</li>
+<li>Locking reads (for example <code>SELECT ... FOR UPDATE</code>, which locks the rows and reads the latest committed values) and different database engines have extra rules.</li>
+</ul>
+</div>
+<p>Three read problems to know:</p>
+<ul>
+<li><strong>Dirty read:</strong> you see another transaction's uncommitted change.</li>
+<li><strong>Nonrepeatable read:</strong> reading the same row again shows a different committed value.</li>
+<li><strong>Phantom:</strong> repeating a query with the same condition returns a different set of rows.</li>
+<li>A real database can give stronger guarantees than the minimum for an isolation level.</li>
+</ul>
+<table>
+<thead>
+<tr class="header">
+<th>Spring isolation value</th>
+<th>How to explain it</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>DEFAULT</td>
+<td>Use the database or data source’s configured isolation.</td>
+</tr>
+<tr class="even">
+<td>READ_UNCOMMITTED</td>
+<td>Allows dirty reads subject to engine behavior.</td>
+</tr>
+<tr class="odd">
+<td>READ_COMMITTED</td>
+<td>Reads committed data. A later statement can observe another
+transaction’s commit.</td>
+</tr>
+<tr class="even">
+<td>REPEATABLE_READ</td>
+<td>Repeated reads have stronger stability. Snapshot reads and locking
+reads can behave differently.</td>
+</tr>
+<tr class="odd">
+<td>SERIALIZABLE</td>
+<td>Provides the strongest isolation level. The engine may block or
+abort conflicting transactions to preserve a serializable result.</td>
+</tr>
+</tbody>
+</table>
+<p>What the simulator shows:</p>
+<ol>
+<li>Transaction A reads 100.</li>
+<li>Transaction B updates the price to 120 and commits.</li>
+<li>A reads again.</li>
+</ol>
+<ul>
+<li>Under READ COMMITTED, the second read can show 120.</li>
+<li>Under the modeled REPEATABLE READ snapshot read, it still shows 100.</li>
+<li>Always name the database and the query type when you describe exact behavior.</li>
+</ul>
+<figure class="diagram"><svg viewBox="0 0 800 298" role="img" aria-labelledby="db-isolation-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="db-isolation-t">Session A reads price 100, session B updates it to 120 and commits, then A reads again: 120 under READ COMMITTED, 100 under REPEATABLE READ.</title><defs><marker id="db-isolation-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="186" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >Session A reads twice while session B commits a new price</text><text x="16" y="76" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >Session A</text><rect x="150" y="52" width="610" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><rect x="160" y="59" width="150" height="26" rx="6" fill="#4586ed" stroke="none" stroke-width="1"/><text x="235.0" y="76.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >SELECT price → 100</text><rect x="530" y="59" width="150" height="26" rx="6" fill="#4586ed" stroke="none" stroke-width="1"/><text x="605.0" y="76.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >SELECT price → ?</text><rect x="688" y="59" width="64" height="26" rx="6" fill="#23816d" stroke="none" stroke-width="1"/><text x="720.0" y="76.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >COMMIT</text><text x="16" y="132" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >Session B</text><rect x="330" y="108" width="190" height="40" rx="8" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><rect x="338" y="115" width="110" height="26" rx="6" fill="#4586ed" stroke="none" stroke-width="1"/><text x="393.0" y="132.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >UPDATE → 120</text><rect x="452" y="115" width="62" height="26" rx="6" fill="#23816d" stroke="none" stroke-width="1"/><text x="483.0" y="132.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >COMMIT</text><line x1="150" y1="166" x2="760" y2="166" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#db-isolation-ah)"/><text x="760" y="180" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="end" >time</text><text x="150" y="180" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start" >A starts its transaction</text><rect x="0" y="200" width="800" height="96" rx="12" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="16" y="222" font-size="13" font-weight="700" fill="#17323b" text-anchor="start" >A's second SELECT, while A is still open:</text><rect x="16" y="234" width="376" height="52" rx="10" fill="#e3f3ee" stroke="#23816d" stroke-width="1"/><text x="204.0" y="256.5" font-size="12.5" font-weight="700" fill="#23816d" text-anchor="middle" >READ COMMITTED → 120</text><text x="204.0" y="272.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >each read sees the latest committed data</text><rect x="408" y="234" width="376" height="52" rx="10" fill="#e6eefb" stroke="#aac3ee" stroke-width="1"/><text x="596.0" y="256.5" font-size="12.5" font-weight="700" fill="#1d4580" text-anchor="middle" >REPEATABLE READ → 100</text><text x="596.0" y="272.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >A keeps reading the snapshot from its first read</text></svg><figcaption>The same second SELECT returns 120 under READ COMMITTED and 100 under REPEATABLE READ.</figcaption></figure>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>Dirty read: sees uncommitted data. Nonrepeatable read: same row, new committed value. Phantom: different set of matching rows.</li><li>READ_COMMITTED: a later statement can see another transaction's commit (A reads 120).</li><li>REPEATABLE_READ snapshot read: A still reads 100.</li><li>SERIALIZABLE is strongest; the engine may block or abort conflicting transactions.</li><li>Always name the database and query type, since engines can be stronger than the minimum.</li></ul></div>
+<h2 id="transaction-propagation">Transaction propagation</h2>
+<ul>
+<li><strong>Propagation</strong> = Decides how a method relates to an existing transaction.</li>
+<li><strong>REQUIRED</strong> = Joins the current transaction or starts one.</li>
+<li><strong>REQUIRES_NEW</strong> = Suspends the current transaction and starts an independent one.</li>
+<li><strong>NESTED</strong> = Uses a savepoint with a supporting transaction manager.</li>
+<li><strong>Other modes</strong> = SUPPORTS can run without one. MANDATORY requires one. NOT_SUPPORTED suspends one. NEVER rejects one.</li>
+<li><strong>Pool impact</strong> = An independent inner transaction may need another connection while the outer one is still held.</li>
+</ul>
+<figure class="diagram"><svg viewBox="0 0 800 183" role="img" aria-labelledby="opening-transaction-propagation-title" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif"><title id="opening-transaction-propagation-title">Transaction propagation</title><defs><marker id="opening-transaction-propagation-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs><rect x="1" y="1" width="798" height="181" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/><rect x="18.0" y="13" width="369.0" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="202.5" y="38" font-size="14" text-anchor="middle" fill="#17323b">REQUIRED</text><path d="M391.0 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-transaction-propagation-arrow)"/><rect x="413.0" y="13" width="369.0" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="597.5" y="38" font-size="14" text-anchor="middle" fill="#17323b">Join existing transaction</text><rect x="18.0" y="66" width="237.3" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="136.7" y="91" font-size="14" text-anchor="middle" fill="#17323b">REQUIRES_NEW</text><path d="M259.3 86h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-transaction-propagation-arrow)"/><rect x="281.3" y="66" width="237.3" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="400.0" y="91" font-size="14" text-anchor="middle" fill="#17323b">Suspend outer</text><path d="M522.7 86h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-transaction-propagation-arrow)"/><rect x="544.7" y="66" width="237.3" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="663.3" y="91" font-size="14" text-anchor="middle" fill="#17323b">Start inner</text><rect x="18.0" y="119" width="369.0" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="202.5" y="144" font-size="14" text-anchor="middle" fill="#17323b">NESTED</text><path d="M391.0 139h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-transaction-propagation-arrow)"/><rect x="413.0" y="119" width="369.0" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="597.5" y="144" font-size="14" text-anchor="middle" fill="#17323b">Savepoint inside outer</text></svg><figcaption>REQUIRED → Join existing transaction / REQUIRES_NEW → Suspend outer → Start inner / NESTED → Savepoint inside outer.</figcaption></figure>
+
+<p><strong>Example.</strong> An order and a separately committed audit
+record.</p>
+<pre class="java"><code>// Outer service calls a separate Spring bean
+@Transactional(propagation = Propagation.REQUIRES_NEW)
+public void saveAudit(String orderId) {
+    auditRepository.save(new Audit(orderId));
+}</code></pre>
+<div class="example">
+<h4 id="example-propagation-requires-new">Example: REQUIRES_NEW audit survives the outer rollback</h4>
+<p><strong>Question:</strong> Predict which rows remain after outer rollback. Then picture the same call with only one pool connection.</p>
+<div class="sim" data-sim="#propagation/REQUIRES_NEW" data-title="REQUIRES_NEW audit survives the outer rollback"></div>
+<p class="label">Code explanation</p>
+<ul>
+<li><code>OrderService.run()</code> has <code>@Transactional</code>. It starts the outer transaction and inserts row <code>1</code> (the order).</li>
+<li>It then calls <code>audit.audit()</code> on a separate bean, <code>AuditService</code>. Calling another bean goes through the Spring proxy, so the propagation setting is applied.</li>
+<li><code>audit()</code> has <code>@Transactional(propagation = Propagation.REQUIRES_NEW)</code>. Spring pauses (suspends) the outer transaction and starts a brand new one.</li>
+<li>Inside the new transaction, <code>audit()</code> inserts row <code>2</code> (the audit) and returns, so its transaction commits.</li>
+<li>Back in <code>run()</code>: <code>throw new IllegalStateException("Rollback outer transaction")</code> makes the outer transaction roll back.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: The outer transaction borrows connection A. The order write begins.</li>
+<li>Step 1: The outer transaction is suspended. The audit borrows a second connection, B. Connection A stays checked out.</li>
+<li>Step 2: The audit commits. Connection B goes back to the pool.</li>
+<li>Step 3: The outer transaction rolls back. The order is undone. The committed audit remains.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>java.lang.IllegalStateException: Rollback outer transaction</code>: the exception thrown by <code>run()</code>.</li>
+<li><code>-- 2   (the audit committed in its own transaction)</code>: row 2 was already committed in step 2, so the later outer rollback cannot touch it.</li>
+<li>Row 1 is missing because it belonged to the outer transaction, which rolled back in step 3.</li>
+</ul>
+<p class="label">Key points for interviews</p>
+<ul>
+<li>REQUIRES_NEW suspends the caller's transaction and runs an independent one that commits on its own.</li>
+<li>It needs a second connection while the first is still held. With a one-connection pool, it can time out waiting.</li>
+</ul>
+</div>
+<p><img src="../diagrams/propagation.png"
+alt="Transaction connection use and outer rollback outcomes" /></p>
+<table>
+<thead>
+<tr class="header">
+<th>Mode</th>
+<th>With an active caller transaction</th>
+<th>Without one</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>REQUIRED</td>
+<td>Joins it</td>
+<td>Starts one</td>
+</tr>
+<tr class="even">
+<td>REQUIRES_NEW</td>
+<td>Suspends it and starts an independent transaction</td>
+<td>Starts one</td>
+</tr>
+<tr class="odd">
+<td>SUPPORTS</td>
+<td>Joins it</td>
+<td>Runs without a transaction</td>
+</tr>
+<tr class="even">
+<td>MANDATORY</td>
+<td>Joins it</td>
+<td>Fails</td>
+</tr>
+<tr class="odd">
+<td>NOT_SUPPORTED</td>
+<td>Suspends it</td>
+<td>Runs without a transaction</td>
+</tr>
+<tr class="even">
+<td>NEVER</td>
+<td>Fails</td>
+<td>Runs without a transaction</td>
+</tr>
+<tr class="odd">
+<td>NESTED</td>
+<td>Opens a nested scope, commonly using a JDBC savepoint (a marker
+inside a transaction that you can roll back to) where supported</td>
+<td>Starts one</td>
+</tr>
+</tbody>
+</table>
+<p>For the audit example:</p>
+<ul>
+<li><strong>REQUIRED</strong> shares the outer transaction and its connection.</li>
+<li><strong>REQUIRES_NEW</strong> can use connection B while the suspended outer transaction keeps connection A checked out.</li>
+<li>If the audit commits and the outer transaction then rolls back, the audit survives.</li>
+<li>If the audit throws and the exception reaches the outer method, the outer transaction can roll back under its own rollback rules.</li>
+<li><strong>NESTED:</strong> a savepoint can undo part of the work.</li>
+<li>But a later outer rollback still undoes work done after the savepoint.</li>
+<li>NESTED support depends on the transaction manager (the Spring component that begins, commits and rolls back transactions).</li>
+</ul>
+<figure class="diagram"><svg viewBox="0 0 800 238" role="img" aria-labelledby="db-propagation-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="db-propagation-t">REQUIRED: the audit joins the outer transaction on connection A and both rows roll back. REQUIRES_NEW: the outer transaction is suspended holding A, the audit commits on connection B and survives the outer rollback.</title><defs><marker id="db-propagation-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="390" height="236" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >REQUIRED (default)</text><text x="16" y="44" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start" >The audit joins the outer transaction.</text><text x="16" y="78" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >Conn A</text><text x="16" y="118" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >Conn B</text><rect x="80" y="60" width="92" height="26" rx="6" fill="#4586ed" stroke="none" stroke-width="1"/><text x="126.0" y="76.96" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >outer: row 1</text><rect x="176" y="60" width="112" height="26" rx="6" fill="#4586ed" stroke="none" stroke-width="1"/><text x="232.0" y="76.96" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >audit joins: row 2</text><rect x="292" y="60" width="84" height="26" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="334.0" y="76.96" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >rollback</text><rect x="80" y="100" width="296" height="26" rx="6" fill="#fff" stroke="#c4cfd2" stroke-width="1" stroke-dasharray="4 3"/><text x="228.0" y="116.96" font-size="11" font-weight="600" fill="#5a6f76" text-anchor="middle" >not used</text><line x1="80" y1="142" x2="376" y2="142" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#db-propagation-ah)"/><text x="376" y="158" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="end" >time</text><rect x="16" y="170" width="358" height="52" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="195.0" y="192.5" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >After rollback: no rows</text><text x="195.0" y="208.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >one transaction, one connection, one fate</text><rect x="410" y="0" width="390" height="236" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="426" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >REQUIRES_NEW</text><text x="426" y="44" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="start" >The outer transaction is suspended.</text><text x="426" y="78" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >Conn A</text><text x="426" y="118" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >Conn B</text><rect x="490" y="60" width="92" height="26" rx="6" fill="#4586ed" stroke="none" stroke-width="1"/><text x="536.0" y="76.96" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >outer: row 1</text><rect x="586" y="60" width="112" height="26" rx="6" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="642.0" y="76.96" font-size="11" font-weight="600" fill="#5a6f76" text-anchor="middle" >suspended, held</text><rect x="702" y="60" width="84" height="26" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="744.0" y="76.96" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >rollback</text><rect x="586" y="100" width="54" height="26" rx="6" fill="#4586ed" stroke="none" stroke-width="1"/><text x="613.0" y="116.96" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >row 2</text><rect x="644" y="100" width="54" height="26" rx="6" fill="#23816d" stroke="none" stroke-width="1"/><text x="671.0" y="116.96" font-size="11" font-weight="600" fill="#fff" text-anchor="middle" >commit</text><line x1="490" y1="142" x2="786" y2="142" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#db-propagation-ah)"/><text x="786" y="158" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="end" >time</text><rect x="426" y="170" width="358" height="52" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="605.0" y="192.5" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >After rollback: row 2 (audit) remains</text><text x="605.0" y="208.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >needs 2 connections: a pool of 1 can time out</text></svg><figcaption>REQUIRED shares connection A and the rollback; REQUIRES_NEW commits the audit on connection B, so it survives.</figcaption></figure>
+<p>When the service methods have no <code>@Transactional</code>:</p>
+<ul>
+<li>An existing transaction on the same thread can still cover their database operations.</li>
+<li>If no transaction exists, Spring Data JPA methods such as <code>save</code> and <code>saveAll</code> can start their own.</li>
+<li>A service exception thrown after those calls return cannot undo their already committed writes.</li>
+</ul>
+<h3 id="try-the-two-bean-audit-lab">Try the two-bean audit lab</h3>
+<p>Setup:</p>
+<ul>
+<li>Assume an audit table with no foreign key to the order row.</li>
+<li>Use Spring's <code>org.springframework.transaction.annotation.Transactional</code> annotation.</li>
+<li>Put the methods below in <strong>separate injected service beans</strong>.</li>
+<li>Both use an injected JdbcTemplate.</li>
+<li>Adapt table names to a disposable test database.</li>
+</ul>
+<pre class="java"><code>// OrderService
+@Transactional
+public void createAndFail(String orderId) {
+    jdbc.update(&quot;INSERT INTO lab_orders (id) VALUES (?)&quot;, orderId);
+    auditService.insertAudit(orderId);
+    throw new IllegalStateException(&quot;Force outer rollback&quot;);
+}
+
+// AuditService
+@Transactional(propagation = Propagation.REQUIRES_NEW)
+public void insertAudit(String orderId) {
+    jdbc.update(&quot;INSERT INTO lab_audit (order_id) VALUES (?)&quot;, orderId);
+}</code></pre>
+<p><strong>Exercise.</strong></p>
+<ol>
+<li>Run with REQUIRED, then with REQUIRES_NEW, using a fresh order ID each time.</li>
+<li>Query both tables after the outer exception.</li>
+</ol>
+<ul>
+<li>REQUIRED rolls both rows back.</li>
+<li>REQUIRES_NEW can commit the audit on its own, so only the audit row survives.</li>
+<li>With Hikari limited to one connection, REQUIRES_NEW can time out.</li>
+<li>Why: the suspended outer transaction already holds the only connection.</li>
+</ul>
+<div class="example">
+<h4 id="example-propagation-required">Example: REQUIRED audit rolls back with the caller</h4>
+<p><strong>Question:</strong> Does the inner operation share a connection and rollback with the caller?</p>
+<div class="sim" data-sim="#propagation/REQUIRED" data-title="REQUIRED audit rolls back with the caller"></div>
+<p class="label">Code explanation</p>
+<ul>
+<li>Same two beans as the REQUIRES_NEW example. Only the annotation on <code>audit()</code> changes.</li>
+<li><code>OrderService.run()</code> has <code>@Transactional</code>. It starts a transaction and inserts row <code>1</code>.</li>
+<li><code>audit()</code> has <code>@Transactional(propagation = Propagation.REQUIRED)</code>. A transaction is already active, so the audit joins it. No new transaction, no new connection.</li>
+<li><code>audit()</code> inserts row <code>2</code> inside that same shared transaction.</li>
+<li><code>run()</code> then throws <code>IllegalStateException("Rollback outer transaction")</code>.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: The outer transaction borrows connection A. The order write begins.</li>
+<li>Step 1: The audit joins using connection A. Both writes share one transaction.</li>
+<li>Step 2: The outer transaction rolls back. Both writes roll back.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>java.lang.IllegalStateException: Rollback outer transaction</code>: the exception from <code>run()</code>.</li>
+<li><code>-- Empty set: the audit joined the outer transaction</code>: rows 1 and 2 were in one transaction, so one rollback removed both.</li>
+</ul>
+<p class="label">Key points for interviews</p>
+<ul>
+<li>REQUIRED (the default) joins the caller's transaction, or starts one if none exists.</li>
+<li>Joined work shares one connection and one fate: commit together or roll back together.</li>
+</ul>
+</div>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>REQUIRED joins the caller's transaction or starts one; REQUIRES_NEW suspends it and starts an independent one.</li><li>A REQUIRES_NEW audit that commits survives a later outer rollback.</li><li>REQUIRES_NEW needs a second connection, so with a one-connection pool it can time out.</li><li>NESTED uses a savepoint where supported; an outer rollback still undoes it.</li><li>Without a transaction, Spring Data <code>save</code>/<code>saveAll</code> commit on their own and a later exception cannot undo them.</li></ul></div>
+<h2 id="when-async-writes-survive-a-caller-rollback">When async writes
+survive a caller rollback</h2>
+<ul>
+<li><strong>Thread-bound transaction</strong> = The caller’s transaction stays on its thread.</li>
+<li><strong>Async worker</strong> = Starts a separate transaction if its method opens one.</li>
+<li><strong>Independent commit</strong> = The worker can commit while the caller later rolls back.</li>
+<li><strong>Connection demand</strong> = Concurrent transactions may borrow separate connections.</li>
+</ul>
+<figure class="diagram"><svg viewBox="0 0 800 130" role="img" aria-labelledby="opening-when-async-writes-survive-a-caller-rollback-title" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif"><title id="opening-when-async-writes-survive-a-caller-rollback-title">When async writes
+survive a caller rollback</title><defs><marker id="opening-when-async-writes-survive-a-caller-rollback-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs><rect x="1" y="1" width="798" height="128" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/><rect x="18.0" y="13" width="369.0" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="202.5" y="38" font-size="14" text-anchor="middle" fill="#17323b">Caller transaction</text><path d="M391.0 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-when-async-writes-survive-a-caller-rollback-arrow)"/><rect x="413.0" y="13" width="369.0" height="40" rx="8" fill="#fdecec" stroke="#d9534f"/><text x="597.5" y="38" font-size="14" text-anchor="middle" fill="#17323b">Rollback</text><rect x="18.0" y="66" width="237.3" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="136.7" y="91" font-size="14" text-anchor="middle" fill="#17323b">Async worker transaction</text><path d="M259.3 86h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-when-async-writes-survive-a-caller-rollback-arrow)"/><rect x="281.3" y="66" width="237.3" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="400.0" y="91" font-size="14" text-anchor="middle" fill="#17323b">Commit</text><path d="M522.7 86h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-when-async-writes-survive-a-caller-rollback-arrow)"/><rect x="544.7" y="66" width="237.3" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="663.3" y="91" font-size="14" text-anchor="middle" fill="#17323b">Changes remain</text></svg><figcaption>Caller transaction → Rollback / Async worker transaction → Commit → Changes remain.</figcaption></figure>
+
+<p><strong>Example.</strong> Order rolls back while items remain.</p>
+<pre class="java"><code>@Transactional
+public void createOrder(OrderRequest request) {
+    orderRepo.save(request.order());
+    itemService.saveAsync(request.items());
+    throw new IllegalStateException(&quot;Fail order&quot;);
+}</code></pre>
+<div class="example">
+<h4 id="example-async-items-survive">Example: The async write survives the caller rollback</h4>
+<p><strong>Question:</strong> Predict which write can survive when the item repository uses its own worker transaction.</p>
+<div class="sim" data-sim="#transaction/Async%20items" data-title="The async write survives the caller rollback"></div>
+<p class="label">Code explanation</p>
+<ul>
+<li><code>OrderRun.run()</code> has <code>@Transactional</code>. It inserts row <code>1</code> (the order) in the caller's transaction on the HTTP thread.</li>
+<li><code>Writes.insert(2)</code> has <code>@Async</code> and <code>@Transactional</code>. <code>@Async</code> runs it on a different worker thread, and <code>@Transactional</code> gives that worker its own transaction.</li>
+<li>A Spring transaction is tied to the thread that started it. The worker thread cannot see the caller's transaction, so it does not join it.</li>
+<li><code>.join()</code> makes the caller wait until the worker has finished (and committed) row 2.</li>
+<li>Then <code>run()</code> throws <code>IllegalStateException("Force caller rollback")</code>, so the caller's transaction rolls back.</li>
+<li><code>@EnableAsync</code> must be on your configuration, or <code>@Async</code> has no effect.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: The HTTP transaction saves the order (row 1). The worker starts independently.</li>
+<li>Step 1: The async worker inserts row 2 and commits. The caller's transaction does not propagate to the worker.</li>
+<li>Step 2: The caller rolls back. Row 1 is undone. The committed row 2 remains.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>java.lang.IllegalStateException: Force caller rollback</code>: the exception from <code>run()</code>.</li>
+<li><code>-- 2   (the async insert committed on its own worker; row 1 rolled back)</code>: row 2 was committed by the worker's own transaction before the caller failed.</li>
+<li>The demo assumes the two inserts are independent (for example, no foreign key from row 2 to the uncommitted row 1 that could make the worker wait).</li>
+</ul>
+<p class="label">Key points for interviews</p>
+<ul>
+<li>Transactions do not cross threads. <code>@Async</code> work runs in a separate transaction.</li>
+<li>A caller rollback cannot undo what an async worker already committed. This can leave items without their order.</li>
+</ul>
+</div>
+<p>What happened in an order experiment:</p>
+<ol>
+<li>The caller transaction saved the order, then threw.</li>
+<li>The worker ran <code>saveAll</code> on the items.</li>
+<li>That repository method used its own transaction on the worker thread.</li>
+<li>Result: HTTP 500, an empty orders table, and item rows for the order ID.</li>
+</ol>
+<ul>
+<li>The void async method let either thread finish first.</li>
+<li>Waiting for the async result with <code>join</code> coordinates completion.</li>
+<li>But the two transaction boundaries stay independent.</li>
+<li>To make order and item writes atomic, save both inside the same transaction.</li>
+</ul>
+<figure class="diagram"><svg viewBox="0 0 800 298" role="img" aria-labelledby="db-async-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="db-async-t">The HTTP thread inserts the order in its transaction and waits; the async worker inserts an item and commits in its own transaction; the caller then rolls back, so the order is gone but the item stays.</title><defs><marker id="db-async-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="186" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#17323b" text-anchor="start" >Each thread has its own transaction</text><text x="16" y="64" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >HTTP thread</text><text x="16" y="80" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start" >caller's transaction</text><rect x="170" y="54" width="150" height="28" rx="6" fill="#4586ed" stroke="none" stroke-width="1"/><text x="245.0" y="72.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >INSERT row 1 (order)</text><rect x="330" y="54" width="250" height="28" rx="6" fill="#e9eef0" stroke="none" stroke-width="1"/><text x="455.0" y="72.14" font-size="11.5" font-weight="500" fill="#5a6f76" text-anchor="middle" >.join(): waits for the worker</text><rect x="590" y="54" width="190" height="28" rx="6" fill="#e0a83d" stroke="none" stroke-width="1"/><text x="685.0" y="72.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >throw → rollback row 1</text><text x="16" y="134" font-size="12" font-weight="600" fill="#17323b" text-anchor="start" >Worker thread</text><text x="16" y="150" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="start" >@Async: its own transaction</text><rect x="350" y="124" width="130" height="28" rx="6" fill="#4586ed" stroke="none" stroke-width="1"/><text x="415.0" y="142.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >INSERT row 2</text><rect x="486" y="124" width="70" height="28" rx="6" fill="#23816d" stroke="none" stroke-width="1"/><text x="521.0" y="142.14" font-size="11.5" font-weight="600" fill="#fff" text-anchor="middle" >commit</text><line x1="320" y1="82" x2="354" y2="122" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#db-async-ah)"/><line x1="556" y1="124" x2="580" y2="84" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#db-async-ah)"/><line x1="170" y1="174" x2="780" y2="174" stroke="#5a6f76" stroke-width="1.2" marker-end="url(#db-async-ah)"/><text x="780" y="166" font-size="11" font-weight="400" fill="#5a6f76" text-anchor="end" >time</text><rect x="0" y="200" width="800" height="96" rx="12" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="16" y="222" font-size="13" font-weight="700" fill="#17323b" text-anchor="start" >Result</text><rect x="16" y="234" width="244" height="50" rx="10" fill="#e9eef0" stroke="#c4cfd2" stroke-width="1"/><text x="138.0" y="255.5" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >row 1 (order): gone</text><text x="138.0" y="271.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >rolled back with the caller</text><rect x="278" y="234" width="244" height="50" rx="10" fill="#e3f3ee" stroke="#23816d" stroke-width="1"/><text x="400.0" y="255.5" font-size="12.5" font-weight="700" fill="#23816d" text-anchor="middle" >row 2 (item): kept</text><text x="400.0" y="271.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >already committed by the worker</text><rect x="540" y="234" width="244" height="50" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="662.0" y="255.5" font-size="12.5" font-weight="700" fill="#6b4a00" text-anchor="middle" >caller gets HTTP 500</text><text x="662.0" y="271.5" font-size="11.5" font-weight="400" fill="#6b4a00" text-anchor="middle" >items now exist without their order</text></svg><figcaption>The worker commits in its own transaction, so the caller rollback cannot undo row 2.</figcaption></figure>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>The async worker used its own transaction on the worker thread.</li><li>So the caller can roll back while the worker's writes commit (HTTP 500, but item rows remain).</li><li><code>join</code> coordinates completion but does not merge transactions.</li><li>For atomic writes, save everything inside the same transaction.</li></ul></div>
+<h2 id="send-an-event-after-the-order-commits">Send an event after the
+order commits</h2>
+<ul>
+<li><strong>OrderCreated</strong> = An event published when order creation reaches the relevant point in the service.</li>
+<li><strong>Transaction listener</strong> = A <code>@TransactionalEventListener</code> waits for a configured phase.</li>
+<li><strong>AFTER_COMMIT</strong> = Runs after a successful commit.</li>
+<li><strong>Rollback</strong> = Skips the after-commit listener for that transaction.</li>
+<li><strong>Side effects</strong> = Send notifications after commit so they refer to saved orders.</li>
+</ul>
+<figure class="diagram"><svg viewBox="0 0 800 130" role="img" aria-labelledby="opening-send-an-event-after-the-order-commits-title" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif"><title id="opening-send-an-event-after-the-order-commits-title">Send an event after the
+order commits</title><defs><marker id="opening-send-an-event-after-the-order-commits-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#5a6f76"/></marker></defs><rect x="1" y="1" width="798" height="128" rx="12" fill="#f3f8f8" stroke="#b9cfd3"/><rect x="18.0" y="13" width="237.3" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="136.7" y="38" font-size="14" text-anchor="middle" fill="#17323b">Publish OrderCreated</text><path d="M259.3 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-send-an-event-after-the-order-commits-arrow)"/><rect x="281.3" y="13" width="237.3" height="40" rx="8" fill="#f0ecfd" stroke="#7a5ae0"/><text x="400.0" y="38" font-size="14" text-anchor="middle" fill="#17323b">Commit</text><path d="M522.7 33h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-send-an-event-after-the-order-commits-arrow)"/><rect x="544.7" y="13" width="237.3" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="663.3" y="38" font-size="14" text-anchor="middle" fill="#17323b">AFTER_COMMIT handler</text><rect x="18.0" y="66" width="237.3" height="40" rx="8" fill="#e6eefb" stroke="#aac3ee"/><text x="136.7" y="91" font-size="14" text-anchor="middle" fill="#17323b">Publish OrderCreated</text><path d="M259.3 86h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-send-an-event-after-the-order-commits-arrow)"/><rect x="281.3" y="66" width="237.3" height="40" rx="8" fill="#fdecec" stroke="#d9534f"/><text x="400.0" y="91" font-size="14" text-anchor="middle" fill="#17323b">Rollback</text><path d="M522.7 86h18" stroke="#5a6f76" stroke-width="1.5" marker-end="url(#opening-send-an-event-after-the-order-commits-arrow)"/><rect x="544.7" y="66" width="237.3" height="40" rx="8" fill="#e6f6ee" stroke="#2ab67a"/><text x="663.3" y="91" font-size="14" text-anchor="middle" fill="#17323b">No after-commit callback</text></svg><figcaption>Publish OrderCreated → Commit → AFTER_COMMIT handler / Publish OrderCreated → Rollback → No after-commit callback.</figcaption></figure>
+
+<p><strong>Example.</strong> Tell the kitchen after order commit.</p>
+<pre class="java"><code>@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+public void notifyKitchen(OrderCreated event) {
+    System.out.println(&quot;Kitchen notified for &quot; + event.orderId());
+}</code></pre>
+<div class="example">
+<h4 id="example-listener-commit">Example: Which listeners fire when the order commits</h4>
+<p><strong>Question:</strong> Publish the event in a run that commits. Which listeners fire?</p>
+<div class="sim" data-sim="#listener/Commit" data-title="Which listeners fire when the order commits"></div>
+<p class="label">Code explanation</p>
+<ul>
+<li><code>placeOrder()</code> has <code>@Transactional</code>. It inserts row <code>1</code> and then calls <code>events.publishEvent(new OrderCreated(1))</code> (<code>events</code> is the injected <code>ApplicationEventPublisher</code>) inside the transaction.</li>
+<li>In this run, <code>placeOrder()</code> returns normally, so Spring commits.</li>
+<li>Four <code>@TransactionalEventListener</code> methods listen for <code>OrderCreated</code>, each on a different phase: <code>BEFORE_COMMIT</code>, <code>AFTER_COMMIT</code>, <code>AFTER_ROLLBACK</code>, <code>AFTER_COMPLETION</code>.</li>
+<li>A transactional listener does not run when the event is published. It is registered and waits for its phase of the transaction.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: The event is published. Transactional listeners register for their phase. (A plain <code>@EventListener</code> would run right now.)</li>
+<li>Step 1: BEFORE_COMMIT: Spring begins committing, and <code>beforeCommit</code> runs.</li>
+<li>Step 2: The database commits. AFTER_COMMIT and AFTER_COMPLETION are now eligible, so <code>committed</code> and <code>completed</code> run.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Before commit</code>: printed in step 1, just before the commit.</li>
+<li><code>Committed 1</code>: printed after the commit succeeded (event id 1).</li>
+<li><code>Completed</code>: AFTER_COMPLETION runs after commit or rollback, so it runs here too.</li>
+<li>No <code>Rolled back</code> line: AFTER_ROLLBACK only fires on rollback. The phase names do not set the order between the AFTER_COMMIT and AFTER_COMPLETION listeners.</li>
+</ul>
+<p class="label">Key points for interviews</p>
+<ul>
+<li>Use AFTER_COMMIT for side effects (like telling the kitchen) that must only happen once the data is really saved.</li>
+<li>BEFORE_COMMIT runs inside the transaction and can still stop the commit by throwing.</li>
+</ul>
+</div>
+<div class="example">
+<h4 id="example-listener-rollback">Example: Which listeners fire when the order rolls back</h4>
+<p><strong>Question:</strong> Publish the same event, but the method throws. Which listeners fire?</p>
+<div class="sim" data-sim="#listener/Rollback" data-title="Which listeners fire when the order rolls back"></div>
+<p class="label">Code explanation</p>
+<ul>
+<li>Same <code>OrderService</code> and the same four listeners as the commit example.</li>
+<li>The only change: after <code>publishEvent(new OrderCreated(1))</code>, <code>placeOrder()</code> throws <code>IllegalStateException("Force rollback")</code>.</li>
+<li>Because the exception leaves the <code>@Transactional</code> method, Spring rolls back instead of committing.</li>
+</ul>
+<p class="label">What happens, step by step</p>
+<ol>
+<li>Step 0: The event is published. Transactional listeners register. (A plain listener could already have run.)</li>
+<li>Step 1: The method throws before any commit attempt. The transaction rolls back. BEFORE_COMMIT never runs.</li>
+<li>Step 2: Completion callbacks: AFTER_ROLLBACK and AFTER_COMPLETION run. AFTER_COMMIT does not.</li>
+</ol>
+<p class="label">Why this output</p>
+<ul>
+<li><code>Rolled back 1</code>: the AFTER_ROLLBACK listener for event id 1.</li>
+<li><code>Completed</code>: AFTER_COMPLETION runs on rollback too.</li>
+<li><code>java.lang.IllegalStateException: Force rollback</code>: the original exception still reaches the caller.</li>
+<li>No <code>Before commit</code> and no <code>Committed 1</code>: there was no commit, so the kitchen is never told about the failed order.</li>
+</ul>
+<p class="label">Key points for interviews</p>
+<ul>
+<li>AFTER_COMMIT fires only on commit. AFTER_ROLLBACK fires only on rollback. AFTER_COMPLETION fires on either.</li>
+</ul>
+</div>
+<ul>
+<li>A plain synchronous <code>EventListener</code> can run as soon as the event is published.</li>
+<li>A <code>TransactionalEventListener</code> registers with the surrounding transaction and runs at the chosen phase.</li>
+<li>A commit test run showed BEFORE_COMMIT and both successful completion callbacks.</li>
+<li>In that run, BEFORE_COMMIT printed before Hibernate printed the INSERT.</li>
+<li>That shows the earlier save call had not yet flushed the insert.</li>
+<li>The rollback case was not run separately. Its behavior below is a documented scenario.</li>
+</ul>
+<figure class="diagram"><svg viewBox="0 0 800 298" role="img" aria-labelledby="db-events-t" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,-apple-system,Segoe UI,sans-serif"><title id="db-events-t">When the transaction commits: publish, BEFORE_COMMIT, commit, then AFTER_COMMIT and AFTER_COMPLETION. When it throws: publish, rollback, then AFTER_ROLLBACK and AFTER_COMPLETION.</title><defs><marker id="db-events-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6f76"/></marker></defs><rect x="0" y="0" width="800" height="140" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="26" font-size="14" font-weight="700" fill="#23816d" text-anchor="start" >Run that commits</text><rect x="12" y="42" width="180" height="84" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="102.0" y="71.5" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >publishEvent()</text><text x="102.0" y="88.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >plain listener runs now</text><text x="102.0" y="105.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >transactional ones wait</text><line x1="192" y1="84" x2="208" y2="84" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#db-events-ah)"/><rect x="210" y="42" width="180" height="84" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="300.0" y="71.5" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >Commit starts</text><text x="300.0" y="88.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >BEFORE_COMMIT runs</text><text x="300.0" y="105.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >can still stop the commit</text><line x1="390" y1="84" x2="406" y2="84" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#db-events-ah)"/><rect x="408" y="42" width="180" height="84" rx="10" fill="#23816d" stroke="#23816d" stroke-width="1"/><text x="498.0" y="80.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle" >Database commits</text><text x="498.0" y="97.0" font-size="11.5" font-weight="400" fill="#e3f3ee" text-anchor="middle" >the order is final</text><line x1="588" y1="84" x2="604" y2="84" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#db-events-ah)"/><rect x="606" y="42" width="180" height="84" rx="10" fill="#e3f3ee" stroke="#23816d" stroke-width="1"/><text x="696.0" y="71.5" font-size="12.5" font-weight="700" fill="#23816d" text-anchor="middle" >After commit</text><text x="696.0" y="88.5" font-size="11.5" font-weight="400" fill="#23816d" text-anchor="middle" >AFTER_COMMIT runs</text><text x="696.0" y="105.5" font-size="11.5" font-weight="400" fill="#23816d" text-anchor="middle" >AFTER_COMPLETION runs</text><rect x="0" y="156" width="800" height="140" rx="12" fill="#f3f8f8" stroke="none" stroke-width="1"/><text x="16" y="182" font-size="14" font-weight="700" fill="#6b4a00" text-anchor="start" >Run that throws</text><rect x="12" y="198" width="180" height="84" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="102.0" y="227.5" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >publishEvent()</text><text x="102.0" y="244.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >plain listener runs now</text><text x="102.0" y="261.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >transactional ones wait</text><line x1="192" y1="240" x2="208" y2="240" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#db-events-ah)"/><rect x="210" y="198" width="180" height="84" rx="10" fill="#fff" stroke="#b9cfd3" stroke-width="1"/><text x="300.0" y="227.5" font-size="12.5" font-weight="700" fill="#17323b" text-anchor="middle" >Method throws</text><text x="300.0" y="244.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >no commit attempt</text><text x="300.0" y="261.5" font-size="11.5" font-weight="400" fill="#5a6f76" text-anchor="middle" >BEFORE_COMMIT never runs</text><line x1="390" y1="240" x2="406" y2="240" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#db-events-ah)"/><rect x="408" y="198" width="180" height="84" rx="10" fill="#e0a83d" stroke="#e0a83d" stroke-width="1"/><text x="498.0" y="236.0" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle" >Rollback</text><text x="498.0" y="253.0" font-size="11.5" font-weight="400" fill="#fff7e3" text-anchor="middle" >the order is undone</text><line x1="588" y1="240" x2="604" y2="240" stroke="#5a6f76" stroke-width="1.4" marker-end="url(#db-events-ah)"/><rect x="606" y="198" width="180" height="84" rx="10" fill="#fff7e3" stroke="#e3c26b" stroke-width="1"/><text x="696.0" y="227.5" font-size="12.5" font-weight="700" fill="#6b4a00" text-anchor="middle" >After rollback</text><text x="696.0" y="244.5" font-size="11.5" font-weight="400" fill="#6b4a00" text-anchor="middle" >AFTER_ROLLBACK runs</text><text x="696.0" y="261.5" font-size="11.5" font-weight="400" fill="#6b4a00" text-anchor="middle" >AFTER_COMPLETION runs</text></svg><figcaption>Which transactional listener phases run when the order commits and when it rolls back.</figcaption></figure>
+<table>
+<thead>
+<tr class="header">
+<th>Phase</th>
+<th>Typical use</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>BEFORE_COMMIT</td>
+<td>Validate an invariant while an exception can still stop commit.</td>
+</tr>
+<tr class="even">
+<td>AFTER_COMMIT</td>
+<td>Start a follow-up only after the order commits.</td>
+</tr>
+<tr class="odd">
+<td>AFTER_ROLLBACK</td>
+<td>Compensate for an external action that the database rollback cannot
+undo.</td>
+</tr>
+<tr class="even">
+<td>AFTER_COMPLETION</td>
+<td>Clean up or record completion on either outcome.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>AFTER_COMMIT and AFTER_COMPLETION can log in either order unless you order the listeners.</li>
+<li>A database write from an after-commit callback needs a suitable new transaction.</li>
+<li>Use <code>Propagation.REQUIRES_NEW</code> on that listener. The original transaction has already committed, so there is nothing left to join.</li>
+<li>AFTER_COMMIT decides <strong>when</strong> the listener runs. <code>@Async(&quot;paymentExecutor&quot;)</code> decides <strong>where</strong>: which thread runs it.</li>
+<li>An in-process callback has only process-local delivery guarantees: the event lives only in this app's memory.</li>
+<li>If the follow-up must survive an app crash between commit and delivery, use an outbox:<ul>
+<li>write the event into a table in the same transaction</li>
+<li>a separate job sends it later</li>
+</ul></li>
+</ul>
+<pre class="java"><code>@Async(&quot;paymentExecutor&quot;)
+@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+@Transactional(propagation = Propagation.REQUIRES_NEW)
+public void recordPayment(OrderCreated event) {
+    paymentRepo.save(new Payment(event.orderId()));
+}</code></pre>
+<ul>
+<li>The order request thread returns as soon as the order commits.</li>
+<li>A <code>paymentExecutor</code> thread runs the listener in its own new transaction.</li>
+</ul>
+<p>To see the other callbacks, add these methods to the listener bean, next to <code>afterCommit</code>:</p>
+<pre class="java"><code>@TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+public void beforeCommit(OrderCreated event) {
+    System.out.println(&quot;BEFORE_COMMIT order=&quot; + event.orderId());
+}
+
+@TransactionalEventListener(phase = TransactionPhase.AFTER_ROLLBACK)
+public void afterRollback(OrderCreated event) {
+    System.out.println(&quot;AFTER_ROLLBACK order=&quot; + event.orderId());
+}
+
+@TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION)
+public void afterCompletion(OrderCreated event) {
+    System.out.println(&quot;AFTER_COMPLETION order=&quot; + event.orderId());
+}</code></pre>
+<h3 id="publish-and-observe-the-event">Publish and observe the
+event</h3>
+<ul>
+<li>Publish a small event inside the transactional order method.</li>
+<li>Keep the listener in a Spring-managed bean.</li>
+<li>Use a fresh ID for each case.</li>
+</ul>
+<pre class="java"><code>public record OrderCreated(String orderId) {}
+
+// Inside the transactional order service, after the repository save
+publisher.publishEvent(new OrderCreated(orderId));
+
+// In a separate Spring-managed listener bean
+@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+public void notifyKitchen(OrderCreated event) {
+    System.out.println(&quot;Kitchen notified for &quot; + event.orderId());
+}</code></pre>
+<p><strong>Exercise.</strong></p>
+<ol>
+<li>Run once with a commit, and once with a deliberate exception after publishing.</li>
+<li>Add BEFORE_COMMIT, AFTER_ROLLBACK and AFTER_COMPLETION logging methods.</li>
+<li>Predict the set of phases before each run.</li>
+</ol>
+<ul>
+<li>A plain synchronous EventListener can print during publication in both runs.</li>
+<li>The AFTER_COMMIT kitchen log is expected only on commit.</li>
+</ul>
+<p>Compare with the <a href="#example-listener-commit">commit</a> and <a href="#example-listener-rollback">rollback</a> listener examples above.</p>
+<div class="key-points"><p><strong>Key points for interviews</strong></p><ul><li>A plain EventListener runs at publish time; a TransactionalEventListener runs at its transaction phase.</li><li>AFTER_COMMIT fires only on commit; AFTER_ROLLBACK only on rollback; AFTER_COMPLETION on either.</li><li>BEFORE_COMMIT can still stop the commit by throwing.</li><li>Database writes from an after-commit callback need a new transaction.</li><li>In-process events are lost if the app crashes after commit; use an outbox for guaranteed delivery.</li></ul></div>
+<h2 id="more-experiments">More experiments</h2>
+<table>
+<thead>
+<tr class="header">
+<th>Exercise</th>
+<th>How to reproduce it</th>
+<th>What to explain</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><a href="../simulator.html#transaction">Flush versus commit</a></td>
+<td>Save, force a flush, and throw a runtime exception before method
+return. Query from a separate transaction.</td>
+<td>Seeing INSERT in the SQL log does not prove the row committed.</td>
+</tr>
+<tr class="even">
+<td><a href="../simulator.html#isolation">Isolation</a></td>
+<td>Use two SQL sessions. A reads a price, B changes it and commits,
+then A repeats the plain SELECT. Try READ COMMITTED and REPEATABLE
+READ.</td>
+<td>Explain the two different observations using statement versus
+transaction snapshots in the modeled MySQL read (READ COMMITTED takes a fresh snapshot per statement; REPEATABLE READ keeps one for the whole transaction).</td>
+</tr>
+<tr class="odd">
+<td><a href="../simulator.html#transaction">Async transaction boundary</a></td>
+<td>Have the caller write an order while a separate async worker writes
+independent test rows. Let the worker finish and deliberately fail the
+caller.</td>
+<td>Identify the two commit boundaries and explain why joining
+coordinates completion without merging transactions.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="references">References</h2>
+<ul>
+
+
+<li><a
+href="https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-propagation.html">Spring
+transaction propagation</a></li>
+<li><a
+href="https://docs.spring.io/spring-data/jpa/reference/jpa/transactions.html">Spring
+Data JPA transactionality</a></li>
+<li><a
+href="https://docs.spring.io/spring-framework/reference/data-access/transaction/event.html">Spring
+transaction-bound events</a></li>
+<li><a
+href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">MySQL
+InnoDB isolation levels</a></li>
+</ul>
+<nav class="chapter-links" aria-label="Chapter navigation"><a href="database.html">Previous chapter · Database connection pools</a><a href="threadlocal.html">Next chapter · ThreadLocal and MDC</a></nav></article><aside class="exercise-rail"><nav aria-label="Practice in the simulator"><h2>Practice in the simulator</h2><a href="../simulator.html#isolation/READ%20COMMITTED">Transaction isolation<span aria-hidden="true">↗</span></a><a href="../simulator.html#listener/Rollback">Rollback and events<span aria-hidden="true">↗</span></a></nav></aside></main><script src="course-nav.js?v=3" defer></script><script src="inline-exercises.js?v=steps3" defer></script></body></html>
