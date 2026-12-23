@@ -204,7 +204,7 @@ ERROR [traceId=req-101] Inventory update failed</code></pre>
 <figcaption><code>OrderService</code> and <code>StockService</code> each accept a <code>token</code> argument just to pass it along. That’s parameter drilling.</figcaption>
 </figure>
 <h3 id="spring-request-context-holder">How Spring finds the current HTTP request</h3>
-<p><code>RequestContextHolder</code> is a Spring class that holds <code>RequestAttributes</code> for the current thread using <code>ThreadLocal</code> by default. In Spring MVC, those attributes give you access to the current <code>HttpServletRequest</code>, where headers such as <code>X-Request-ID</code> live.</p>
+<p><code>RequestContextHolder</code> is a Spring class that holds <code>RequestAttributes</code> for the current thread using <code>ThreadLocal</code> by default. In Spring MVC, those attributes give you access to the current <code>HttpServletRequest</code>, where incoming headers such as <code>X-Request-ID</code>, <code>Authorization</code>, and <code>Origin</code> are available when the client sends them.</p>
 <p>All threads use the same <code>RequestContextHolder</code> class. Each request thread has its own bound value. Tomcat can reuse a worker for another request, and Spring binds that request’s context for the duration of its handling.</p>
 <p>In the example below, the controller reads the header from its request argument. The service finds the same request through <code>RequestContextHolder</code> because it runs on the same thread. The same lookup works for <code>Authorization</code>. Keep the token value out of logs.</p>
 <p class="label">RequestHeaderController.java</p>
