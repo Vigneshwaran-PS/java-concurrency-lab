@@ -129,62 +129,13 @@ public class OrderHoldController {
 </ul>
 <p><strong>Budget across all clients.</strong> If one app replica can open 10 connections to a destination, six replicas can open up to 60. Another service with four replicas and a limit of five each can add 20, for a combined maximum of 80. Use the maximum replica counts you expect during scaling or deployment and leave room for other clients.</p>
 <p>Choose each client’s limit based on what the shared destination can handle. MySQL has a server-wide <code>max_connections</code> setting. Other services may have their own connection caps, concurrency limits, or quotas. Check the limit that applies to that destination, then cap connections or in-flight work on the application side as appropriate.</p>
-<p><strong>Example.</strong> Two connections and one waiting
-request.</p>
-<pre class="properties"><code>spring.datasource.hikari.maximum-pool-size=2
-spring.datasource.hikari.connection-timeout=1000</code></pre>
 <div class="example">
-<h4 id="example-hikari-pool-timeout">Example: The third request waits for a pool connection</h4>
-<p><strong>Question:</strong> Two transactions hold both connections for three seconds. When can the third request run SQL?</p>
-<div class="sim" data-sim="#hikari" data-title="The third request waits for a pool connection"></div>
-<p class="label">Code explanation</p>
-<ul>
-<li><code>maximum-pool-size=2</code>: the Hikari pool has only 2 database connections in total.</li>
-<li><code>connection-timeout=1000</code>: a request waits at most 1000 ms for a free connection. After that, Hikari throws an error.</li>
-<li><code>@Transactional</code> on <code>hold()</code>: the transaction borrows a connection when it starts and keeps it until the method returns (commit or rollback).</li>
-<li><code>jdbc.queryForObject("SELECT 1", ...)</code>:<ul>
-<li><code>jdbc</code> is a <code>JdbcTemplate</code>, Spring's helper that runs SQL on the current connection and maps the result.</li>
-<li>This is a tiny query. It finishes almost at once and returns <code>1</code>.</li>
-</ul></li>
-<li><code>Thread.sleep(3_000)</code>: the method sleeps 3 seconds inside the transaction. The query is done, but the connection is still held.</li>
-<li>Three requests to <code>/lab/hold</code> are sent at the same time.</li>
-</ul>
-<p class="label">What happens, step by step</p>
-<ol>
-<li>0 ms: Request 1 borrows a connection. Pool: 1 active, 1 idle, 0 pending.</li>
-<li>0 ms: Request 2 borrows the second connection. Pool: 2 active, 0 idle, 0 pending.</li>
-<li>0 ms: Request 3 finds no free connection, so it waits. Pool: 2 active, 0 idle, 1 pending.</li>
-<li>1000 ms: Request 3 reaches its 1000 ms acquisition deadline (the limit for getting a connection) before SQL could run. It times out.</li>
-<li>3000 ms: Request 1 finishes its transaction and returns its connection.</li>
-<li>3000 ms: Request 2 finishes and returns its connection. Pool: 0 active, 2 idle.</li>
-</ol>
-<p class="label">Why this output</p>
-<ul>
-<li><code>1 # first request, after ~3 s</code> and <code>1 # second request, after ~3 s</code>:<ul>
-<li>Requests 1 and 2 got connections at once and ran <code>SELECT 1</code>.</li>
-<li>Then they slept 3 seconds before returning.</li>
-</ul></li>
-<li><code>HTTP 500 # third request, after ~1 s</code>: request 3 never got a connection. It gave up after the 1 second timeout.</li>
-<li><code>Connection is not available, request timed out after 1001ms (total=2, active=2, idle=0, waiting=0)</code>:<ul>
-<li>At that moment both connections were busy (<code>active=2</code>).</li>
-<li>None were free (<code>idle=0</code>).</li>
-</ul></li>
-<li>The third request never runs SQL. It would need a free connection before 1000 ms, but the first one only comes back at 3000 ms.</li>
-</ul>
-<p class="label">Key points for interviews</p>
-<ul>
-<li>A transaction keeps its connection until commit or rollback, even while the code is sleeping or doing non-database work.</li>
-<li>"Active" counts borrowed connections, including transactions that are idle in application code.</li>
-<li>More threads (even virtual threads) do not raise the database pool limit.</li>
-</ul>
+<h4 id="example-hikari-pool-timeout">Simulator exercise. Two connections and three requests</h4>
+<p>The <a href="#transaction-hold-five-connections">Spring Boot example above</a> shows how to run the same experiment in an application. Here, the simulator starts all three requests together. The pool has two connections, each request holds its connection for three seconds, and the acquisition timeout is one second.</p>
+<div class="sim" data-sim="#hikari" data-hide-code data-title="Two connections and three requests"></div>
+<p class="label">Output</p>
+<p>Two requests finish after about three seconds. The third times out after one second, before it can run SQL. At the end, the simulator shows <strong>0 active, 2 idle, and 1 request rejected after timeout</strong>.</p>
 </div>
-<p>What the simulator shows:</p>
-<ol>
-<li>Two connections are busy for three seconds.</li>
-<li>A third request has a one-second acquisition timeout.</li>
-<li>It fails before it can run any SQL.</li>
-<li>If the third request arrives later, a connection may come back before its deadline, so it proceeds.</li>
-</ol>
 <p>What a connection is, and how Spring uses it:</p>
 <ul>
 <li>A JDBC connection is your app's handle to one database session.</li>
@@ -1597,4 +1548,4 @@ transaction-bound events</a></li>
 href="https://dev.mysql.com/doc/refman/8.4/en/innodb-transaction-isolation-levels.html">MySQL
 InnoDB isolation levels</a></li>
 </ul>
-<nav class="chapter-links" aria-label="Chapter navigation"><a href="java-threads.html">Previous chapter · Java threads and Spring pools</a><a href="threadlocal.html">Next chapter · ThreadLocal and MDC</a></nav></article><aside class="exercise-rail"><nav aria-label="Practice in the simulator"><h2>Practice in the simulator</h2><a href="../simulator.html#hikari">Connection acquisition<span aria-hidden="true">↗</span></a><a href="../simulator.html#isolation/READ%20COMMITTED">Transaction isolation<span aria-hidden="true">↗</span></a><a href="../simulator.html#listener/Rollback">Rollback and events<span aria-hidden="true">↗</span></a></nav></aside></main><script src="course-nav.js?v=3" defer></script><script src="inline-exercises.js?v=steps2" defer></script></body></html>
+<nav class="chapter-links" aria-label="Chapter navigation"><a href="java-threads.html">Previous chapter · Java threads and Spring pools</a><a href="threadlocal.html">Next chapter · ThreadLocal and MDC</a></nav></article><aside class="exercise-rail"><nav aria-label="Practice in the simulator"><h2>Practice in the simulator</h2><a href="../simulator.html#hikari">Connection acquisition<span aria-hidden="true">↗</span></a><a href="../simulator.html#isolation/READ%20COMMITTED">Transaction isolation<span aria-hidden="true">↗</span></a><a href="../simulator.html#listener/Rollback">Rollback and events<span aria-hidden="true">↗</span></a></nav></aside></main><script src="course-nav.js?v=3" defer></script><script src="inline-exercises.js?v=steps3" defer></script></body></html>
