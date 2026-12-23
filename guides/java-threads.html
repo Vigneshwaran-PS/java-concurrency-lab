@@ -3929,6 +3929,22 @@ Total failed payments: 3</code></pre>
 </ol>
 <p>The worker names and print order can vary. To spot a steal in this example, compare the morning worker’s name with the parent’s. The total is always 3.</p>
 <p>Java 21’s <code>CompletableFuture.supplyAsync(task)</code> usually submits to <code>ForkJoinPool.commonPool()</code> when you omit the executor. Spring Boot’s default <code>@Async</code> executor is a separate pool when virtual threads are disabled and task executor auto-configuration applies. See the <a href="https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/concurrent/ForkJoinPool.html">Java 21 ForkJoinPool API</a>.</p>
+<h3 id="fork-join-deadlock">Can ForkJoinPool still deadlock?</h3>
+<p>Yes. Suppose the parent forks a child and calls <code>child.join()</code>. The parent can finish only after the child finishes. If the child also waits for the parent to finish, neither task can complete.</p>
+<figure class="diagram">
+<svg viewBox="0 0 680 148" role="img" aria-labelledby="fj-cycle-title" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
+<title id="fj-cycle-title">The parent waits for the child, and the child waits for the parent.</title>
+<defs><marker id="fj-cycle-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#45616a"/></marker></defs>
+<rect x="20" y="47" width="165" height="54" rx="9" fill="#e6eefb" stroke="#aac3ee"/>
+<rect x="495" y="47" width="165" height="54" rx="9" fill="#e6f6ee" stroke="#67bd9a"/>
+<g fill="#17323b" text-anchor="middle" font-size="19"><text x="102" y="80">Parent task</text><text x="577" y="80">Child task</text><text x="340" y="42">Waits for child result</text><text x="340" y="112">Waits for parent to finish</text></g>
+<g stroke="#45616a" stroke-width="2" marker-end="url(#fj-cycle-arrow)"><path d="M191 57H489"/><path d="M489 91H191"/></g>
+</svg>
+<figcaption>Even if an idle worker steals the child, the child still needs the parent to finish. That circular wait is the deadlock in question 100.</figcaption>
+</figure>
+<p>Compare that with two parent tasks filling a fixed pool and calling <code>Future.get()</code> while their children sit in the queue. In that case the children could finish if a worker ran them. With fork/join, a worker joining a forked task may execute it itself if it is still available locally, or another worker may steal it. That helps when the child can finish independently.</p>
+<p>Pass the child the inputs it needs before calling <code>fork()</code>. Let the child finish and return its result, then let the parent combine the results after <code>join()</code>.</p>
+
 <h2 id="virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</h2>
 <p>A <strong>virtual thread is a lightweight Java thread</strong>, available as a standard feature since Java 21. Use it when a task spends much of its time waiting, such as an order handler waiting for a payment API.</p>
 <p><strong>Virtual threads are always daemon threads.</strong> If only daemon threads remain, the JVM can exit even while virtual threads are still running.</p>
