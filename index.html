@@ -56,17 +56,6 @@ if (location.hash && !document.getElementById(location.hash.slice(1))) {
 .steps strong{display:block}
 .steps span{color:var(--muted);font-size:14px}
 .tag.live{background:#d9f4eb;color:#0f4d40}
-.guide-list{margin:0;padding:0;list-style:none;counter-reset:g}
-.guide-list li{counter-increment:g;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px solid var(--line)}
-.guide-list li a{font-weight:650;text-decoration:none}
-.guide-list li a::before{content:counter(g) ". ";color:var(--muted)}
-.guide-list li a:hover{text-decoration:underline}
-.guide-list li span{color:var(--muted);font-size:13px}
-.path{margin:0;padding:0;list-style:none;counter-reset:p;display:grid;gap:8px}
-.path li{counter-increment:p;display:grid;grid-template-columns:34px 1fr;column-gap:12px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
-.path li::before{content:counter(p);grid-row:span 2;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#23816d;color:#fff;font-weight:700}
-.path li a{font-weight:650}
-.path li span{color:var(--muted);font-size:14px}
 @media(max-width:820px){.hero{grid-template-columns:1fr}}
 @media(max-width:420px){.stats{grid-template-columns:1fr 1fr 1fr}.stat strong{font-size:24px}}
 </style>
@@ -80,41 +69,27 @@ if (location.hash && !document.getElementById(location.hash.slice(1))) {
  <div>
   <h1 id="hero-title">Learning Lab</h1>
   <p>I started Learning Lab while working through real production issues and deepening my understanding of core Java and Spring Boot. It brings those lessons together with runnable examples and step-by-step simulations, including the third-party libraries and tools used in backend applications. It’s free for anyone to use.</p>
-  <div class="actions"><a class="button primary" href="#subjects">Browse subjects</a><a class="button" href="simulator.html">Open the simulator</a></div>
+  <div class="actions"><a class="button primary" href="#subjects">View the guide</a><a class="button" href="simulator.html">Open the simulator</a></div>
  </div>
  <div class="stats" aria-label="What is here">
-  <div class="stat"><strong>2</strong><span>subjects</span></div>
+  <div class="stat"><strong>2</strong><span>topics</span></div>
   <div class="stat"><strong>1</strong><span>guide</span></div>
   <div class="stat"><strong>55</strong><span>experiments</span></div>
  </div>
 </section>
 
-<div class="section-head"><h2 id="subjects">Subjects</h2><p>Choose where to start.</p></div>
-<!-- To add a subject: copy a subject card. To add a guide: add an <li> with its link. -->
-<div class="cards">
- <article class="card subject">
-  <div class="tags"><span class="tag java">Java</span><span class="tag live">1 guide</span></div>
-  <h3>Java</h3>
-  <p>Threads, locks, executors, CompletableFuture and virtual threads.</p>
-  <ol class="guide-list">
-   <li><a href="guides/java-threads.html">Java threads and Spring pools</a><span>55 experiments</span></li>
-  </ol>
+<div class="section-head"><h2 id="subjects">Learning guides</h2></div>
+<div class="cards" id="path">
+ <article class="card">
+  <div class="tags"><span class="tag java">Java</span><span class="tag spring">Spring Boot</span><span class="tag live">55 experiments</span></div>
+  <h3>Java threads and Spring thread pools</h3>
+  <p>Start with threads and locks, then explore executors, CompletableFuture and virtual threads. See how Spring Boot handles requests and runs background work with @Async.</p>
+  <div class="actions" style="align-items:center;gap:18px">
+   <a class="button primary" href="guides/java-threads.html">Start the guide</a>
+   <a href="guides/java-threads.html#async-named-executors-and-virtual-http-handlers">Jump to the Spring section</a>
+  </div>
  </article>
- <article class="card subject">
-  <div class="tags"><span class="tag spring">Spring</span><span class="tag live">1 lesson</span></div>
-  <h3>Spring</h3>
-  <p>@Async, Tomcat threads, and custom thread pools.</p>
-  <ol class="guide-list">
-   <li><a href="guides/java-threads.html#async-named-executors-and-virtual-http-handlers">Spring async, Tomcat and thread pools</a><span>in Java threads</span></li>
-  </ol>
- </article>
-
 </div>
-
-<div class="section-head"><h2 id="path">Start here</h2><p></p></div>
-<ol class="path">
- <li><a href="guides/java-threads.html">Java threads and Spring pools</a><span>Threads, shared state, executors, virtual threads, Spring executors</span></li>
-</ol>
 
 <div class="section-head"><h2 id="how">How each lesson works</h2></div>
 <ol class="steps">
