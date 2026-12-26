@@ -14,7 +14,7 @@
 .executor-abstract { background:#fff0df; }
 .executor-class { background:#e3f4ea; }
 @media (max-width:700px) { .executor-tree-layout { grid-template-columns:minmax(0,1fr); } .executor-tree ul { margin-left:.3rem; padding-left:.5rem; } .executor-tree li::before { left:-.5rem; width:.4rem; } }
-</style></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#queue-wait-vs-execution-time">Queue wait vs execution time</a><a href="#rejection-policies-and-pool-isolation">Rejection policies</a><a href="#rejection-futures">Rejection policies and Future.get()</a><a href="#kinds-of-executors">Kinds of executors</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a><a href="#fork-join-pool">ForkJoinPool and work stealing</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details><details class="unit"><summary>Test</summary><a href="java-threads-test.html">100-question Java threads test</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
+</style></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#queue-wait-vs-execution-time">Queue wait vs execution time</a><a href="#kinds-of-executors">Kinds of executors</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a><a href="#fork-join-pool">ForkJoinPool and work stealing</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details><details class="unit"><summary>Test</summary><a href="java-threads-test.html">100-question Java threads test</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
 <p><a href="java-threads-test.html">Open the 100-question Java Threads test</a></p>
 <ul>
@@ -2658,71 +2658,45 @@ Task 2 runs on pool-1-thread-1</code></pre>
 <p>If all four submissions arrive before Task 1 finishes, Task 1 gets the worker and Task 2 takes the queue slot. When <code>main</code> submits Task 3, <code>execute()</code> throws <code>RejectedExecutionException</code> on <code>main</code>. Task 4 is rejected for the same reason. The two accepted tasks still finish. The first worker message can appear earlier in the output.</p>
 <p>With <code>CallerRunsPolicy</code>, <code>main</code> spends about a second running Task 3 before submitting Task 4. With <code>AbortPolicy</code>, the exception returns control to <code>main</code> immediately, so Task 4 can arrive while the pool is still full.</p>
 </div>
-<h3 id="rejection-futures">Rejection policies and Future.get()</h3>
-<p><strong>Can a pool finish while your code is still waiting for a result?</strong> Yes. With <code>DiscardPolicy</code>, a task can disappear while its <code>Future</code> stays incomplete.</p>
-<p>The <a href="#example-caller-runs">caller runs</a> and <a href="#example-abort-policy">abort</a> examples above use <code>execute()</code>. Here we use <code>submit()</code>. It wraps the task in a Future, passes that wrapper to <code>execute()</code> and returns it if the call returns normally.</p>
-<p>One worker is busy with Task 1. Task 2 fills the only slot in the bounded queue. The latch keeps the worker busy until <code>main</code> has tried to submit Task 3. Predict what happens at <code>futures.add(pool.submit(task3))</code> in each case.</p>
-<table><thead><tr><th>Policy</th><th>What happens to Task 3?</th><th>What goes into the list?</th></tr></thead><tbody>
-<tr><td>AbortPolicy (default)</td><td>Submission throws RejectedExecutionException. The handler does not cancel the wrapper.</td><td>Nothing. The exception skips add().</td></tr>
-<tr><td>CallerRunsPolicy</td><td>The pool is running, so main executes Task 3 before submit() returns. This slows further submissions.</td><td>A completed Future. get() returns “main”.</td></tr>
-<tr><td>DiscardPolicy</td><td>The handler returns silently without running or cancelling Task 3.</td><td>An incomplete Future. An untimed get() can wait indefinitely.</td></tr>
-</tbody></table>
 <div class="example">
-<h4>Try all three policies with the same pool settings</h4>
-<p>Save as <code>RejectionFutureLab.java</code> and run <code>java RejectionFutureLab.java</code> with Java 21. We keep only the third Future so you can see exactly which call waits.</p>
+<h4 id="example-discard-policy">Example. DiscardPolicy silently drops the new task</h4>
+<p>Task 1 holds the only worker until we release the latch. Task 2 fills the bounded queue. When main submits Task 3, <code>DiscardPolicy</code> drops it without throwing an exception.</p>
+<p>Save as <code>DiscardPolicyDemo.java</code> and run <code>java DiscardPolicyDemo.java</code> with Java 21.</p>
 <pre class="java"><code>import java.util.concurrent.*;
 
-public class RejectionFutureLab {
+public class DiscardPolicyDemo {
     public static void main(String[] args) throws Exception {
-        test(new ThreadPoolExecutor.AbortPolicy());
-        test(new ThreadPoolExecutor.CallerRunsPolicy());
-        test(new ThreadPoolExecutor.DiscardPolicy());
-    }
-
-    static void test(RejectedExecutionHandler policy) throws Exception {
-        System.out.println(policy.getClass().getSimpleName());
         CountDownLatch release = new CountDownLatch(1);
-        Future&lt;String&gt; third;
+        Future&lt;Integer&gt; third;
 
         try (var pool = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
-                new ArrayBlockingQueue&lt;&gt;(1), policy)) {
+                new ArrayBlockingQueue&lt;&gt;(1),
+                new ThreadPoolExecutor.DiscardPolicy())) {
             try {
-                pool.submit(() -&gt; { release.await(); return 1; }); // worker
-                pool.submit(() -&gt; 2);                              // queue
-                third = pool.submit(() -&gt; Thread.currentThread().getName());
-            } catch (RejectedExecutionException e) {
-                System.out.println("Task 3 rejected. No Future returned.");
-                return;
+                pool.submit(() -&gt; { release.await(); return 1; }); // Worker busy
+                pool.submit(() -&gt; 2);                              // Queue full
+                third = pool.submit(() -&gt; 3);                      // Discarded
             } finally {
                 release.countDown();
             }
-        } // Java 21 closes the pool and waits for accepted tasks.
+        }
 
-        System.out.println("done=" + third.isDone()
-                + ", cancelled=" + third.isCancelled());
+        System.out.println("Done: " + third.isDone());
+        System.out.println("Cancelled: " + third.isCancelled());
         try {
-            System.out.println("Task 3 ran on " + third.get(200, TimeUnit.MILLISECONDS));
+            System.out.println(third.get(200, TimeUnit.MILLISECONDS));
         } catch (TimeoutException e) {
-            System.out.println("Timed out. Cancelling the unfinished Future.");
+            System.out.println("Timed out waiting for Task 3");
             third.cancel(false);
-            System.out.println("done=" + third.isDone()
-                    + ", cancelled=" + third.isCancelled());
         }
     }
 }</code></pre>
-<h4>Output</h4>
-<pre><code>AbortPolicy
-Task 3 rejected. No Future returned.
-CallerRunsPolicy
-done=true, cancelled=false
-Task 3 ran on main
-DiscardPolicy
-done=false, cancelled=false
-Timed out. Cancelling the unfinished Future.
-done=true, cancelled=true</code></pre>
-<p><strong>Why does the loop still run?</strong> The main thread runs the loop. Task 3 would have run the lambda. Discarding the lambda leaves main free to reach <code>get()</code>. Closing the pool does not complete a Future for work it silently dropped.</p>
-<p><strong>What does 200 ms mean?</strong> It limits how long main waits for the result. A timeout alone cannot tell you whether a task was dropped, queued or still running. Here the latch and the policy explain the discard. Only our explicit <code>cancel(false)</code> changes both flags to true. A later <code>get()</code> throws <code>CancellationException</code>.</p>
-<p><strong>Shutdown matters.</strong> After shutdown, CallerRunsPolicy silently drops new submissions too. If every result matters, handle rejection explicitly and avoid silent discard policies.</p>
+<p class="label">Output</p>
+<pre><code>Done: false
+Cancelled: false
+Timed out waiting for Task 3</code></pre>
+<p><strong>Why does main wait?</strong> <code>submit()</code> creates the Future before handing the task to the executor. The handler silently returns without running the task or cancelling its Future. So main still receives the Future and calls <code>get()</code> on it, even after the pool closes.</p>
+<p>Plain <code>get()</code> could wait indefinitely. Here main waits up to 200 ms and then explicitly cancels the Future. A timeout alone does not prove a task was discarded.</p>
 </div>
 <h3 id="reproduce-caller-backpressure-from-the-production-example">Caller backpressure with real numbers</h3>
 <ul>
