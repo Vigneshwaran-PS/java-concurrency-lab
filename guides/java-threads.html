@@ -2698,6 +2698,41 @@ Timed out waiting for Task 3</code></pre>
 <p><strong>Why does main wait?</strong> <code>submit()</code> creates the Future before handing the task to the executor. The handler silently returns without running the task or cancelling its Future. So main still receives the Future and calls <code>get()</code> on it, even after the pool closes.</p>
 <p>Plain <code>get()</code> could wait indefinitely. Here main waits up to 200 ms and then explicitly cancels the Future. A timeout alone does not prove a task was discarded.</p>
 </div>
+<div class="example">
+<h4 id="example-discard-oldest-policy">Example. DiscardOldestPolicy drops the oldest queued task</h4>
+<p>Task 1 is running. Task 2 fills the only queue slot. When Task 3 arrives, <code>DiscardOldestPolicy</code> removes the task at the head of the queue and retries Task 3. In this FIFO queue, <strong>Task 2 is dropped</strong>. Task 1 keeps running.</p>
+<p>Save as <code>DiscardOldestPolicyDemo.java</code> and run <code>java DiscardOldestPolicyDemo.java</code> with Java 21.</p>
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class DiscardOldestPolicyDemo {
+    public static void main(String[] args) throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        Future&lt;Integer&gt; first, second, third;
+
+        try (var pool = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
+                new ArrayBlockingQueue&lt;&gt;(1),
+                new ThreadPoolExecutor.DiscardOldestPolicy())) {
+            try {
+                first = pool.submit(() -&gt; { release.await(); return 1; });
+                second = pool.submit(() -&gt; 2); // Fills the queue
+                third = pool.submit(() -&gt; 3);  // Replaces Task 2
+            } finally {
+                release.countDown();
+            }
+        }
+
+        System.out.println("Completed tasks: " + first.get() + " and " + third.get());
+        System.out.println("Task 2 done: " + second.isDone());
+        System.out.println("Task 2 cancelled: " + second.isCancelled());
+        second.cancel(false); // Explicit cleanup
+    }
+}</code></pre>
+<p class="label">Output</p>
+<pre><code>Completed tasks: 1 and 3
+Task 2 done: false
+Task 2 cancelled: false</code></pre>
+<p><strong>Which Future can leave main waiting?</strong> With <a href="#example-discard-policy">DiscardPolicy</a>, it was Task 3. Here it is Task 2. Removing it from the queue leaves its Future incomplete, so <code>second.get()</code> could wait indefinitely. The last line explicitly cancels it.</p>
+</div>
 <h3 id="reproduce-caller-backpressure-from-the-production-example">Caller backpressure with real numbers</h3>
 <ul>
 <li>Production question: max 100 workers, queue 1,000, each task 10 s, 1,150 tasks submitted fast.</li>
