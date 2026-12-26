@@ -2697,6 +2697,7 @@ Cancelled: false
 Timed out waiting for Task 3</code></pre>
 <p><strong>Why does main wait?</strong> <code>submit()</code> creates the Future before handing the task to the executor. The handler silently returns without running the task or cancelling its Future. So main still receives the Future and calls <code>get()</code> on it, even after the pool closes.</p>
 <p>Plain <code>get()</code> could wait indefinitely. Here main waits up to 200 ms and then explicitly cancels the Future. A timeout alone does not prove a task was discarded.</p>
+<div class="sim" data-sim="#poolissues/DiscardPolicy" data-title="DiscardPolicy with one worker and one queue slot" data-hide-code></div>
 </div>
 <div class="example">
 <h4 id="example-discard-oldest-policy">Example. DiscardOldestPolicy drops the oldest queued task</h4>
@@ -2732,6 +2733,7 @@ public class DiscardOldestPolicyDemo {
 Task 2 done: false
 Task 2 cancelled: false</code></pre>
 <p><strong>Which Future can leave main waiting?</strong> With <a href="#example-discard-policy">DiscardPolicy</a>, it was Task 3. Here it is Task 2. Removing it from the queue leaves its Future incomplete, so <code>second.get()</code> could wait indefinitely. The last line explicitly cancels it.</p>
+<div class="sim" data-sim="#poolissues/DiscardOldestPolicy" data-title="DiscardOldestPolicy with one worker and one queue slot" data-hide-code></div>
 </div>
 <h3 id="reproduce-caller-backpressure-from-the-production-example">Caller backpressure with real numbers</h3>
 <ul>
