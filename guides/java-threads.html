@@ -4390,20 +4390,51 @@ System.out.println(&quot;Virtual: &quot; + Thread.currentThread().isVirtual());<
 </ul>
 
 <h3 id="virtual-thread-throughput">Why can virtual threads improve throughput?</h3>
-<p>Two requests, A and B, arrive together. Each makes a blocking API call that takes one second. <strong>Can B start while A waits?</strong></p>
-<p>Follow OS thread 1 in both diagrams. A <strong>carrier</strong> is a platform thread that runs virtual threads. The carrier stays paired with its OS thread. The virtual thread can come off the carrier.</p>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px;margin:18px 0">
-<div style="min-width:0;border:1px solid #c7dadd;border-radius:12px;overflow:hidden;background:white;color:#19313b">
-<div style="background:#244f73;color:white;padding:12px 16px;font-weight:700">Platform threads · one worker</div>
-<div style="padding:14px 16px;border-bottom:1px solid #dae6e7"><strong>1 · A starts</strong><div style="margin:5px 0 9px">A runs directly on the worker.</div><div style="text-align:center;background:#e6eff8;border-radius:7px;padding:7px 3px;font-weight:600">Platform worker P1</div><div aria-hidden="true" style="text-align:center;line-height:21px">↓</div><div style="text-align:center;background:#e6eff8;border-radius:7px;padding:7px 3px;font-weight:600">OS thread 1</div><div aria-hidden="true" style="text-align:center;line-height:21px">↓</div><div style="text-align:center;background:#e6eff8;border-radius:7px;padding:7px 3px;font-weight:600">CPU sends A’s API call</div></div><div style="padding:14px 16px;border-bottom:1px solid #dae6e7"><strong>2 · A waits for the API</strong><div style="margin:5px 0 9px">P1 stays occupied. B waits in the queue.</div><div style="text-align:center;background:#fff0cf;border-radius:7px;padding:7px 3px;font-weight:600">P1 is waiting for A</div><div aria-hidden="true" style="text-align:center;line-height:21px">↓</div><div style="text-align:center;background:#fff0cf;border-radius:7px;padding:7px 3px;font-weight:600">OS thread 1 is blocked</div><div aria-hidden="true" style="text-align:center;line-height:21px">⋯</div><div style="text-align:center;background:#e6eff8;border-radius:7px;padding:7px 3px;font-weight:600">CPU can run other work</div></div><div style="padding:14px 16px;border-bottom:1px solid #dae6e7"><strong>3 · A’s response arrives</strong><div style="margin:5px 0 9px">The OS wakes thread 1. Once scheduled, P1 finishes A and then starts B.</div></div>
-<div style="padding:12px 16px;font-weight:bold">A then B · about 2 seconds</div></div>
-<div style="min-width:0;border:1px solid #c7dadd;border-radius:12px;overflow:hidden;background:white;color:#19313b">
-<div style="background:#126d60;color:white;padding:12px 16px;font-weight:700">Virtual threads · one carrier</div>
-<div style="padding:14px 16px;border-bottom:1px solid #dae6e7"><strong>1 · A starts</strong><div style="margin:5px 0 9px">A runs on virtual thread VT1.</div><div style="text-align:center;background:#def4ed;border-radius:7px;padding:7px 3px;font-weight:600">VT1 mounts on carrier C1</div><div aria-hidden="true" style="text-align:center;line-height:21px">↓</div><div style="text-align:center;background:#def4ed;border-radius:7px;padding:7px 3px;font-weight:600">OS thread 1</div><div aria-hidden="true" style="text-align:center;line-height:21px">↓</div><div style="text-align:center;background:#def4ed;border-radius:7px;padding:7px 3px;font-weight:600">CPU sends A’s API call</div></div><div style="padding:14px 16px;border-bottom:1px solid #dae6e7"><strong>2 · A waits for the API</strong><div style="margin:5px 0 9px">VT1 unmounts. The JVM mounts VT2 for B.</div><div style="text-align:center;background:#def4ed;border-radius:7px;padding:7px 3px;font-weight:600">VT2 runs on the same C1</div><div aria-hidden="true" style="text-align:center;line-height:21px">↓</div><div style="text-align:center;background:#def4ed;border-radius:7px;padding:7px 3px;font-weight:600">OS thread 1 runs B</div><div aria-hidden="true" style="text-align:center;line-height:21px">↓</div><div style="text-align:center;background:#def4ed;border-radius:7px;padding:7px 3px;font-weight:600">CPU sends B’s API call</div></div><div style="padding:14px 16px;border-bottom:1px solid #dae6e7"><strong>3 · A’s response arrives</strong><div style="margin:5px 0 9px">VT1 becomes runnable. Once a carrier is available, the JVM mounts VT1 again.</div></div>
-<div style="padding:12px 16px;font-weight:bold">A and B overlap · about 1 second</div></div>
-</div>
-<p><strong>Both waits free up the CPU.</strong> With supported blocking I/O, VT1 can also free up its carrier to start B. Each API call still takes one second.</p>
-<p>In the <a href="#six-sleeps-pool-vs-virtual">six-task example</a>, two platform workers finish six tasks in about three seconds (<strong>2 requests/sec</strong>). When all six waits overlap, they finish in about one second (<strong>6 requests/sec</strong>). Six platform workers could do that too, assuming the API accepts all six calls at once.</p>
+<p><strong>If the CPU is free, why can’t the next request start?</strong> Imagine two requests, A and B. Each calls an external API that takes one second to reply.</p>
+<p>Each example has one OS thread for this work. On the left, it backs a Java platform worker. On the right, it backs a platform worker called a <strong>carrier</strong>. The JVM can switch which virtual thread runs on that carrier.</p>
+<div id="vt-compare" style="border:1px solid #bdd3d3;padding:16px;border-radius:12px;background:white;color:#183039">
+<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" style="border:1px solid #6c9992;background:white;color:#15574f;font:inherit;padding:6px 10px;border-radius:6px;cursor:pointer" aria-pressed="false">1. A starts</button><button type="button" style="border:1px solid #6c9992;background:#146d61;color:white;font:inherit;padding:6px 10px;border-radius:6px;cursor:pointer" aria-pressed="true">2. A waits</button><button type="button" style="border:1px solid #6c9992;background:white;color:#15574f;font:inherit;padding:6px 10px;border-radius:6px;cursor:pointer" aria-pressed="false">3. API in progress</button><button type="button" style="border:1px solid #6c9992;background:white;color:#15574f;font:inherit;padding:6px 10px;border-radius:6px;cursor:pointer" aria-pressed="false">4. Replies arrive</button><button type="button" style="border:1px solid #6c9992;background:white;color:#15574f;font:inherit;padding:6px 10px;border-radius:6px;cursor:pointer" aria-pressed="false">5. Finish</button></div>
+<div aria-live="polite">
+<div data-title style="margin:14px 0;font-weight:bold">Can B start before A gets a reply?</div>
+<div style="display:flex;flex-wrap:wrap;gap:12px;text-align:center"><div style="flex:1 1 240px;min-width:0;padding:14px;background:#f2f6f7;border-radius:10px;color:#183039">
+<strong>Platform thread</strong>
+<div style="border:2px solid #24567a;padding:12px 8px;border-radius:9px;margin:10px 0;background:white">
+<div style="font-weight:600">Pool worker · OS thread 1</div>
+<div data-slot style="border-radius:6px;margin-top:8px;padding:10px;font-weight:bold">Blocked on A</div>
+</div><div data-slot>B still queued</div></div><div style="flex:1 1 240px;min-width:0;padding:14px;background:#f2f6f7;border-radius:10px;color:#183039">
+<strong>Virtual threads</strong>
+<div style="border:2px solid #137565;padding:12px 8px;border-radius:9px;margin:10px 0;background:white">
+<div style="font-weight:600">Carrier · OS thread 1</div>
+<div data-slot style="border-radius:6px;margin-top:8px;padding:10px;font-weight:bold">Running B</div>
+</div><div data-slot>A waiting · unmounted</div></div></div>
+<div data-note style="margin-top:12px">On the left, the CPU can run other threads, but the only worker is stuck waiting for A. On the right, A has unmounted, so the same OS thread can run B.</div>
+</div></div>
+<script>
+(()=>{
+ const root=document.getElementById('vt-compare');
+ const states=[["A starts","Both workers send A’s request. B is ready to start.",["Running A","B queued","Running A","B ready","Both workers briefly use the CPU to send A."]],["A waits","Can B start before A gets a reply?",["Blocked on A","B still queued","Running B","A waiting · unmounted","On the left, the CPU can run other threads, but the only worker is stuck waiting for A. On the right, A has unmounted, so the same OS thread can run B."]],["API in progress","Look at the external API while A is still waiting.",["Blocked on A","B still queued","Available","A and B waiting · unmounted","Neither wait needs CPU time. The API has one call in progress on the left and two on the right."]],["Replies arrive","About one second has passed.",["Running B","A finished","Available","A and B finished","The platform worker can finally send B. On the right, the JVM remounts each virtual thread in turn to finish its request."]],["Finish","About two seconds have passed.",["Available","A and B finished","Available","Both finished earlier","The platform worker finishes B. Each API call took one second. Starting B earlier let the two waits overlap."]]];
+ const buttons=root.querySelectorAll('button');
+ function show(i){
+  const [,title,values]=states[i];
+  buttons.forEach((button,j)=>{
+   button.setAttribute('aria-pressed',String(i===j));
+   button.style.background=i===j?'#146d61':'white';
+   button.style.color=i===j?'white':'#15574f';
+  });
+  root.querySelector('[data-title]').textContent=title;
+  root.querySelectorAll('[data-slot]').forEach((slot,j)=>{
+   slot.textContent=values[j];
+   if(j%2===0)slot.style.background=values[j].startsWith('Blocked')?'#ffe8b6':values[j]==='Available'?'#e9eff3':'#c8f1df';
+  });
+  root.querySelector('[data-note]').textContent=values[4];
+ }
+ buttons.forEach((button,i)=>button.addEventListener('click',()=>show(i)));
+ show(1);
+})();
+</script>
+<p><strong>What moves?</strong> During supported blocking I/O, A’s virtual thread pauses and leaves the carrier. B’s virtual thread takes its place. The carrier stays paired with the same OS thread throughout.</p>
+<p><strong>Throughput</strong> is completed requests per second. One platform worker finishes two requests in about two seconds (1 request/sec). One carrier can finish both in about one second (2 requests/sec) if the API accepts both calls together. Two platform workers could also overlap the calls.</p>
+<p><a href="#six-sleeps-pool-vs-virtual">Try the same idea with six tasks</a>.</p>
 <h3 id="when-virtual-threads-help">When virtual threads help</h3>
 <table>
 <thead><tr><th>Workload</th><th>Benefit from virtual threads</th></tr></thead>
