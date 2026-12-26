@@ -4389,6 +4389,20 @@ System.out.println(&quot;Virtual: &quot; + Thread.currentThread().isVirtual());<
 <li>Not every wait unmounts. See pinning below.</li>
 </ul>
 
+<h3 id="virtual-thread-throughput">Why can virtual threads improve throughput?</h3>
+<p>Imagine six requests arrive together. Each waits one second for an API response. The <a href="#six-sleeps-pool-vs-virtual">six-task example</a> uses <code>Thread.sleep(1000)</code> to simulate that wait. Each coloured bar shows which requests are waiting for the API.</p>
+<p><strong>Two platform workers.</strong> While requests 1 and 2 wait, the CPU is free to do other work. Both workers are still occupied, so request 3 stays in the queue.</p>
+<svg viewBox="0 0 600 116" role="img" aria-label="Two tasks wait at a time across three seconds" style="display:block;width:100%;max-width:760px;margin:10px auto;background:#f1f6f6;border-radius:10px" font-family="system-ui,sans-serif" font-size="17" text-anchor="middle">
+<text x="30" y="24" fill="#304e56">0 s</text><path d="M30 32v74" stroke="#aec6c7"/><text x="210" y="24" fill="#304e56">1 s</text><path d="M210 32v74" stroke="#aec6c7"/><text x="390" y="24" fill="#304e56">2 s</text><path d="M390 32v74" stroke="#aec6c7"/><text x="570" y="24" fill="#304e56">3 s</text><path d="M570 32v74" stroke="#aec6c7"/>
+<rect x="34" y="40" width="172" height="56" rx="7" fill="#27547a"/><text x="120" y="74" fill="white">Tasks 1 &amp; 2</text><rect x="214" y="40" width="172" height="56" rx="7" fill="#27547a"/><text x="300" y="74" fill="white">Tasks 3 &amp; 4</text><rect x="394" y="40" width="172" height="56" rx="7" fill="#27547a"/><text x="480" y="74" fill="white">Tasks 5 &amp; 6</text>
+</svg>
+<p><strong>One virtual thread per request.</strong> During supported blocking I/O, the waiting virtual thread unmounts. Its carrier stays attached to its OS thread and can run the next request. All six waits can overlap.</p>
+<svg viewBox="0 0 600 116" role="img" aria-label="All six tasks wait together during the first second" style="display:block;width:100%;max-width:760px;margin:10px auto;background:#f1f6f6;border-radius:10px" font-family="system-ui,sans-serif" font-size="17" text-anchor="middle">
+<text x="30" y="24" fill="#304e56">0 s</text><path d="M30 32v74" stroke="#aec6c7"/><text x="210" y="24" fill="#304e56">1 s</text><path d="M210 32v74" stroke="#aec6c7"/><text x="390" y="24" fill="#304e56">2 s</text><path d="M390 32v74" stroke="#aec6c7"/><text x="570" y="24" fill="#304e56">3 s</text><path d="M570 32v74" stroke="#aec6c7"/>
+<rect x="34" y="40" width="172" height="56" rx="7" fill="#137766"/><text x="120" y="74" fill="white">Tasks 1–6</text>
+<text x="390" y="74" fill="#126355">All six finished</text></svg>
+<p><strong>Throughput = completed requests ÷ elapsed time.</strong> The platform pool completes 6 ÷ 3 ≈ <strong>2 requests/sec</strong>. Virtual threads complete 6 ÷ 1 ≈ <strong>6 requests/sec</strong>.</p>
+<p>Each API call still takes one second. Six platform workers could also overlap all six calls. Virtual threads let fewer OS threads handle those waits, provided the API accepts six concurrent calls.</p>
 <h3 id="when-virtual-threads-help">When virtual threads help</h3>
 <table>
 <thead><tr><th>Workload</th><th>Benefit from virtual threads</th></tr></thead>
