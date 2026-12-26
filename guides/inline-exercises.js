@@ -10,7 +10,7 @@ for (const slot of document.querySelectorAll('article .sim[data-sim]')) {
     url.hash = slot.dataset.sim;
     url.searchParams.set('embed', '1');
     url.searchParams.set('view', 'simple');
-    url.searchParams.set('v', '12'); // bump when simulator.html changes, so browsers load the new version
+    url.searchParams.set('v', '13'); // bump when simulator.html changes, so browsers load the new version
     // Inside an example that already shows the code or the output, show only the steps.
     if (slot.hasAttribute('data-hide-code')) url.searchParams.set('nocode', '1');
     const example = slot.closest('.example');

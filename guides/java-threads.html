@@ -14,7 +14,7 @@
 .executor-abstract { background:#fff0df; }
 .executor-class { background:#e3f4ea; }
 @media (max-width:700px) { .executor-tree-layout { grid-template-columns:minmax(0,1fr); } .executor-tree ul { margin-left:.3rem; padding-left:.5rem; } .executor-tree li::before { left:-.5rem; width:.4rem; } }
-</style></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#kinds-of-executors">Kinds of executors</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a><a href="#fork-join-pool">ForkJoinPool and work stealing</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details><details class="unit"><summary>Test</summary><a href="java-threads-test.html">100-question Java threads test</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
+</style></head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../">Home</a><a href="./" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main id="content" class="reader"><aside class="guide-nav"><details class="course-nav" open><summary>Topics</summary><nav aria-label="Course topics"><details class="chapter" data-page="java-threads" open><summary>Java threads and Spring pools</summary><details class="unit" open><summary>Basics</summary><a href="#what-is-a-thread">What is a thread?</a><a href="#starting-a-thread-and-waiting-for-it">Creating and starting a thread</a><a href="#thread-runnable-and-callable">Runnable and Callable</a><a href="#thread-lifecycle">Thread lifecycle</a></details><details class="unit" open><summary>Shared data and locks</summary><a href="#shared-state-visibility-and-atomicity">Race conditions and synchronized</a><a href="#reentrantlock-lock-ownership-and-deadlocks">ReentrantLock, tryLock and deadlock</a><a href="#volatile-visibility">volatile: making a write visible</a><a href="#atomic-classes-and-cas">Atomic classes and compare-and-set (CAS)</a><a href="#which-thread-state-am-i-actually-seeing">wait(), notify() and notifyAll()</a></details><details class="unit" open><summary>Thread pools and results</summary><a href="#executor-admission-capacity-and-backpressure">Thread pools: queue, max size and rejection</a><a href="#queue-wait-vs-execution-time">Queue wait vs execution time</a><a href="#kinds-of-executors">Kinds of executors</a><a href="#getting-a-callable-result-with-futureget">Callable and Future: get a result back from a pool</a><a href="#completablefuture-for-independent-and-dependent-work">CompletableFuture: chain and combine results</a><a href="#scheduling-and-cancellation">Scheduling and cancellation</a><a href="#fork-join-pool">ForkJoinPool and work stealing</a></details><details class="unit" open><summary>Virtual threads and Spring</summary><a href="#virtual-threads-and-scarce-resources">Virtual threads, carriers and scarce resources</a><a href="#configure-tomcats-request-threads">Tomcat request threads and Little’s law</a><a href="#async-named-executors-and-virtual-http-handlers">@Async, named executors, and virtual HTTP handlers</a><a href="#build-and-saturate-a-custom-spring-thread-pool">Build and saturate a custom Spring thread pool</a><a href="#kinds-of-threads">Kinds of threads: a recap</a></details><details class="unit"><summary>Practice</summary><a href="#more-experiments">More experiments</a><a href="#references">References</a></details><details class="unit"><summary>Test</summary><a href="java-threads-test.html">100-question Java threads test</a></details></details></nav></details></aside><article><h1 id="java-and-spring-boot-threads-executors-and-scheduling">Java and
 Spring Boot threads, executors, and scheduling</h1>
 <p><a href="java-threads-test.html">Open the 100-question Java Threads test</a></p>
 <ul>
@@ -2237,9 +2237,17 @@ public class BoundedPoolLab {
                 for (int id = 1; id &lt;= 7; id++) {
                     int task = id;
                     try {
+                        long submitted = System.nanoTime();
                         pool.execute(() -&gt; {
                             try {
+                                long started = System.nanoTime();
                                 release.await();
+                                if (args.length > 0) {
+                                    long ended = System.nanoTime();
+                                    System.out.printf("Task %d | wait=%d run=%d total=%d µs%n",
+                                            task, (started - submitted) / 1000,
+                                            (ended - started) / 1000, (ended - submitted) / 1000);
+                                }
                                 System.out.println(&quot;Ran &quot; + task + &quot; on &quot;
                                         + Thread.currentThread().getName());
                             } catch (InterruptedException e) {
@@ -2286,6 +2294,79 @@ Accepted 7 | workers=2 queue=5</code></pre>
 <ul>
 <li><code>release.await()</code> parks the task without using CPU, but the worker is still occupied. Queued tasks stay queued until <code>countDown()</code> frees the workers.</li>
 </ul>
+<h3 id="queue-wait-vs-execution-time">Queue wait time vs execution time</h3>
+<p><strong>Why does a two-second task take ten seconds to finish?</strong> Submit ten tasks together to two workers with a bounded queue of ten. Each worker handles one task at a time. Four pairs finish before the last pair can start.</p>
+<p>Run <code>java BoundedPoolLab.java timing</code> to print microsecond timings in the preceding example. The latch makes rejection predictable, but time spent inside <code>release.await()</code> counts as execution because the worker already started. This experiment removes the latch and gives every task two seconds of work.</p>
+<div class="example">
+<h4>Measure three timestamps for each task</h4>
+<p><strong>Submit</strong> is recorded just before <code>execute()</code>, <strong>start</strong> when the task begins, and <strong>end</strong> when its work finishes. All three are offsets from the same origin. For task 10 in the ideal simulation they are 0, 8,000 and 10,000 ms.</p>
+<ul>
+<li><strong>Wait = start − submit.</strong> Task 10 waits 8,000 ms. In Java this measures submission-to-start delay, including scheduling and thread startup. The simulation models only queue delay.</li>
+<li><strong>Run = end − start.</strong> The worker spends 2,000 ms on the task. This is elapsed time, including sleep or blocked I/O. CPU time can be much shorter.</li>
+<li><strong>Total = end − submit = wait + run.</strong> Task 10 takes 10,000 ms. Its wait accounts for 8,000 ÷ 10,000 = <strong>80%</strong>.</li>
+<li><strong>Batch elapsed</strong> measures the entire run through pool termination. Two workers overlap, so ten two-second tasks finish in about ten seconds. The average task takes six seconds, including four seconds of waiting.</li>
+</ul>
+<p><strong>Try it.</strong> Select <em>Queue buildup</em> and run to the end. Compare task 1 with task 10, then try <em>No contention</em>. Both runs have the same task duration. Only the time before work starts changes.</p>
+<div class="sim" data-sim="#timing" data-title="Queue wait vs execution time" data-hide-code></div>
+<p><strong>Reject overflow</strong> leaves two workers and two queue slots. Six tasks are rejected and excluded from timing averages. <strong>Caller runs</strong> executes overflow on the submitting thread. Its wait is zero, but the next submission is delayed until the caller finishes. The arrival gap is added after each call returns.</p>
+<h4>Run the default experiment with Java 21</h4>
+<p>Save as <code>QueueTimingLab.java</code> and run <code>java QueueTimingLab.java</code>. The code matches the queue buildup preset.</p>
+<pre class="java"><code>import java.util.concurrent.*;
+
+public class QueueTimingLab {
+    public static void main(String[] args) {
+        long origin = System.nanoTime();
+        try (var pool = new ThreadPoolExecutor(
+                2, 2, 0, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue&lt;&gt;(10),
+                new ThreadPoolExecutor.AbortPolicy())) {
+            for (int i = 1; i &lt;= 10; i++) {
+                int id = i;
+                long submitted = System.nanoTime();
+                try {
+                    pool.execute(() -&gt; {
+                        long started = System.nanoTime();
+                        try {
+                            Thread.sleep(2000); // Simulated blocking work
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
+                        long ended = System.nanoTime();
+                        System.out.printf(
+                            "#%d %s | submit=%d start=%d end=%d | wait=%d run=%d total=%d ms%n",
+                            id, Thread.currentThread().getName(),
+                            ms(submitted - origin), ms(started - origin), ms(ended - origin),
+                            ms(started - submitted), ms(ended - started), ms(ended - submitted));
+                    });
+                } catch (RejectedExecutionException e) {
+                    System.out.println("#" + id + " rejected");
+                }
+            }
+        }
+        System.out.println("Batch elapsed: " + ms(System.nanoTime() - origin) + " ms");
+    }
+
+    static long ms(long nanos) {
+        return TimeUnit.NANOSECONDS.toMillis(nanos);
+    }
+}</code></pre>
+<p class="label">Output from one Java 21 run</p>
+<pre><code>#2 pool-1-thread-2 | submit=13 start=13 end=2014 | wait=0 run=2000 total=2001 ms
+#1 pool-1-thread-1 | submit=4 start=13 end=2014 | wait=8 run=2001 total=2009 ms
+#4 pool-1-thread-1 | submit=13 start=2052 end=4053 | wait=2039 run=2000 total=4039 ms
+#3 pool-1-thread-2 | submit=13 start=2052 end=4052 | wait=2038 run=2000 total=4039 ms
+#5 pool-1-thread-2 | submit=13 start=4053 end=6053 | wait=4039 run=2000 total=6040 ms
+#6 pool-1-thread-1 | submit=13 start=4053 end=6054 | wait=4040 run=2000 total=6040 ms
+#7 pool-1-thread-2 | submit=13 start=6054 end=8055 | wait=6041 run=2000 total=8041 ms
+#8 pool-1-thread-1 | submit=13 start=6055 end=8055 | wait=6041 run=2000 total=8041 ms
+#9 pool-1-thread-1 | submit=13 start=8056 end=10056 | wait=8042 run=2000 total=10042 ms
+#10 pool-1-thread-2 | submit=14 start=8056 end=10056 | wait=8042 run=2000 total=10042 ms
+Batch elapsed: 10058 ms</code></pre>
+<p>Task 10 waited 8,042 ms and ran for 2,000 ms. Worker startup, scheduling and logging add overhead. Each duration is converted to milliseconds separately, so truncated values can differ by 1 ms. Thread names and completion order can vary.</p>
+<p><strong>Production check.</strong> A timer inside the task misses the wait. Track submission-to-start delay and run time separately alongside queue depth, active workers and rejections. <code>keepAliveTime</code> controls idle workers. It does not set a deadline for queued tasks.</p>
+<details><summary>Quick check — A task waits 1,800 ms and runs for 200 ms. What percentage was spent waiting?</summary><p>90%. Divide 1,800 by the total of 2,000 ms.</p></details>
+</div>
 <h3 id="shut-a-pool-down">Shut a pool down</h3>
 <p>Shut down a pool when the code that owns it is done submitting work. For example, once a report job has submitted its last task, closing its pool lets the worker threads exit. Choose how to close it based on what should happen to the work already submitted.</p>
 <ul>
@@ -5433,4 +5514,4 @@ task execution and scheduling</a></p></li>
 href="https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html">Spring
 Boot task execution and scheduling</a></p></li>
 </ul>
-<nav class="chapter-links" aria-label="Chapter navigation"><a href="../">Back to Learning Lab</a></nav></article><aside class="exercise-rail"><nav aria-label="Practice in the simulator"><h2>Practice in the simulator</h2><a href="../simulator.html#waitnotify/Sleep%20and%20contention">Thread lifecycle<span aria-hidden="true">↗</span></a><a href="../simulator.html#executor">Bounded thread pool<span aria-hidden="true">↗</span></a><a href="../simulator.html#scheduling/Fixed%20delay">Fixed-delay scheduling<span aria-hidden="true">↗</span></a></nav></aside></main><script src="course-nav.js?v=3" defer></script><script src="inline-exercises.js?v=11" defer></script></body></html>
+<nav class="chapter-links" aria-label="Chapter navigation"><a href="../">Back to Learning Lab</a></nav></article><aside class="exercise-rail"><nav aria-label="Practice in the simulator"><h2>Practice in the simulator</h2><a href="../simulator.html#waitnotify/Sleep%20and%20contention">Thread lifecycle<span aria-hidden="true">↗</span></a><a href="../simulator.html#executor">Bounded thread pool<span aria-hidden="true">↗</span></a><a href="../simulator.html#scheduling/Fixed%20delay">Fixed-delay scheduling<span aria-hidden="true">↗</span></a></nav></aside></main><script src="course-nav.js?v=3" defer></script><script src="inline-exercises.js?v=13" defer></script></body></html>
