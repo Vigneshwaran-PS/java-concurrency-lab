@@ -39,6 +39,7 @@
     book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
     moon:'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z',
     menu:'M3 6h18M3 12h18M3 18h18',
+    sidebar:'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM15 4v16H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
     close:'M5 5l14 14M19 5 5 19',
     layers:'M2 7l10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5'
   };
@@ -235,7 +236,7 @@
       const modes = body.querySelector('.guide-modes');
       modes.id = 'guide-modes';
       const panelToggle = button('outline-toggle', label);
-      panelToggle.innerHTML = icon('menu');
+      panelToggle.innerHTML = icon('sidebar');
       main.before(panelToggle);
       const practice = main.querySelector('.exercise-rail');
       const drawer = document.createElement('dialog');
@@ -246,7 +247,7 @@
 
       function setPanel(visible) {
         panelToggle.setAttribute('aria-expanded', String(visible));
-        panelToggle.title = (visible ? 'Close' : 'Open') + ' right panel';
+        panelToggle.title = (visible ? 'Hide ' : 'Show ') + label.toLowerCase() + ' and guide tabs';
         panelToggle.setAttribute('aria-label', panelToggle.title);
         if (wide.matches) {
           outline.hidden = modes.hidden = !visible;

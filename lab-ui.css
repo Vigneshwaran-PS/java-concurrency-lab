@@ -437,6 +437,9 @@ main:has(>.reader-outline) .reader-outline {top:0;max-height:100cqh}
   border-radius:12px;border:1px solid var(--rim);background:var(--page);
   color:var(--text);cursor:pointer
 }
+.outline-toggle svg {width:23px;height:23px}
+.outline-toggle[aria-expanded=true] {color:var(--accent)}
+.outline-toggle[aria-expanded=true] svg {fill:currentColor;fill-rule:evenodd}
 .outline-toggle:hover {background:var(--active)}
 .guide-modes:not([hidden]) + .outline-toggle {
   position:absolute;right:var(--space);top:23px;margin:0
