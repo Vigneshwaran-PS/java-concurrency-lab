@@ -51,6 +51,91 @@
     return el;
   }
 
+  const guideRoutes = {
+    'java-threads': '#waitnotify/Sleep%20and%20contention',
+    threadlocal: '#context/Worker%20reused%20without%20cleanup',
+    database: '#hikari',
+    transactions: '#isolation/READ%20COMMITTED'
+  };
+
+  function addGuideModes(main, slug) {
+    const simulator = slug === 'simulator';
+    const mode = simulator ? 'Simulator' : slug.endsWith('-test') ? 'Test' : 'Content';
+    const page = slug.replace(/-test$/, '');
+    if (!simulator && !Object.hasOwn(guideRoutes, page)) return;
+
+    const nav = document.createElement('nav');
+    nav.className = 'guide-modes';
+    nav.setAttribute('aria-label', 'Guide views');
+    main.before(nav);
+    const base = simulator ? 'guides/' : '';
+    let guide;
+    function render() {
+      const key = document.getElementById('scenario')?.value;
+      guide = simulator ? (key === 'context' ? 'threadlocal' : key === 'hikari' ? 'database' :
+        ['transaction','isolation','propagation','listener'].includes(key) ? 'transactions' : 'java-threads') : page;
+      let section = '';
+      try { section = sessionStorage.getItem('section-' + guide) || ''; } catch {}
+      const routes = {
+        Content: base + guide + '.html' + section,
+        Simulator: (simulator ? '' : '../') + 'simulator.html' + guideRoutes[guide]
+      };
+      if (guide !== 'transactions') routes.Test = base + guide + '-test.html';
+      nav.replaceChildren();
+      for (const [name, href] of Object.entries(routes)) {
+        const item = document.createElement(name === mode ? 'span' : 'a');
+        item.textContent = name;
+        if (name === mode) item.setAttribute('aria-current', 'page');
+        else item.href = href;
+        nav.append(item);
+      }
+    }
+    render();
+    if (simulator) {
+      document.getElementById('scenario').addEventListener('change', render);
+      window.addEventListener('hashchange', render);
+      document.getElementById('topics').addEventListener('click', render);
+    }
+    if (mode === 'Test') {
+      const answersKey = 'guide-answers-' + guide;
+      const options = main.querySelectorAll('input[type=radio]');
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(answersKey) || '{}');
+        for (const option of options) {
+          if (saved[option.name] === option.value) option.checked = true;
+        }
+        sessionStorage.removeItem(answersKey);
+      } catch {}
+      nav.addEventListener('click', () => {
+        const answers = {};
+        for (const option of options) {
+          if (option.checked) answers[option.name] = option.value;
+        }
+        try { sessionStorage.setItem(answersKey, JSON.stringify(answers)); } catch {}
+      });
+    }
+    if (mode === 'Content') {
+      const chapter = main.querySelector('.chapter[data-page="' + guide + '"]');
+      const test = chapter?.querySelector('a[href$="-test.html"]');
+      if (test) {
+        nav.querySelector('a[href$="-test.html"]').title = test.textContent;
+        test.closest('.unit').hidden = true;
+      }
+      const practice = chapter?.querySelector('a[href="#references"]')?.closest('.unit');
+      if (practice) chapter.querySelector('summary').after(practice);
+      // Save a heading rather than pixels so the return link survives a resize.
+      document.addEventListener('click', event => {
+        if (!event.target.closest('a[href*="simulator.html"], a[href$="-test.html"]')) return;
+        let section = '';
+        for (const heading of main.querySelectorAll('article :is(h2,h3)[id]')) {
+          if (heading.getBoundingClientRect().top > 120) break;
+          section = '#' + heading.id;
+        }
+        try { sessionStorage.setItem('section-' + guide, section); } catch {}
+      });
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     if (root.classList.contains('embedded-lab')) return;
     const body = document.body;
@@ -85,6 +170,7 @@
     };
     main.before(toggle,shade,rail);
     rail.append(header);
+    addGuideModes(main, slug);
     rail.append(themeButton);
     if (topics?.matches('.guide-nav')) {
       const wide = matchMedia('(min-width: 1100px)');

@@ -362,3 +362,25 @@ html.embedded-lab body,html.embedded-lab .lab-content {background:var(--panel)}
   .portal .hero {padding:22px 16px}
   .guide-search input {padding-inline:4px}
 }
+
+/* Guide views share a compact switcher above the reading area. */
+.guide-modes {
+  position:sticky;top:8px;z-index:9;display:flex;gap:4px;
+  width:fit-content;max-width:100%;margin:12px auto 0;padding:5px;
+  background:var(--page);backdrop-filter:blur(22px);border:1px solid var(--rim);
+  border-radius:16px;box-shadow:0 4px 18px #132e4114;
+}
+.guide-modes > * {
+  padding:9px clamp(12px,2vw,30px);color:var(--text);font-size:15px;
+  line-height:1.5;font-weight:600;text-decoration:none;border-radius:11px
+}
+.guide-modes a:hover {background:var(--active)}
+.guide-modes [aria-current] {background:var(--accent);color:var(--on-accent)}
+html:has(.guide-modes) {scroll-padding-top:72px}
+.lab-ready .reader article :is(h1,h2,h3,h4,h5,h6) {scroll-margin-top:12px}
+@media(max-width:767px) {
+  .guide-modes {margin-top:0;top:6px}
+  .guide-modes > * {font-size:14px;padding-inline:clamp(7px,2.5vw,12px)}
+  body:not(.rail-open) .guide-modes {margin-inline:60px 6px;justify-self:center}
+  body.lab-ready:has(.guide-modes) {padding-top:6px}
+}
