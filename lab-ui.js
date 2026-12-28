@@ -122,8 +122,6 @@
         nav.querySelector('a[href$="-test.html"]').title = test.textContent;
         test.closest('.unit').hidden = true;
       }
-      const practice = chapter?.querySelector('a[href="#references"]')?.closest('.unit');
-      if (practice) chapter.querySelector('summary').after(practice);
       // Save a heading rather than pixels so the return link survives a resize.
       document.addEventListener('click', event => {
         if (!event.target.closest('a[href*="simulator.html"], a[href$="-test.html"]')) return;
