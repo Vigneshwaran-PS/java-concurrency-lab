@@ -232,53 +232,64 @@
       const outline = document.createElement('div');
       outline.className = 'reader-outline';
       outline.id = 'reader-outline';
+      const modes = body.querySelector('.guide-modes');
+      modes.id = 'guide-modes';
       const panelToggle = button('outline-toggle', label);
-      panelToggle.setAttribute('aria-controls', outline.id);
+      panelToggle.innerHTML = icon('menu');
       main.before(panelToggle);
-      function showPanel(visible) {
-        outline.hidden = !visible;
-        panelToggle.setAttribute('aria-expanded', String(visible));
-        const action = (visible ? 'Hide ' : 'Show ') + label.toLowerCase();
-        panelToggle.setAttribute('aria-label', action);
-        panelToggle.textContent = action;
-      }
-      showPanel(read('lab-outline') !== 'closed');
-      panelToggle.onclick = () => {
-        showPanel(outline.hidden);
-        save('lab-outline', outline.hidden ? 'closed' : 'open');
-      };
       const practice = main.querySelector('.exercise-rail');
       const drawer = document.createElement('dialog');
+      drawer.id = 'right-drawer';
       drawer.className = 'chapter-drawer';
       drawer.setAttribute('aria-label', label);
-      const open = button('chapter-open', label);
-      open.textContent = label;
-      open.setAttribute('aria-haspopup', 'dialog');
-      const close = button('chapter-close', 'Close ' + label.toLowerCase());
-      close.innerHTML = icon('close');
-      drawer.append(close);
       body.append(drawer);
-      main.before(open);
-      open.onclick = () => {
-        if (details) details.open = true;
-        drawer.showModal();
+
+      function setPanel(visible) {
+        panelToggle.setAttribute('aria-expanded', String(visible));
+        panelToggle.title = (visible ? 'Close' : 'Open') + ' right panel';
+        panelToggle.setAttribute('aria-label', panelToggle.title);
+        if (wide.matches) {
+          outline.hidden = modes.hidden = !visible;
+        } else if (visible) {
+          if (details) details.open = true;
+          drawer.prepend(panelToggle);
+          drawer.showModal();
+        } else {
+          drawer.close();
+          main.before(panelToggle);
+        }
+      }
+      panelToggle.onclick = () => {
+        const visible = panelToggle.getAttribute('aria-expanded') !== 'true';
+        setPanel(visible);
+        if (wide.matches) save('lab-outline', visible ? 'open' : 'closed');
+        panelToggle.focus({preventScroll:true});
+      };
+      drawer.oncancel = event => {
+        event.preventDefault();
+        setPanel(false);
+        panelToggle.focus({preventScroll:true});
       };
       drawer.onclick = event => {
-        if (event.target.closest('a, .chapter-close') || event.target === drawer) drawer.close();
+        if (event.target.closest('a') || event.target === drawer) setPanel(false);
       };
       function placeOutline() {
-        open.hidden = wide.matches;
-        panelToggle.hidden = !wide.matches;
+        drawer.close();
         if (wide.matches) {
-          drawer.close();
+          panelToggle.setAttribute('aria-controls', modes.id + ' ' + outline.id);
+          main.before(modes, panelToggle);
           main.append(outline);
           outline.append(topics);
           if (practice) outline.append(practice);
           if (details) details.open = true;
+          setPanel(read('lab-outline') !== 'closed');
         } else {
-          drawer.append(topics);
-          if (practice) (main.querySelector('.guide-actions') || main.querySelector('article h1')).after(practice);
+          panelToggle.setAttribute('aria-controls', drawer.id);
+          modes.hidden = false;
+          drawer.append(modes, topics);
+          if (practice) drawer.append(practice);
           outline.remove();
+          setPanel(false);
         }
       }
       wide.addEventListener('change', placeOutline);
@@ -296,7 +307,7 @@
       rail.inert = !open;
       main.inert = mobile.matches && open;
       if (modes) modes.inert = main.inert;
-      const chaptersButton = body.querySelector('.chapter-open');
+      const chaptersButton = body.querySelector('.outline-toggle');
       if (chaptersButton) chaptersButton.inert = main.inert;
       if (mobile.matches && open) rail.querySelector('a').focus();
     }
