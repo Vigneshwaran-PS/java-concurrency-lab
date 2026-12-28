@@ -68,7 +68,6 @@
     const nav = document.createElement('nav');
     nav.className = 'guide-modes';
     nav.setAttribute('aria-label', 'Guide views');
-    main.before(nav);
     main.tabIndex = 0;
     const base = simulator ? 'guides/' : '';
     let guide;
@@ -135,6 +134,7 @@
         try { sessionStorage.setItem('section-' + guide, section); } catch {}
       });
     }
+    return nav;
   }
 
   function questionNavigator(form) {
@@ -220,7 +220,7 @@
     };
     main.before(toggle,shade,rail);
     rail.append(header);
-    addGuideModes(main, slug);
+    const modes = addGuideModes(main, slug);
     rail.append(themeButton);
     const quiz = main.querySelector('form[id$="-quiz"]');
     if (quiz) {
@@ -233,8 +233,9 @@
       const outline = document.createElement('div');
       outline.className = 'reader-outline';
       outline.id = 'reader-outline';
-      const modes = body.querySelector('.guide-modes');
-      modes.id = 'guide-modes';
+      const panelHead = document.createElement('div');
+      panelHead.className = 'panel-head';
+      if (modes) panelHead.append(modes);
       const panelToggle = button('outline-toggle', label);
       panelToggle.innerHTML = icon('sidebar');
       main.before(panelToggle);
@@ -250,10 +251,12 @@
         panelToggle.title = (visible ? 'Hide ' : 'Show ') + label.toLowerCase() + ' and guide tabs';
         panelToggle.setAttribute('aria-label', panelToggle.title);
         if (wide.matches) {
-          outline.hidden = modes.hidden = !visible;
+          outline.hidden = !visible;
+          if (visible) panelHead.append(panelToggle);
+          else main.before(panelToggle);
         } else if (visible) {
           if (details) details.open = true;
-          drawer.prepend(panelToggle);
+          panelHead.append(panelToggle);
           drawer.showModal();
         } else {
           drawer.close();
@@ -277,17 +280,15 @@
       function placeOutline() {
         drawer.close();
         if (wide.matches) {
-          panelToggle.setAttribute('aria-controls', modes.id + ' ' + outline.id);
-          main.before(modes, panelToggle);
+          panelToggle.setAttribute('aria-controls', outline.id);
           main.append(outline);
-          outline.append(topics);
+          outline.append(panelHead, topics);
           if (practice) outline.append(practice);
           if (details) details.open = true;
           setPanel(read('lab-outline') !== 'closed');
         } else {
           panelToggle.setAttribute('aria-controls', drawer.id);
-          modes.hidden = false;
-          drawer.append(modes, topics);
+          drawer.append(panelHead, topics);
           if (practice) drawer.append(practice);
           outline.remove();
           setPanel(false);
@@ -298,7 +299,6 @@
     }
     applyTheme(root.dataset.theme);
     body.classList.add('lab-ready');
-    const modes = body.querySelector('.guide-modes');
     function setOpen(open) {
       body.classList.toggle('rail-open',open);
       toggle.setAttribute('aria-expanded',String(open));

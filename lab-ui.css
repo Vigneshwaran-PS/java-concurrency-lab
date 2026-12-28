@@ -183,7 +183,7 @@ body.lab-ready .reader {display:block;min-height:100dvh}
 .exercise-rail {position:static;min-height:0;margin:var(--space) 0 0;padding:20px}
 .exercise-rail a span {color:var(--accent)}
 body.lab-ready main:has(>.reader-outline:not([hidden])) {
-  display:grid;align-items:start;grid-template-columns:minmax(0,1fr) clamp(258px,21vw,340px);gap:var(--space)
+  display:grid;align-items:start;grid-template-columns:minmax(0,1fr) clamp(288px,22vw,360px);gap:var(--space)
 }
 .reader-outline {
   position:sticky;top:var(--space);max-height:calc(100dvh - 2 * var(--space));
@@ -368,16 +368,20 @@ html.embedded-lab body,html.embedded-lab .lab-content {background:var(--panel)}
   .guide-search input {padding-inline:4px}
 }
 
-/* A stationary tab row aligned with the reading area. */
+/* Keep the tabs and toggle together while the list below them scrolls. */
+.panel-head {
+  flex:none;display:flex;align-items:center;gap:6px;padding:10px;
+  border-bottom:1px solid var(--line)
+}
+.panel-head .outline-toggle {margin:0 0 0 auto;align-self:center;background:transparent;border-color:transparent}
 .guide-modes {
-  flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:108px;gap:4px;align-self:flex-end;
-  margin:16px var(--space) 10px 0;padding:5px;
+  flex:1;display:flex;gap:2px;padding:3px;
   border:1px solid var(--rim);border-radius:999px;
   box-shadow:0 7px 20px #132e4114,0 2px 4px #132e410a;
   background:var(--glass);backdrop-filter:blur(22px)
 }
 .guide-modes > * {
-  text-align:center;padding:11px 4px;color:var(--muted);font-size:15px;
+  flex:1 0 auto;text-align:center;padding:10px 5px;color:var(--muted);font-size:14px;
   line-height:1.5;font-weight:600;text-decoration:none;border-radius:inherit
 }
 .guide-modes a:hover {background:var(--page);color:var(--text)}
@@ -430,7 +434,7 @@ main:has(>.reader-outline) .reader-outline {top:0;max-height:100cqh}
 .question-grid a:is(:hover,[aria-current]) {outline:2px solid var(--accent);outline-offset:2px}
 .reader fieldset[id] {scroll-margin-top:20px}
 
-.reader-outline[hidden],.guide-modes[hidden] {display:none}
+.reader-outline[hidden] {display:none}
 .outline-toggle {
   flex:none;display:grid;place-items:center;align-self:flex-end;
   width:42px;height:42px;padding:0;margin:12px var(--space) 0 auto;
@@ -441,16 +445,9 @@ main:has(>.reader-outline) .reader-outline {top:0;max-height:100cqh}
 .outline-toggle[aria-expanded=true] {color:var(--accent)}
 .outline-toggle[aria-expanded=true] svg {fill:currentColor;fill-rule:evenodd}
 .outline-toggle:hover {background:var(--active)}
-.guide-modes:not([hidden]) + .outline-toggle {
-  position:absolute;right:var(--space);top:23px;margin:0
-}
-body > .guide-modes {margin-right:calc(var(--space) + 54px)}
 @media(max-width:899px) {
   body.lab-ready:has(.guide-modes) {padding-top:0}
   .chapter-drawer[open] {display:flex;flex-direction:column}
-  .chapter-drawer .guide-modes {
-    align-self:stretch;margin:10px;grid-auto-columns:1fr;padding:3px;gap:2px
-  }
-  .guide-modes > * {font-size:14px;padding:11px 0}
+  .chapter-drawer .panel-head {position:sticky;top:0;background:var(--page);z-index:1}
   .chapter-drawer .exercise-rail {margin:0;background:var(--active);flex:none}
 }

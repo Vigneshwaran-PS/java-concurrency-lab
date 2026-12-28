@@ -749,10 +749,6 @@ expectedOutput['timing|']= "Sample Java run with default settings\n#2 pool-1-thr
 const topicGroups=[["Basics", [["start", "Creating and starting a thread"], ["runnable", "Runnable and Callable"], ["lifecycle", "Thread lifecycle"]]], ["Shared data and locks", [["race", "Race conditions and synchronized"], ["locks", "ReentrantLock, tryLock and deadlock"], ["volatile", "volatile"], ["atomic", "Atomic classes and CAS"], ["waitnotify", "wait() and notify()"]]], ["Thread pools and results", [["executor", "Thread pools"], ["timing", "Queue wait vs execution time"], ["poolissues", "Pool problems: rejection"], ["callable", "Callable and Future"], ["future", "CompletableFuture"], ["scheduling", "Scheduling"]]], ["Virtual threads and Spring", [["virtual", "Virtual threads"], ["tomcat", "Tomcat request threads"], ["routing", "Spring @Async"]]]];
 // Keep draft topics out of the public menu, but honor their guide links.
 const draftTopics = ['hikari','transaction','isolation','propagation','listener'];
-if (draftTopics.includes(readLocation().key)) {
- const keys = readLocation().key === 'hikari' ? ['hikari'] : draftTopics.slice(1);
- topicGroups.push(['Database', keys.map(key => [key,scenarios[key].title])]);
-}
 topicGroups.push(['Request context', [['context', 'ThreadLocal and MDC']]]);
 function syncTopicNav(){
  const key=el('scenario').value, variant=el('variant').value;
@@ -782,7 +778,12 @@ function exerciseLink(key,variant,label){
 }
 function openRoute(scroll){
  const {key}=readLocation();
- el('scenario').value=Object.hasOwn(scenarios,key)?key:'executor';
+ if (draftTopics.includes(key) && !el('scenario').querySelector('option[value="'+key+'"]')) {
+  const keys = key === 'hikari' ? ['hikari'] : draftTopics.slice(1);
+  addTopicGroup(key === 'hikari' ? 'Database' : 'Transactions', keys.map(id => [id,scenarios[id].title]));
+ }
+ el('scenario').value=key;
+ if (!el('scenario').value) el('scenario').value='executor';
  selectScenario();
  el('diagramWrap').open=el('variant').value==='Cancel while running';
  if(scroll){
@@ -791,7 +792,7 @@ function openRoute(scroll){
   target.focus({preventScroll:true});
  }
 }
-for(const [name,topics] of topicGroups){
+function addTopicGroup(name,topics){
  const group=document.createElement('details'), heading=document.createElement('summary');
  group.className='topic-group';
  group.name='lab-group';
@@ -814,6 +815,7 @@ for(const [name,topics] of topicGroups){
  }
  el('topics').append(group);
 }
+for(const [name,topics] of topicGroups) addTopicGroup(name,topics);
 el('labMenu').addEventListener('keydown',event=>{
  if(event.key==='Escape'&&el('labMenu').open){
   if(wideScreen.matches){
@@ -837,8 +839,6 @@ function applyNavLayout(){
 }
 wideScreen.addEventListener('change',applyNavLayout);
 applyNavLayout();
-const requested=readLocation().key;
-el('scenario').value=Object.hasOwn(scenarios,requested)?requested:'executor';
 el('scenario').addEventListener('change',selectScenario);
 el('variant').addEventListener('change',()=>{el('diagramWrap').open=el('variant').value==='Cancel while running';writeLocation();syncTopicNav();reset();});
 el('settings').addEventListener('change',reset);
