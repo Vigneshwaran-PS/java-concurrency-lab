@@ -365,19 +365,19 @@ html.embedded-lab body,html.embedded-lab .lab-content {background:var(--panel)}
   .guide-search input {padding-inline:4px}
 }
 
-/* Guide views share a compact switcher above the reading area. */
+/* A stationary tab row aligned with the reading area. */
 .guide-modes {
-  flex:none;display:flex;gap:4px;
-  width:fit-content;max-width:100%;margin:12px auto;padding:5px;
-  background:var(--page);backdrop-filter:blur(22px);border:1px solid var(--rim);
-  border-radius:16px;box-shadow:0 4px 18px #132e4114;
+  flex:none;display:flex;padding-inline:var(--space);
+  background:var(--glass);backdrop-filter:blur(22px)
 }
 .guide-modes > * {
-  padding:9px clamp(12px,2vw,30px);color:var(--text);font-size:15px;
-  line-height:1.5;font-weight:600;text-decoration:none;border-radius:11px
+  flex:1;text-align:center;padding:17px 4px;color:var(--muted);font-size:15px;
+  line-height:1.5;font-weight:600;text-decoration:none;border-bottom:3px solid transparent
 }
-.guide-modes a:hover {background:var(--active)}
-.guide-modes [aria-current] {background:var(--accent);color:var(--on-accent)}
+.guide-modes a:hover {background:var(--page);color:var(--text)}
+.guide-modes [aria-current] {
+  background:var(--active);color:var(--accent);border-bottom-color:currentColor
+}
 body.lab-ready:has(>.guide-modes) {
   display:flex;flex-direction:column;height:100dvh;overflow:hidden
 }
@@ -389,7 +389,7 @@ body.lab-ready .guide-modes + main {
 .guide-modes + .reader .reader-outline {top:0;max-height:100cqh}
 .lab-ready .reader article :is(h1,h2,h3,h4,h5,h6) {scroll-margin-top:12px}
 @media(max-width:767px) {
-  .guide-modes {margin:0 6px 6px 60px;align-self:center}
-  .guide-modes > * {font-size:14px;padding-inline:clamp(7px,2.5vw,12px)}
-  body.lab-ready:has(.guide-modes) {padding-top:6px}
+  .guide-modes {padding-inline:60px 8px}
+  .guide-modes > * {font-size:14px;padding:18px 0}
+  body.lab-ready:has(.guide-modes) {padding-top:0}
 }
