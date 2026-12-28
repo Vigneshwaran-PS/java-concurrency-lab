@@ -154,7 +154,7 @@ header h1{font-size:clamp(20px,2.5vw,30px);margin:0}
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebPage", "name": "Interactive Java Thread Pool and Concurrency Simulator | Learning Lab", "description": "Step through Java concurrency scenarios. Change thread pool settings, inspect queue behavior and compare predicted results with simulated console output.", "url": "https://vigneshwaran-ps.github.io/java-concurrency-lab/simulator.html", "inLanguage": "en", "isPartOf": {"@type": "WebSite", "url": "https://vigneshwaran-ps.github.io/java-concurrency-lab/", "name": "Learning Lab"}}</script>
 <link rel="stylesheet" href="lab-ui.css">
 <script src="lab-ui.js"></script>
-<main><header><div><h1><a href="./index.html">Learning Lab</a></h1><p>Read the code, predict the result, then step through the console.</p></div><nav class="site-nav" aria-label="Site"><a href="./index.html">Home</a><a href="guides/index.html">Guides</a><button id="fullscreen" hidden>Full screen</button></nav></header>
+<main><header><div><h1><a href="./index.html">Learning Lab</a></h1><p>Read the code, predict the result, then step through the console.</p></div><nav class="site-nav" aria-label="Site"><a href="./index.html">Home</a><a href="guides/index.html">Guides</a></nav></header>
 <div class="lab-layout"><aside class="lab-sidebar" aria-label="Topic navigation"><details id="labMenu"><summary>Topics <span id="activeTopic"></span></summary><nav id="topics" aria-label="Lab topics"></nav></details></aside><div class="lab-content"><section class="card"><div class="lab-nav"><select id="scenario" hidden aria-label="Lab"></select><label id="variantLabel">Experiment<select id="variant"></select></label></div><section class="full-section" id="setup" tabindex="-1"><h2 class="section-title">Interactive experiment</h2><div class="mode" id="modes"></div><form id="settings" class="slider-grid"></form><div class="stats" id="stats" aria-hidden="true"></div><div class="metrics" id="metrics" aria-live="polite"></div><div id="timingView" hidden></div></section></section>
 <div class="workspace"><div class="live-actions"></div>
 <section class="card"><h2 class="section-title" id="example"></h2><p id="question" class="question"></p><div id="board" class="board"></div><details id="diagramWrap"><summary>View full diagram</summary><img class="visual" id="diagram" width="1400" alt=""></details><div class="diagram-links" id="diagramLinks"></div><details open><summary>View the Java or Spring example</summary><pre class="code"><code id="code"></code></pre></details><details open class="output-box" id="outputBox"><summary>Expected output</summary><pre id="output"></pre></details></section>
@@ -847,12 +847,6 @@ el('reset').addEventListener('click',reset);
 el('next').addEventListener('click',()=>{cursor++;draw();});
 el('all').addEventListener('click',()=>{cursor=steps.length;draw();});
 window.addEventListener('hashchange',()=>openRoute(true));
-const full=el('fullscreen');
-if(document.fullscreenEnabled){
- full.hidden=false;
- full.addEventListener('click', async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch(error){full.textContent='Full screen unavailable';}});
- document.addEventListener('fullscreenchange',()=>{full.textContent=document.fullscreenElement?'Exit full screen':'Full screen';});
-}
 const controls=el('next').parentElement;
 document.querySelector('.live-actions').append(controls,el('empty'),el('latest'));
 openRoute(!embedded && Boolean(location.hash));

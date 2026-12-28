@@ -219,8 +219,6 @@
     };
     main.before(toggle,shade,rail);
     rail.append(header);
-    const fullscreen = header.querySelector('#fullscreen');
-    if (fullscreen) main.querySelector('.lab-layout').prepend(fullscreen);
     addGuideModes(main, slug);
     rail.append(themeButton);
     const quiz = main.querySelector('form[id$="-quiz"]');
@@ -233,6 +231,22 @@
       const wide = matchMedia('(min-width: 900px)');
       const outline = document.createElement('div');
       outline.className = 'reader-outline';
+      outline.id = 'reader-outline';
+      const panelToggle = button('outline-toggle', label);
+      panelToggle.setAttribute('aria-controls', outline.id);
+      main.before(panelToggle);
+      function showPanel(visible) {
+        outline.hidden = !visible;
+        panelToggle.setAttribute('aria-expanded', String(visible));
+        const action = (visible ? 'Hide ' : 'Show ') + label.toLowerCase();
+        panelToggle.setAttribute('aria-label', action);
+        panelToggle.textContent = action;
+      }
+      showPanel(read('lab-outline') !== 'closed');
+      panelToggle.onclick = () => {
+        showPanel(outline.hidden);
+        save('lab-outline', outline.hidden ? 'closed' : 'open');
+      };
       const practice = main.querySelector('.exercise-rail');
       const drawer = document.createElement('dialog');
       drawer.className = 'chapter-drawer';
@@ -254,6 +268,7 @@
       };
       function placeOutline() {
         open.hidden = wide.matches;
+        panelToggle.hidden = !wide.matches;
         if (wide.matches) {
           drawer.close();
           main.append(outline);

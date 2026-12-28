@@ -182,7 +182,7 @@ body.lab-ready .reader {display:block;min-height:100dvh}
 .reader article .vt-map figcaption {color:#284250}
 .exercise-rail {position:static;min-height:0;margin:var(--space) 0 0;padding:20px}
 .exercise-rail a span {color:var(--accent)}
-body.lab-ready main:has(>.reader-outline) {
+body.lab-ready main:has(>.reader-outline:not([hidden])) {
   display:grid;align-items:start;grid-template-columns:minmax(0,1fr) clamp(258px,21vw,340px);gap:var(--space)
 }
 .reader-outline {
@@ -241,8 +241,6 @@ body.lab-ready main:has(>.reader-outline) {
 [data-theme=dark] :is(#thread-quiz,#threadlocal-quiz,#database-quiz) fieldset.is-incorrect {outline-color:#ff928f}
 
 /* Simulator, standalone and inside guide frames */
-.lab-ready .lab-layout #fullscreen {display:block;margin:0 0 14px auto}
-.lab-ready .lab-layout #fullscreen[hidden] {display:none}
 .lab-ready .lab-layout {margin:0;min-width:0;padding:var(--space);background:var(--page);
   border:1px solid var(--rim);border-radius:22px;box-shadow:var(--shadow)}
 .lab-ready #topics .topic-section>summary {color:var(--text)}
@@ -288,7 +286,7 @@ body.lab-ready main:has(>.reader-outline) {
 .lab-content .timeline li {padding:14px;grid-template-columns:minmax(55px,85px) minmax(0,1fr)}
 .lab-content .timeline li+li {margin-top:5px}
 .lab-content .board section:has(.mint) h3,.lab-content .board section:has(.amber) h3,.lab-content .diagram-links a {color:var(--accent)}
-.lab-content :is(button,select,input):not(.snippet *) ,#fullscreen {
+.lab-content :is(button,select,input):not(.snippet *) {
   background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:11px;max-width:100%
 }
 .lab-content :is(button.primary,button[aria-pressed=true]):not(.snippet *) {
@@ -446,3 +444,14 @@ body.lab-ready .guide-modes ~ main {
 .question-grid a.answered {background:var(--accent);color:var(--on-accent)}
 .question-grid a:is(:hover,[aria-current]) {outline:2px solid var(--accent);outline-offset:2px}
 .reader fieldset[id] {scroll-margin-top:20px}
+
+.reader-outline[hidden] {display:none}
+@media(min-width:900px) {
+  .guide-modes:has(+ .outline-toggle) {margin-right:calc(var(--space) + 156px)}
+  .outline-toggle {
+    position:absolute;right:var(--space);top:22px;width:144px;height:44px;
+    border-radius:999px;border:1px solid var(--rim);background:var(--glass);
+    color:var(--accent);cursor:pointer;font:inherit;font-size:14px;font-weight:600
+  }
+  .outline-toggle:hover {background:var(--active)}
+}
