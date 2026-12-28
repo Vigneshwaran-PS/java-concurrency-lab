@@ -2,13 +2,12 @@
 (() => {
   const root = document.documentElement;
   const key = 'learning-lab-theme';
-  const system = matchMedia('(prefers-color-scheme: dark)');
   const mobile = matchMedia('(max-width: 767px)');
   const read = name => { try { return localStorage.getItem(name); } catch { return null; } };
   const save = (name, value) => { try { localStorage.setItem(name, value); } catch {} };
   let themeButton;
   function applyTheme(value) {
-    const dark = value === 'dark' || (value !== 'light' && system.matches);
+    const dark = value === 'dark';
     root.dataset.theme = dark ? 'dark' : 'light';
     if (themeButton) {
       themeButton.setAttribute('aria-pressed', String(dark));
@@ -22,7 +21,6 @@
       location.protocol === 'file:' ? '*' : location.origin);
   }
   applyTheme(read(key));
-  system.addEventListener('change', () => applyTheme(read(key)));
   window.addEventListener('storage', e => { if (e.key === key) applyTheme(e.newValue); });
   window.addEventListener('pageshow', e => { if (e.persisted) applyTheme(read(key)); });
   if (window.parent !== window) {
