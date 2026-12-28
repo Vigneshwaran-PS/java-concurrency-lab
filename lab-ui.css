@@ -85,12 +85,12 @@ button,a,summary {touch-action:manipulation}
 }
 .rail-open .lab-toggle {left:calc(var(--rail) - 55px);background:transparent;border-color:transparent}
 .lab-toggle:hover {background:var(--active)}
-#lab-sidebar :is(.guide-nav,.lab-sidebar) {
+#lab-sidebar .lab-sidebar {
   display:block;position:static;min-height:100px;max-height:none;width:auto;overflow:auto;
   scrollbar-width:thin;flex:1;border:0;border-top:1px solid var(--line);padding:14px 0;background:none
 }
 :is(.lab-ready .course-nav,#lab-sidebar #labMenu)>summary {display:none}
-#lab-sidebar .course-nav nav {max-height:none;overflow:visible}
+.chapter-drawer .course-nav nav {max-height:none;overflow:visible}
 #lab-sidebar #topics {position:static;min-height:0;width:auto;background:none;padding:0;border:0;box-shadow:none}
 #lab-sidebar #topics .topic-group {border-color:var(--line)}
 #lab-sidebar #topics summary,.guide-nav summary {color:var(--accent);line-height:1.5}
@@ -194,7 +194,7 @@ body.lab-ready .reader:has(>.reader-outline) {
   background:var(--glass);border:1px solid var(--rim);border-radius:20px;
   backdrop-filter:blur(24px);box-shadow:var(--shadow)
 }
-.reader-outline .guide-nav {
+:is(.reader-outline,.chapter-drawer) .guide-nav {
   display:block;position:static;min-height:0;max-height:none;overflow:auto;
   scrollbar-width:thin;overscroll-behavior:contain;
   padding:16px 12px;background:none;border:0
@@ -384,12 +384,12 @@ html.embedded-lab body,html.embedded-lab .lab-content {background:var(--panel)}
 body.lab-ready:has(>.guide-modes) {
   display:flex;flex-direction:column;height:100dvh;overflow:hidden
 }
-body.lab-ready .guide-modes + main {
+body.lab-ready .guide-modes ~ main {
   flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
   padding-block-start:12px
 }
-.guide-modes + .reader {container-type:size}
-.guide-modes + .reader .reader-outline {top:0;max-height:100cqh}
+.guide-modes ~ .reader {container-type:size}
+.guide-modes ~ .reader .reader-outline {top:0;max-height:100cqh}
 .lab-ready .reader article :is(h1,h2,h3,h4,h5,h6) {scroll-margin-top:12px}
 @media(max-width:767px) {
   .guide-modes {margin:5px 10px 6px 0;grid-auto-columns:min(96px,calc((100vw - 84px) / 3));padding:3px;gap:2px}
@@ -411,3 +411,20 @@ body.lab-ready .guide-modes + main {
 }
 .guide-actions span {font-size:13px;font-weight:500;color:var(--muted)}
 .guide-actions a:hover {box-shadow:0 0 0 2px var(--accent)}
+
+.chapter-open,.chapter-close {
+  background:var(--page);color:var(--accent);border:1px solid var(--rim);
+  border-radius:999px;cursor:pointer;font:inherit
+}
+.chapter-open {
+  align-self:flex-end;margin-right:var(--space);padding:9px 16px;
+  font-family:inherit;font-size:14px;font-weight:600
+}
+.chapter-drawer {
+  position:fixed;inset:0 0 0 auto;margin:0;padding:0;width:min(360px,92vw);
+  height:100dvh;max-height:100dvh;background:var(--page);color:var(--text);
+  border:0;border-left:1px solid var(--rim);backdrop-filter:blur(24px)
+}
+.chapter-drawer::backdrop {background:#09172b66}
+.chapter-close {display:grid;place-items:center;margin:10px 10px 0 auto;width:40px;height:40px}
+.lab-ready .chapter-drawer .guide-nav {display:block}
