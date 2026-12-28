@@ -185,7 +185,7 @@
           details.open = true;
         } else {
           themeButton.before(topics);
-          if (practice) main.querySelector('article h1').after(practice);
+          if (practice) (main.querySelector('.guide-actions') || main.querySelector('article h1')).after(practice);
           outline.remove();
         }
       }
