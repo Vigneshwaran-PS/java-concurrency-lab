@@ -68,6 +68,7 @@
     nav.className = 'guide-modes';
     nav.setAttribute('aria-label', 'Guide views');
     main.before(nav);
+    main.tabIndex = 0;
     const base = simulator ? 'guides/' : '';
     let guide;
     function render() {
@@ -127,8 +128,9 @@
       document.addEventListener('click', event => {
         if (!event.target.closest('a[href*="simulator.html"], a[href$="-test.html"]')) return;
         let section = '';
+        const readingLine = main.getBoundingClientRect().top + 48;
         for (const heading of main.querySelectorAll('article :is(h2,h3)[id]')) {
-          if (heading.getBoundingClientRect().top > 120) break;
+          if (heading.getBoundingClientRect().top > readingLine) break;
           section = '#' + heading.id;
         }
         try { sessionStorage.setItem('section-' + guide, section); } catch {}
@@ -196,6 +198,7 @@
     }
     applyTheme(root.dataset.theme);
     body.classList.add('lab-ready');
+    const modes = body.querySelector('.guide-modes');
     function setOpen(open) {
       body.classList.toggle('rail-open',open);
       toggle.setAttribute('aria-expanded',String(open));
@@ -204,6 +207,7 @@
       toggle.innerHTML = icon(open ? 'close' : 'menu');
       rail.inert = !open;
       main.inert = mobile.matches && open;
+      if (modes) modes.inert = main.inert;
       if (open && details) details.open = true;
       if (mobile.matches && open) rail.querySelector('a').focus();
     }
