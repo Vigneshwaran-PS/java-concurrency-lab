@@ -398,21 +398,6 @@ body.lab-ready:has(.guide-modes) > main {
 main:has(>.reader-outline) {container-type:size}
 main:has(>.reader-outline) .reader-outline {top:0;max-height:100cqh}
 .lab-ready .reader article :is(h1,h2,h3,h4,h5,h6) {scroll-margin-top:12px}
-.guide-actions {
-  display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:26px
-}
-.guide-actions a {
-  display:inline-flex;align-items:center;gap:10px;padding:11px 18px;
-  border:1px solid var(--line);border-radius:999px;background:var(--glass);
-  font-size:15px;font-weight:600;line-height:1.5;text-decoration:none
-}
-.guide-actions a:first-child {background:var(--accent);color:var(--on-accent)}
-.guide-actions a:first-child::before {
-  content:"";border-block:6px solid transparent;border-left:9px solid currentColor
-}
-.guide-actions span {font-size:13px;font-weight:500;color:var(--muted)}
-.guide-actions a:hover {box-shadow:0 0 0 2px var(--accent)}
-
 .chapter-drawer {
   position:fixed;inset:0 0 0 auto;margin:0;padding:0;width:min(360px,92vw);
   height:100dvh;max-height:100dvh;background:var(--page);color:var(--text);
