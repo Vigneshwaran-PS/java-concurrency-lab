@@ -89,13 +89,13 @@ button,a,summary {touch-action:manipulation}
   display:block;position:static;min-height:100px;max-height:none;width:auto;overflow:auto;
   scrollbar-width:thin;flex:1;border:0;border-top:1px solid var(--line);padding:14px 0;background:none
 }
-#lab-sidebar :is(.course-nav,#labMenu)>summary {display:none}
+:is(.lab-ready .course-nav,#lab-sidebar #labMenu)>summary {display:none}
 #lab-sidebar .course-nav nav {max-height:none;overflow:visible}
 #lab-sidebar #topics {position:static;min-height:0;width:auto;background:none;padding:0;border:0;box-shadow:none}
 #lab-sidebar #topics .topic-group {border-color:var(--line)}
 #lab-sidebar #topics summary,.guide-nav summary {color:var(--accent);line-height:1.5}
-#lab-sidebar :is(#topics,.guide-nav) a {color:var(--text);border-radius:9px;padding-block:8px}
-#lab-sidebar :is(#topics,.guide-nav) a:is(:hover,:focus-visible,[aria-current]) {
+:is(#lab-sidebar #topics,.lab-ready .guide-nav) a {color:var(--text);border-radius:9px;padding-block:8px}
+:is(#lab-sidebar #topics,.lab-ready .guide-nav) a:is(:hover,:focus-visible,[aria-current]) {
   background:var(--active);color:var(--accent);box-shadow:none
 }
 @media(max-width:767px) {
@@ -183,11 +183,26 @@ body.lab-ready .reader {display:block;min-height:100dvh}
 .reader article .vt-map figcaption {color:#284250}
 .exercise-rail {position:static;min-height:0;margin:var(--space) 0 0;padding:20px}
 .exercise-rail a span {color:var(--accent)}
-@media(min-width:1180px){
-  body.lab-ready .reader:has(>.exercise-rail) {display:grid;grid-template-columns:minmax(0,1fr) clamp(190px,15vw,260px);gap:var(--space)}
-  .reader .exercise-rail {position:sticky;top:var(--space);margin:0;max-height:calc(100dvh - 2 * var(--space));overflow:auto}
+body.lab-ready .reader:has(>.reader-outline) {
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(258px,21vw,340px);gap:var(--space)
 }
-@media(max-width:1179px){.reader .exercise-rail {position:static;min-height:0;grid-column:auto}}
+.reader-outline {
+  position:sticky;top:var(--space);max-height:calc(100dvh - 2 * var(--space));
+  overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
+  background:var(--glass);border:1px solid var(--rim);border-radius:20px;
+  backdrop-filter:blur(24px);box-shadow:var(--shadow)
+}
+.reader-outline .guide-nav {
+  display:block;position:static;min-height:0;max-height:none;overflow:visible;
+  padding:16px 12px;background:none;border:0
+}
+.reader-outline .chapter[open]>summary {margin-bottom:12px}
+.reader-outline .guide-nav .chapter {border:0;margin:0;padding:0}
+.reader-outline .guide-nav .unit {margin:8px 0 0}
+.reader-outline .guide-nav .unit a {margin-left:0;padding-inline:10px}
+.reader-outline .exercise-rail {
+  margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none
+}
 @media(max-width:600px){
   .lab-ready .reader>article,.lab-ready .reader>article:only-child {padding:22px 15px}
   .reader article :is(ul,ol) {padding-left:20px}
@@ -224,7 +239,7 @@ body.lab-ready .reader {display:block;min-height:100dvh}
 .lab-content .metric:nth-child(3) strong {color:#ad2838!important}
 [data-theme=dark] .lab-content .metric:nth-child(3) strong {color:#ff9c9c!important}
 #lab-sidebar #labMenu[open] #topics {padding:0}
-#lab-sidebar .guide-nav .course-nav {border:0;margin:0;padding:0}
+.lab-ready .guide-nav .course-nav {border:0;margin:0;padding:0}
 #lab-sidebar header h1 {flex:none}
 .lab-ready .lab-content .lab-nav select {white-space:normal}
 .lab-ready .lab-content .workspace .actions {align-items:center;gap:12px}

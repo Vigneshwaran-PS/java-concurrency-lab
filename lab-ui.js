@@ -37,7 +37,6 @@
   const paths = {
     home:'M3 10 12 3l9 7v11h-7v-7h-4v7H3Z',
     book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
-    play:'M5 3v18l16-9Z',
     moon:'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z',
     menu:'M3 6h18M3 12h18M3 18h18',
     close:'M5 5l14 14M19 5 5 19',
@@ -70,8 +69,8 @@
     const brand = header.querySelector('.brand, h1 a');
     brand.insertAdjacentHTML('afterbegin', icon('layers'));
     header.querySelectorAll('nav a').forEach((link,i) => {
-      link.insertAdjacentHTML('afterbegin', icon(['home','book','play'][i]));
-      if (!header.querySelector('nav [aria-current]') && i === 1) link.setAttribute('aria-current','page');
+      link.insertAdjacentHTML('afterbegin', icon(['home','book'][i]));
+      if (!header.querySelector('.site-nav') && !header.querySelector('nav [aria-current]') && i === 1) link.setAttribute('aria-current','page');
     });
     const toggle = button('lab-toggle', 'Open navigation');
     toggle.setAttribute('aria-controls',rail.id);
@@ -86,8 +85,29 @@
     };
     main.before(toggle,shade,rail);
     rail.append(header);
-    if (topics) rail.append(topics);
     rail.append(themeButton);
+    if (topics?.matches('.guide-nav')) {
+      const wide = matchMedia('(min-width: 1100px)');
+      const outline = document.createElement('div');
+      outline.className = 'reader-outline';
+      const practice = main.querySelector('.exercise-rail');
+      function placeOutline() {
+        if (wide.matches) {
+          main.append(outline);
+          outline.append(topics);
+          if (practice) outline.append(practice);
+          details.open = true;
+        } else {
+          themeButton.before(topics);
+          if (practice) main.append(practice);
+          outline.remove();
+        }
+      }
+      wide.addEventListener('change', placeOutline);
+      placeOutline();
+    } else if (topics) {
+      themeButton.before(topics);
+    }
     applyTheme(root.dataset.theme);
     body.classList.add('lab-ready');
     function setOpen(open) {
