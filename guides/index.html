@@ -9,4 +9,26 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "CollectionPage", "name": "Java and Spring Boot Study Guides | Learning Lab", "description": "Choose a hands-on guide to Java threads and Spring executors or follow a request ID across asynchronous tasks with ThreadLocal and MDC.", "url": "https://vigneshwaran-ps.github.io/java-concurrency-lab/guides/", "inLanguage": "en", "isPartOf": {"@type": "WebSite", "url": "https://vigneshwaran-ps.github.io/java-concurrency-lab/", "name": "Learning Lab"}}</script>
 <link rel="stylesheet" href="../lab-ui.css">
 <script src="../lab-ui.js"></script>
-</head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../index.html"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../index.html">Home</a><a href="./index.html" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main class="reader course-home" id="content"><section><h1>All guides</h1><div class="guide-grid"><section class="guide-card"><h2><a href="java-threads.html">Java threads and Spring pools</a></h2><p>Threads, synchronization, executors, scheduling, and virtual threads.</p><div class="card-links"><a href="java-threads.html">Read guide</a><a href="../simulator.html#waitnotify/Sleep%20and%20contention">Open simulator</a></div></section><section class="guide-card"><h2><a href="threadlocal.html">ThreadLocal and MDC</a></h2><p>Follow a request ID from a Spring Boot filter to an @Async worker. See how to prevent stale values when threads are reused.</p><div class="card-links"><a href="threadlocal.html">Read guide</a><a href="../simulator.html#context/Worker%20reused%20without%20cleanup">Open simulator</a><a href="threadlocal-test.html">Practice test</a></div></section></div></section></main></body></html>
+<script defer src="catalog.js"></script>
+</head><body><a class="skip" href="#content">Skip to content</a><header class="bar"><a class="brand" href="../index.html"><span class="brand-icon" aria-hidden="true">L</span>Learning Lab</a><nav aria-label="Site"><a href="../index.html">Home</a><a href="./index.html" aria-current="page">Guides</a><a href="../simulator.html">Simulator</a></nav></header><main class="reader course-home" id="content"><section><h1>All guides</h1>
+<div class="catalog-tools" hidden>
+  <form class="guide-search" role="search">
+    <input type="search" name="q" aria-label="Search all guides" placeholder="Search guides, concepts or tools">
+    <button type="submit">Search</button>
+  </form>
+  <div class="subject-filters" role="group" aria-label="Filter by subject"></div>
+  <div class="catalog-status"><span role="status"></span><button type="button" hidden>Clear filters</button></div>
+</div>
+<div id="catalog">
+<section class="subject-group" id="threads-executors">
+<h2>Threads &amp; executors</h2>
+<div class="guide-grid"><section class="guide-card" data-keywords="Java concurrency Callable Future CompletableFuture race conditions locks rejection policies ThreadPoolExecutor scheduling Spring Boot"><h3><a href="java-threads.html">Java threads and Spring pools</a></h3><p>Threads, synchronization, executors, scheduling, and virtual threads.</p><div class="card-links"><a href="java-threads.html">Read guide</a><a href="../simulator.html#waitnotify/Sleep%20and%20contention">Open simulator</a><a href="java-threads-test.html">Practice test</a></div></section>
+</div></section>
+<section class="subject-group" id="request-context">
+<h2>Request context</h2>
+<div class="guide-grid">
+<section class="guide-card" data-keywords="logging thread local request tracing TaskDecorator async Spring Boot Java"><h3><a href="threadlocal.html">ThreadLocal and MDC</a></h3><p>Follow a request ID from a Spring Boot filter to an @Async worker. See how to prevent stale values when threads are reused.</p><div class="card-links"><a href="threadlocal.html">Read guide</a><a href="../simulator.html#context/Worker%20reused%20without%20cleanup">Open simulator</a><a href="threadlocal-test.html">Practice test</a></div></section>
+</div></section>
+</div>
+<nav class="catalog-pages" aria-label="Guide pages" hidden></nav>
+</section></main></body></html>

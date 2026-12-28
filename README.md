@@ -16,8 +16,8 @@ Each lesson follows the same order: concept, code, expected output, step-through
 ## Add a subject or a guide
 
 1. Write the guide as `guides/<name>.html`. Copy an existing guide for the header, sidebar and scripts.
-2. Add the guide to the sidebar block (`<nav aria-label="Course topics">`) in every page under `guides/`.
-3. On `index.html`, add an `<li>` to the subject's card, or copy a subject card for a new subject.
+2. Keep the guide sidebar focused on its own chapters. Add a card to the relevant subject group in `guides/index.html`. Include a linked h3, description, optional search keywords and actions. New subject groups need a unique ID and an h2. Search, counts, filters and pagination use this HTML.
+3. For new subjects add a Home link to `guides/index.html?subject=group-id`. Keep only the four newest cards in Home’s recently added section, newest first. Update totals and sitemap.xml when publishing.
 4. Links to the simulator from a guide (`../simulator.html#topic/Experiment`) automatically become embedded step-through labs.
 
 ## Publish on GitHub Pages

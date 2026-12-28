@@ -77,7 +77,10 @@ if (location.hash && !document.getElementById(location.hash.slice(1))) {
  <div>
   <h1 id="hero-title">Learning Lab</h1>
   <p>I started Learning Lab while working through real production issues and deepening my understanding of core Java and Spring Boot. It brings those lessons together with runnable examples and step-by-step simulations, including the third-party libraries and tools used in backend applications. It’s free for anyone to use.</p>
-  <div class="actions"><a class="button primary" href="#subjects">View the guide</a><a class="button" href="simulator.html">Open the simulator</a></div>
+  <form class="guide-search" action="guides/index.html" role="search">
+    <input type="search" name="q" aria-label="Search all guides" placeholder="Search guides, concepts or tools">
+    <button type="submit">Search</button>
+  </form>
  </div>
  <div class="stats" aria-label="What is here">
   <div class="stat"><strong>2</strong><span>topics</span></div>
@@ -86,8 +89,20 @@ if (location.hash && !document.getElementById(location.hash.slice(1))) {
  </div>
 </section>
 
-<div class="section-head"><h2 id="subjects">Learning guides</h2></div>
+<div class="section-head"><h2 id="subjects">Browse by subject</h2><a href="guides/index.html">View all guides →</a></div>
+<nav class="subject-grid" aria-label="Browse by subject">
+  <a href="guides/index.html?subject=threads-executors">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h5c5 0 3 14 8 14h5M3 19h5c5 0 3-14 8-14h5M3 12h18"/></svg>
+    <span>Threads &amp; executors<small>Java concurrency and Spring thread pools</small></span>
+  </a>
+  <a href="guides/index.html?subject=request-context">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="3"/><circle cx="19" cy="18" r="3"/><path d="M8 6h8a3 3 0 0 1 0 6H8a3 3 0 0 0 0 6h8"/></svg>
+    <span>Request context<small>ThreadLocal, MDC and async logging</small></span>
+  </a>
+</nav>
+<div class="section-head"><h2>Recently added</h2><a href="simulator.html">Open the simulator →</a></div>
 <div class="cards" id="path">
+<article class="card"><div class="tags"><span class="tag java">Java</span><span class="tag spring">Spring Boot</span><span class="tag live">3 experiments</span></div><h3>ThreadLocal and MDC</h3><p>See why a reused worker can log the previous request’s ID. Carry the right ID into @Async with a TaskDecorator and clean up after each task.</p><div class="actions"><a class="button primary" href="guides/threadlocal.html">Start the guide</a><a href="simulator.html#context/Worker%20reused%20without%20cleanup">Open simulator</a><a href="guides/threadlocal-test.html">30-question test</a></div></article>
  <article class="card">
   <div class="tags"><span class="tag java">Java</span><span class="tag spring">Spring Boot</span><span class="tag live">56 experiments</span></div>
   <h3>Java threads and Spring thread pools</h3>
@@ -97,7 +112,7 @@ if (location.hash && !document.getElementById(location.hash.slice(1))) {
    <a href="guides/java-threads.html#async-named-executors-and-virtual-http-handlers">Jump to the Spring section</a>
   </div>
  </article>
-<article class="card"><div class="tags"><span class="tag java">Java</span><span class="tag spring">Spring Boot</span><span class="tag live">3 experiments</span></div><h3>ThreadLocal and MDC</h3><p>See why a reused worker can log the previous request’s ID. Carry the right ID into @Async with a TaskDecorator and clean up after each task.</p><div class="actions"><a class="button primary" href="guides/threadlocal.html">Start the guide</a><a href="simulator.html#context/Worker%20reused%20without%20cleanup">Open simulator</a><a href="guides/threadlocal-test.html">30-question test</a></div></article>
+
 </div>
 
 <div class="section-head"><h2 id="how">How each lesson works</h2></div>

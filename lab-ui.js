@@ -60,6 +60,12 @@
     const rail = document.createElement('div');
     rail.id = 'lab-sidebar';
     const topics = document.querySelector('.guide-nav, .lab-sidebar');
+    // The catalog handles discovery. Keep the reader outline local to this guide.
+    const chapters = topics?.querySelectorAll('.chapter[data-page]') || [];
+    const slug = location.pathname.split('/').pop().replace(/\.html$/, '');
+    if (Array.from(chapters).some(chapter => chapter.dataset.page === slug)) {
+      for (const chapter of chapters) chapter.hidden = chapter.dataset.page !== slug;
+    }
     const details = topics?.querySelector('.course-nav, #labMenu');
     const brand = header.querySelector('.brand, h1 a');
     brand.insertAdjacentHTML('afterbegin', icon('layers'));
