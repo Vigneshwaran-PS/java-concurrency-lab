@@ -136,6 +136,55 @@
     }
   }
 
+  function questionNavigator(form) {
+    const nav = document.createElement('nav');
+    nav.className = 'question-nav';
+    nav.setAttribute('aria-label', 'Test questions');
+    const heading = document.createElement('strong');
+    heading.textContent = 'Questions';
+    const progress = document.createElement('span');
+    progress.setAttribute('role', 'status');
+    const grid = document.createElement('div');
+    grid.className = 'question-grid';
+    nav.append(heading, progress, grid);
+    const questions = Array.from(form.querySelectorAll('fieldset'));
+    const links = questions.map((question, index) => {
+      const section = question.previousElementSibling;
+      if (section?.matches('h3')) {
+        const title = document.createElement('strong');
+        title.textContent = section.textContent;
+        grid.append(title);
+      }
+      question.id ||= 'question-' + (index + 1);
+      question.tabIndex = -1;
+      const link = document.createElement('a');
+      link.href = '#' + question.id;
+      link.textContent = index + 1;
+      link.title = question.querySelector('legend').textContent.trim();
+      grid.append(link);
+      return link;
+    });
+    function update() {
+      let count = 0;
+      questions.forEach((question, index) => {
+        const answered = !!question.querySelector('input:checked');
+        if (answered) count++;
+        const link = links[index];
+        link.classList.toggle('answered', answered);
+        link.setAttribute('aria-label', 'Question ' + (index + 1) + (answered ? ', answered' : ', unanswered'));
+        if (location.hash === link.hash) link.setAttribute('aria-current', 'location');
+        else link.removeAttribute('aria-current');
+      });
+      progress.textContent = count + ' of ' + questions.length + ' answered';
+    }
+    form.addEventListener('change', update);
+    form.addEventListener('reset', () => requestAnimationFrame(update));
+    window.addEventListener('hashchange', update);
+    window.addEventListener('pageshow', update);
+    update();
+    return nav;
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     if (root.classList.contains('embedded-lab')) return;
     const body = document.body;
@@ -143,7 +192,7 @@
     const main = document.querySelector('main');
     const rail = document.createElement('div');
     rail.id = 'lab-sidebar';
-    const topics = document.querySelector('.guide-nav, .lab-sidebar');
+    let topics = document.querySelector('.guide-nav, .lab-sidebar');
     // The catalog handles discovery. Keep the reader outline local to this guide.
     const chapters = topics?.querySelectorAll('.chapter[data-page]') || [];
     const slug = location.pathname.split('/').pop().replace(/\.html$/, '');
@@ -155,7 +204,7 @@
     brand.insertAdjacentHTML('afterbegin', icon('layers'));
     header.querySelectorAll('nav a').forEach((link,i) => {
       link.insertAdjacentHTML('afterbegin', icon(['home','book'][i]));
-      if (!header.querySelector('.site-nav') && !header.querySelector('nav [aria-current]') && i === 1) link.setAttribute('aria-current','page');
+      if (!header.querySelector('nav [aria-current]') && i === 1) link.setAttribute('aria-current','page');
     });
     const toggle = button('lab-toggle', 'Open navigation');
     toggle.setAttribute('aria-controls',rail.id);
@@ -170,26 +219,34 @@
     };
     main.before(toggle,shade,rail);
     rail.append(header);
+    const fullscreen = header.querySelector('#fullscreen');
+    if (fullscreen) main.querySelector('.lab-layout').prepend(fullscreen);
     addGuideModes(main, slug);
     rail.append(themeButton);
-    if (topics?.matches('.guide-nav')) {
+    const quiz = main.querySelector('form[id$="-quiz"]');
+    if (quiz) {
+      main.style.removeProperty('display');
+      topics = questionNavigator(quiz);
+    }
+    if (topics) {
+      const label = quiz ? 'Questions' : topics.matches('.lab-sidebar') ? 'Exercises' : 'Chapters';
       const wide = matchMedia('(min-width: 900px)');
       const outline = document.createElement('div');
       outline.className = 'reader-outline';
       const practice = main.querySelector('.exercise-rail');
       const drawer = document.createElement('dialog');
       drawer.className = 'chapter-drawer';
-      drawer.setAttribute('aria-label', 'Guide chapters');
-      const open = button('chapter-open', 'Chapters');
-      open.textContent = 'Chapters';
+      drawer.setAttribute('aria-label', label);
+      const open = button('chapter-open', label);
+      open.textContent = label;
       open.setAttribute('aria-haspopup', 'dialog');
-      const close = button('chapter-close', 'Close chapters');
+      const close = button('chapter-close', 'Close ' + label.toLowerCase());
       close.innerHTML = icon('close');
       drawer.append(close);
       body.append(drawer);
       main.before(open);
       open.onclick = () => {
-        details.open = true;
+        if (details) details.open = true;
         drawer.showModal();
       };
       drawer.onclick = event => {
@@ -202,7 +259,7 @@
           main.append(outline);
           outline.append(topics);
           if (practice) outline.append(practice);
-          details.open = true;
+          if (details) details.open = true;
         } else {
           drawer.append(topics);
           if (practice) (main.querySelector('.guide-actions') || main.querySelector('article h1')).after(practice);
@@ -211,8 +268,6 @@
       }
       wide.addEventListener('change', placeOutline);
       placeOutline();
-    } else if (topics) {
-      themeButton.before(topics);
     }
     applyTheme(root.dataset.theme);
     body.classList.add('lab-ready');
@@ -228,19 +283,18 @@
       if (modes) modes.inert = main.inert;
       const chaptersButton = body.querySelector('.chapter-open');
       if (chaptersButton) chaptersButton.inert = main.inert;
-      if (open && details) details.open = true;
       if (mobile.matches && open) rail.querySelector('a').focus();
     }
     const compact = matchMedia('(max-width: 1099px)');
     const layout = () => setOpen(!mobile.matches && read('lab-sidebar') !== 'closed' &&
-      !(topics?.matches('.guide-nav') && compact.matches));
-    if (topics?.matches('.guide-nav')) compact.addEventListener('change', layout);
+      !(topics && compact.matches));
+    if (topics) compact.addEventListener('change', layout);
     mobile.addEventListener('change',layout);
     layout();
     toggle.onclick = () => {
       const open = !body.classList.contains('rail-open');
       setOpen(open);
-      if (!mobile.matches && !(compact.matches && topics?.matches('.guide-nav'))) save('lab-sidebar',open ? 'open' : 'closed');
+      if (!mobile.matches && !(compact.matches && topics)) save('lab-sidebar',open ? 'open' : 'closed');
     };
     function dismiss() {
       if (!mobile.matches || !body.classList.contains('rail-open')) return;
@@ -250,10 +304,5 @@
     shade.onclick = dismiss;
     rail.addEventListener('click', e => { if (e.target.closest('a')) dismiss(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') dismiss(); });
-    // The simulator closes its mobile menu on outside clicks. Inside this
-    // unified drawer the topics remain available until the drawer closes.
-    details?.addEventListener('toggle', () => {
-      if (body.classList.contains('rail-open') && !details.open) details.open = true;
-    });
   });
 })();
