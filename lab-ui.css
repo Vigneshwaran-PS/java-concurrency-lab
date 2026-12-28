@@ -1,0 +1,274 @@
+/* Shared glass surfaces. Embedded simulators use the same palette. */
+:root[data-theme] {
+  color-scheme:light;
+  --bg:#eaf4fc; --panel:#f5faff; --text:#132e41; --ink:var(--text);
+  --muted:#405c70; --accent:#09645e; --on-accent:#fff;
+  --line:#315c732c; --rim:#ffffffda; --glass:#ffffff85; --page:#ffffffde;
+  --active:#d2f1e9; --lavender:#ede8ff; --violet:#554393;
+  --mint:#a9e8da; --lilac:#cdc9fc; --shadow:0 14px 40px #1936500a;
+  --space:clamp(20px,2.3vw,42px); --rail:clamp(246px,19vw,305px);
+  --header-height:0px;
+}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --bg:#000; --panel:#171717; --text:#f5f5f5; --muted:#c0c0c0;
+  --accent:#91ead8; --on-accent:#0b211e; --line:#ffffff29; --rim:#ffffff24;
+  --glass:#ffffff0c; --page:#101010fa; --active:#1b3430;
+  --lavender:#252525; --violet:#e2e2e2; --shadow:0 12px 36px #0003;
+}
+[data-theme=dark] body.lab-ready::before {background:none}
+[data-theme=dark] #lab-sidebar {background:#0b0b0bf5}
+[data-theme=dark] .lab-toggle {background:#151515}
+[data-theme=dark] :is(.snippet:not(.snippet-light),.lab-content .output-box pre,.lab-panel .embed-output pre,article pre:not(.snippet pre)) {
+  background:#080808;border-color:#353535;color:#f4f4f4
+}
+[data-theme=dark] .snippet:not(.snippet-light) .snippet-toolbar {border-color:#343434}
+[data-theme=dark] .snippet:not(.snippet-light) .snippet-toolbar button {
+  background:#202020;color:#eee;border-color:#414141
+}
+html[data-theme] body {
+  background:var(--bg); color:var(--text); min-height:100dvh;
+  font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+body.lab-ready::before {
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+  background:radial-gradient(ellipse 56% 74% at 5% 28%,var(--mint),transparent),
+    radial-gradient(ellipse 52% 80% at 94% 58%,var(--lilac),transparent);
+}
+body.lab-ready {padding-left:62px}
+body.lab-ready.rail-open {padding-left:var(--rail)}
+.lab-ready>main {width:100%;max-width:none;margin:0;padding:var(--space);min-width:0}
+.lab-ready .skip:focus {z-index:30}
+:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+a {color:var(--accent);text-underline-offset:3px}
+h1,h2,h3 {letter-spacing:-.032em;text-wrap:balance}
+h1 {letter-spacing:-.045em}
+button,select,input {accent-color:var(--accent)}
+button,a,summary {touch-action:manipulation}
+#lab-sidebar {
+  position:fixed;inset:0 auto 0 0;width:var(--rail);z-index:12;
+  display:flex;flex-direction:column;gap:18px;padding:22px 15px 18px;
+  overflow:auto;background:var(--glass);backdrop-filter:blur(28px) saturate(120%);
+  border-right:1px solid var(--rim);transform:translateX(-100%);visibility:hidden;
+}
+.rail-open #lab-sidebar {transform:none;visibility:visible}
+#lab-sidebar header {
+  position:static;display:block;min-height:0;padding:0;margin:0;background:none;
+  border:0;flex:none;color:var(--text)
+}
+#lab-sidebar .brand-icon,#lab-sidebar .nav-toggle {display:none}
+#lab-sidebar .brand,#lab-sidebar h1 a {
+  display:flex;align-items:center;gap:10px;font-size:21px;font-weight:720;
+  letter-spacing:-.045em;color:inherit;text-decoration:none;line-height:36px;padding-left:6px
+}
+#lab-sidebar h1 {margin:0}
+#lab-sidebar :is(.brand,h1 a) svg {
+  width:33px;height:33px;background:var(--accent);color:var(--on-accent);padding:6px;border-radius:11px
+}
+#lab-sidebar header nav {display:grid;gap:6px;margin:28px 0 0}
+#lab-sidebar header nav a,.lab-theme {
+  display:flex;align-items:center;gap:14px;padding:12px 14px;font-size:15px;font-weight:550;
+  border:1px solid transparent;border-radius:13px;text-decoration:none;color:var(--text)
+}
+#lab-sidebar header nav a[aria-current],#lab-sidebar header nav a:hover,.lab-theme:hover {
+  background:var(--page);border-color:var(--rim);color:var(--accent);box-shadow:var(--shadow)
+}
+.lab-theme,.lab-toggle {font-family:inherit;color:var(--text);background:none;cursor:pointer}
+#lab-sidebar .lab-theme {margin-top:auto;flex:none;font-size:15px}
+.lab-theme span {margin-left:auto;width:36px;padding:3px;background:var(--muted);border-radius:20px}
+.lab-theme span::before {content:"";display:block;width:15px;height:15px;border-radius:50%;background:white}
+.lab-theme[aria-pressed=true] span {background:var(--accent)}
+.lab-theme[aria-pressed=true] span::before {transform:translateX(15px);background:var(--bg)}
+.lab-toggle {
+  position:fixed;z-index:14;top:20px;left:14px;border:1px solid var(--rim);background:var(--page);
+  border-radius:12px;width:40px;height:40px;padding:0;display:grid;place-items:center
+}
+.rail-open .lab-toggle {left:calc(var(--rail) - 55px);background:transparent;border-color:transparent}
+.lab-toggle:hover {background:var(--active)}
+#lab-sidebar :is(.guide-nav,.lab-sidebar) {
+  display:block;position:static;min-height:100px;max-height:none;width:auto;overflow:auto;
+  scrollbar-width:thin;flex:1;border:0;border-top:1px solid var(--line);padding:14px 0;background:none
+}
+#lab-sidebar :is(.course-nav,#labMenu)>summary {display:none}
+#lab-sidebar .course-nav nav {max-height:none;overflow:visible}
+#lab-sidebar #topics {position:static;min-height:0;width:auto;background:none;padding:0;border:0;box-shadow:none}
+#lab-sidebar #topics .topic-group {border-color:var(--line)}
+#lab-sidebar #topics summary,.guide-nav summary {color:var(--accent);line-height:1.5}
+#lab-sidebar :is(#topics,.guide-nav) a {color:var(--text);border-radius:9px;padding-block:8px}
+#lab-sidebar :is(#topics,.guide-nav) a:is(:hover,:focus-visible,[aria-current]) {
+  background:var(--active);color:var(--accent);box-shadow:none
+}
+@media(max-width:767px) {
+  :root[data-theme]{--space:15px;--rail:min(310px,88vw);--header-height:64px}
+  body.lab-ready,body.lab-ready.rail-open {padding:54px 0 0}
+  .lab-toggle {top:10px}
+  .rail-open .lab-toggle {top:20px}
+  .rail-open .lab-shade {position:fixed;inset:0;background:#09172b66;z-index:11}
+  body.rail-open {overflow:hidden}
+  #lab-sidebar {background:var(--page)}
+}
+
+/* Library and guide index */
+.lab-ready :is(.hero,.portal .card,.guide-card,.steps li,.reader>article,.exercise-rail,.workspace>.card) {
+  background:var(--glass);border:1px solid var(--rim);border-radius:22px;box-shadow:var(--shadow)
+}
+.portal .hero {padding:clamp(25px,3.2vw,64px);gap:var(--space);grid-template-columns:minmax(0,1.7fr) minmax(250px,1fr)}
+.portal .hero h1,.course-home h1 {font-size:clamp(35px,4vw,64px);margin-bottom:20px}
+.portal .hero p {font-size:clamp(16px,1.2vw,20px);max-width:65ch;margin-bottom:28px}
+.portal .stats {gap:12px}
+.portal .stat {background:var(--glass);border-color:var(--rim);text-align:center;padding:22px 6px;border-radius:16px}
+.portal .stat strong {color:var(--accent);font-size:clamp(25px,2.5vw,40px)}
+.portal .stat span {font-size:13px}
+.portal .section-head {margin:clamp(36px,3.6vw,66px) 0 20px}
+.portal .section-head h2 {font-size:clamp(25px,2vw,34px)}
+.portal .cards,.course-home .guide-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space)}
+.portal .card,.course-home .guide-card {padding:clamp(22px,2.3vw,40px);gap:13px}
+.portal .card h3,.guide-card h2 {font-size:clamp(23px,1.85vw,31px);margin:8px 0 0;line-height:1.25}
+.guide-card h2 a {color:var(--text);text-decoration:none}
+.portal .card p,.guide-card p {margin:0 0 15px;line-height:1.75;max-width:65ch}
+.portal .tags {gap:8px}
+.portal .tag,.portal .tag.java {background:var(--glass);color:var(--text);padding:4px 11px}
+.portal .tag.spring {color:var(--violet);background:var(--lavender)}
+.portal .tag.live,.portal .steps li::before {background:var(--active);color:var(--accent)}
+.portal .button,.card-links a:first-child {
+  display:inline-flex;align-items:center;justify-content:center;border-radius:12px;padding:11px 18px;
+  border:1px solid var(--line);font-size:15px;font-weight:600;text-decoration:none
+}
+.portal .button.primary,.card-links a:first-child,.lab-content button.primary {
+  background:var(--accent);color:var(--on-accent);border-color:transparent
+}
+.card-links,.portal .actions {align-items:center;font-size:15px}
+.portal .steps {gap:16px}
+.portal .steps li {padding:22px}
+.portal .steps li strong {display:block;margin:12px 0 6px}
+@media(max-width:1180px){
+  .portal .hero {grid-template-columns:1fr}
+  .portal .hero p {max-width:76ch}
+  .portal .stat {padding:12px 4px;min-width:0;overflow-wrap:anywhere}
+}
+@media(max-width:960px){
+  .portal .cards,.course-home .guide-grid {grid-template-columns:1fr}
+  .portal .stats {gap:5px}
+  .portal .stat span {font-size:clamp(10px,3vw,12px)}
+  .portal .steps {grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))}
+}
+
+/* Reading surfaces and long-form examples */
+body.lab-ready .reader {display:block;min-height:100dvh}
+/* Tests have an inline width cap in the original markup. */
+.lab-ready .reader[style] {max-width:none!important}
+.lab-ready .course-home>section {padding:10px 0}
+.lab-ready .reader>article {background:var(--page);padding:clamp(22px,3vw,56px);overflow-wrap:anywhere}
+.lab-ready .reader>article:only-child {padding-inline:clamp(20px,5vw,100px)}
+.reader article :is(h1,h2,h3,h4,h5,h6) {color:var(--text);text-decoration:none;scroll-margin-top:calc(var(--header-height) + 18px)}
+.reader article h1 {font-size:clamp(30px,3vw,48px);margin:0 0 26px}
+.reader article h2 {border-color:var(--line);padding-top:32px;margin:58px 0 24px}
+.reader article h3 {margin:36px 0 18px}
+.reader article :is(p,li) {line-height:1.8}
+.reader article :is(p,ul,ol) {max-inline-size:78ch}
+.reader article li {margin-block:7px}
+.reader article :is(p,li,td) code:not(pre code) {background:var(--active);color:var(--text);border-radius:5px;padding:2px 5px}
+.reader article :is(table,.snippet,figure,.inline-lab) {margin-block:26px}
+.reader article :is(th,td) {border-color:var(--line);padding:12px 15px}
+.reader article th {background:var(--panel)}
+.reader article .example {background:var(--glass);border-color:var(--line);padding:var(--space);margin-block:36px}
+.reader article :is(.key-points,.try-exercise,.inline-lab) {background:var(--active);border-color:var(--line);border-radius:14px}
+.reader article :is(.key-points>p,.example .label,.inline-lab summary,.exercise-rail a span) {color:var(--accent)}
+.reader article .inline-lab-body {padding:10px}
+.reader article .inline-lab iframe {background:var(--panel)}
+.reader article .snippet,.lab-content .snippet {border-radius:14px}
+.reader article pre {max-width:100%;overflow-wrap:normal}
+.reader article :is(.diagram svg,.vt-map,.executor-tree-layout) {background:#f7fafb;color:#17333f;border-radius:12px}
+.reader article .executor-tree-layout {padding:14px}
+.reader article .vt-map figcaption {color:#284250}
+.exercise-rail {position:static;min-height:0;margin:var(--space) 0 0;padding:20px}
+.exercise-rail a span {color:var(--accent)}
+@media(min-width:1180px){
+  body.lab-ready .reader:has(>.exercise-rail) {display:grid;grid-template-columns:minmax(0,1fr) clamp(190px,15vw,260px);gap:var(--space)}
+  .reader .exercise-rail {position:sticky;top:var(--space);margin:0;max-height:calc(100dvh - 2 * var(--space));overflow:auto}
+}
+@media(max-width:1179px){.reader .exercise-rail {position:static;min-height:0;grid-column:auto}}
+@media(max-width:600px){
+  .lab-ready .reader>article,.lab-ready .reader>article:only-child {padding:22px 15px}
+  .reader article :is(ul,ol) {padding-left:20px}
+  .reader article h2 {font-size:23px}
+  .reader article .example {padding:12px}
+  .reader article .inline-lab-body {padding:4px}
+}
+
+/* Keep each existing quiz and its scoring logic intact. */
+.lab-ready :is(#thread-quiz,#threadlocal-quiz,#database-quiz) fieldset {
+  background:var(--glass);border:1px solid var(--line);border-radius:16px;
+  margin:30px 0;min-width:0;padding:16px clamp(10px,2vw,28px)
+}
+.lab-ready :is(#thread-quiz,#threadlocal-quiz,#database-quiz) legend {max-width:100%;font-size:17px;line-height:1.6}
+.lab-ready :is(#thread-quiz,#threadlocal-quiz,#database-quiz) label {padding:10px;border-radius:10px;margin:4px 0}
+.lab-ready :is(#thread-quiz,#threadlocal-quiz,#database-quiz) label:is(:hover,:has(:checked)) {background:var(--active)}
+.lab-ready :is(#thread-quiz,#threadlocal-quiz,#database-quiz) input {accent-color:var(--accent);margin-right:8px}
+.lab-ready :is(#thread-quiz,#threadlocal-quiz,#database-quiz) button {padding:11px 18px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px}
+.lab-ready :is(#thread-quiz,#threadlocal-quiz,#database-quiz) button[type=submit] {background:var(--accent);color:var(--on-accent)}
+[data-theme=dark] :is(#thread-quiz,#threadlocal-quiz,#database-quiz) fieldset.is-incorrect {outline-color:#ff928f}
+
+/* Simulator, standalone and inside guide frames */
+.lab-ready .lab-layout {margin:0}
+.lab-ready .workspace {gap:var(--space)}
+.lab-ready .lab-content>.card {background:transparent;padding:0;margin:0}
+.lab-ready .lab-nav {margin-bottom:18px}
+.lab-ready .lab-nav:has(#variantLabel[hidden]) {margin:0}
+.lab-content #setup {background:var(--page);border-color:var(--rim)}
+.lab-content #timingView {background:#f7fafb;color:#193343;border-radius:10px;padding:12px}
+.lab-content .metric strong {color:var(--text)!important}
+.lab-content .metric:nth-child(1) strong {color:var(--accent)!important}
+.lab-content .metric:nth-child(2) strong {color:#275eb8!important}
+[data-theme=dark] .lab-content .metric:nth-child(2) strong {color:#99c6ff!important}
+.lab-content .metric:nth-child(3) strong {color:#ad2838!important}
+[data-theme=dark] .lab-content .metric:nth-child(3) strong {color:#ff9c9c!important}
+#lab-sidebar #labMenu[open] #topics {padding:0}
+#lab-sidebar .guide-nav .course-nav {border:0;margin:0;padding:0}
+#lab-sidebar header h1 {flex:none}
+.lab-ready .lab-content .lab-nav select {white-space:normal}
+.lab-ready .lab-content .workspace .actions {align-items:center;gap:12px}
+.lab-ready .lab-content .live-actions {padding:0}
+.lab-ready .lab-content .live-actions .actions {margin:var(--space) 0 16px}
+.lab-ready .lab-content .live-actions .outcome {padding:16px;border-radius:10px}
+.lab-ready .lab-content .lab-nav label {color:var(--text)}
+.lab-ready .workspace .board {margin-block:22px}
+#lab-sidebar .lab-sidebar #labMenu {padding:0}
+.lab-ready .lab-content .card .lab-nav select {min-width:0}
+
+.lab-ready .workspace>.card {padding:var(--space);margin:0}
+.lab-content {color:var(--ink);overflow-wrap:anywhere}
+.lab-content .section-title {font-size:clamp(23px,2vw,32px)}
+.lab-content .question {margin:14px 0 22px;color:var(--muted)}
+.lab-content :is(#setup,.board,.board section,.embed-answer,.timeline li,.outcome) {
+  border-color:var(--line);background:var(--glass);color:var(--text)
+}
+.lab-content .board:empty,.lab-content .live-actions:empty {display:none}
+.lab-content :is(.slider-grid label,.slider-grid output,.embed-answer p,.embed-answer summary,.timeline li strong) {color:var(--text)}
+.lab-content .timeline li:last-child {background:var(--active);border-color:var(--line)}
+.lab-content .timeline li {padding:14px;grid-template-columns:minmax(55px,85px) minmax(0,1fr)}
+.lab-content .timeline li+li {margin-top:5px}
+.lab-content .board section:has(.mint) h3,.lab-content .board section:has(.amber) h3,.lab-content .diagram-links a {color:var(--accent)}
+.lab-content :is(button,select,input):not(.snippet *) ,#fullscreen {
+  background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:11px;max-width:100%
+}
+.lab-content :is(button.primary,button[aria-pressed=true]):not(.snippet *) {
+  color:var(--on-accent);background:var(--accent)
+}
+.lab-content .slider-grid input[type=range] {background:var(--active);border-radius:24px}
+.lab-content .slider-grid input[type=range]::-webkit-slider-thumb {background:var(--accent)}
+.lab-content .slider-grid input[type=range]::-moz-range-thumb {background:var(--accent)}
+html.embedded-lab body,html.embedded-lab .lab-content {background:var(--panel)}
+.embedded-lab .lab-panel :is(#setup,.board,.timeline li,.embed-answer) {background:var(--glass);border-color:var(--line)}
+.embedded-lab .lab-panel .timeline li:last-child {background:var(--active)}
+.embedded-lab .lab-panel :is(.embed-answer p,.embed-answer summary,.timeline li strong) {color:var(--text)}
+.embedded-lab .experiment-choices button[aria-pressed=true] {background:var(--active);color:var(--accent)}
+@media(prefers-reduced-motion:no-preference){
+  #lab-sidebar {transition:transform .24s ease,visibility .24s}
+  .lab-theme span::before,.lab-ready :is(a,button,.portal .card,.guide-card) {transition:transform .22s ease,background-color .22s ease,box-shadow .22s ease}
+  :is(.portal .card,.guide-card):hover {transform:translateY(-3px);box-shadow:0 16px 38px #182f5515}
+  .lab-ready :is(.button,button:not(:disabled)):hover {transform:translateY(-1px)}
+  .lab-content .timeline li:last-child {animation:lab-reveal .25s ease}
+}
+@keyframes lab-reveal {from{opacity:.35;transform:translateY(5px)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

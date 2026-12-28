@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://vigneshwaran-ps.github.io/java-concurrency-lab/</loc></url>
+  <url><loc>https://vigneshwaran-ps.github.io/java-concurrency-lab/guides/</loc></url>
+  <url><loc>https://vigneshwaran-ps.github.io/java-concurrency-lab/guides/java-threads.html</loc></url>
+  <url><loc>https://vigneshwaran-ps.github.io/java-concurrency-lab/guides/threadlocal.html</loc></url>
+  <url><loc>https://vigneshwaran-ps.github.io/java-concurrency-lab/guides/database.html</loc></url>
+  <url><loc>https://vigneshwaran-ps.github.io/java-concurrency-lab/guides/transactions.html</loc></url>
+  <url><loc>https://vigneshwaran-ps.github.io/java-concurrency-lab/guides/java-threads-test.html</loc></url>
+  <url><loc>https://vigneshwaran-ps.github.io/java-concurrency-lab/guides/threadlocal-test.html</loc></url>
+  <url><loc>https://vigneshwaran-ps.github.io/java-concurrency-lab/guides/database-test.html</loc></url>
+  <url><loc>https://vigneshwaran-ps.github.io/java-concurrency-lab/simulator.html</loc></url>
+</urlset>

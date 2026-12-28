@@ -1,0 +1,122 @@
+// Load the saved palette before the first paint, including in embedded labs.
+(() => {
+  const root = document.documentElement;
+  const key = 'learning-lab-theme';
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const mobile = matchMedia('(max-width: 767px)');
+  const read = name => { try { return localStorage.getItem(name); } catch { return null; } };
+  const save = (name, value) => { try { localStorage.setItem(name, value); } catch {} };
+  let themeButton;
+  function applyTheme(value) {
+    const dark = value === 'dark' || (value !== 'light' && system.matches);
+    root.dataset.theme = dark ? 'dark' : 'light';
+    if (themeButton) {
+      themeButton.setAttribute('aria-pressed', String(dark));
+      themeButton.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
+    }
+    // file:// pages do not necessarily share storage with their frames.
+    document.querySelectorAll('.inline-lab iframe').forEach(syncFrame);
+  }
+  function syncFrame(frame) {
+    frame.contentWindow?.postMessage({type:'lab-theme', value:root.dataset.theme},
+      location.protocol === 'file:' ? '*' : location.origin);
+  }
+  applyTheme(read(key));
+  system.addEventListener('change', () => applyTheme(read(key)));
+  window.addEventListener('storage', e => { if (e.key === key) applyTheme(e.newValue); });
+  window.addEventListener('pageshow', e => { if (e.persisted) applyTheme(read(key)); });
+  if (window.parent !== window) {
+    window.addEventListener('message', e => {
+      if (e.source === window.parent && e.origin === location.origin && e.data?.type === 'lab-theme') {
+        applyTheme(e.data.value);
+      }
+    });
+  }
+  document.addEventListener('load', e => {
+    if (e.target.matches?.('.inline-lab iframe')) syncFrame(e.target);
+  }, true);
+
+  const paths = {
+    home:'M3 10 12 3l9 7v11h-7v-7h-4v7H3Z',
+    book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',
+    play:'M5 3v18l16-9Z',
+    moon:'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z',
+    menu:'M3 6h18M3 12h18M3 18h18',
+    close:'M5 5l14 14M19 5 5 19',
+    layers:'M2 7l10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5'
+  };
+  const icon = name => '<svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+paths[name]+'"/></svg>';
+  function button(name, label) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = name;
+    el.setAttribute('aria-label', label);
+    return el;
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    if (root.classList.contains('embedded-lab')) return;
+    const body = document.body;
+    const header = document.querySelector('header');
+    const main = document.querySelector('main');
+    const rail = document.createElement('div');
+    rail.id = 'lab-sidebar';
+    const topics = document.querySelector('.guide-nav, .lab-sidebar');
+    const details = topics?.querySelector('.course-nav, #labMenu');
+    const brand = header.querySelector('.brand, h1 a');
+    brand.insertAdjacentHTML('afterbegin', icon('layers'));
+    header.querySelectorAll('nav a').forEach((link,i) => {
+      link.insertAdjacentHTML('afterbegin', icon(['home','book','play'][i]));
+      if (!header.querySelector('nav [aria-current]') && i === 1) link.setAttribute('aria-current','page');
+    });
+    const toggle = button('lab-toggle', 'Open navigation');
+    toggle.setAttribute('aria-controls',rail.id);
+    const shade = document.createElement('div');
+    shade.className = 'lab-shade';
+    themeButton = button('lab-theme','Dark mode');
+    themeButton.innerHTML = icon('moon') + 'Dark mode<span aria-hidden="true"></span>';
+    themeButton.onclick = () => {
+      const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      save(key,next);
+      applyTheme(next);
+    };
+    main.before(toggle,shade,rail);
+    rail.append(header);
+    if (topics) rail.append(topics);
+    rail.append(themeButton);
+    applyTheme(root.dataset.theme);
+    body.classList.add('lab-ready');
+    function setOpen(open) {
+      body.classList.toggle('rail-open',open);
+      toggle.setAttribute('aria-expanded',String(open));
+      toggle.title = open ? 'Close navigation' : 'Open navigation';
+      toggle.setAttribute('aria-label',toggle.title);
+      toggle.innerHTML = icon(open ? 'close' : 'menu');
+      rail.inert = !open;
+      main.inert = mobile.matches && open;
+      if (open && details) details.open = true;
+      if (mobile.matches && open) rail.querySelector('a').focus();
+    }
+    const layout = () => setOpen(!mobile.matches && read('lab-sidebar') !== 'closed');
+    mobile.addEventListener('change',layout);
+    layout();
+    toggle.onclick = () => {
+      const open = !body.classList.contains('rail-open');
+      setOpen(open);
+      if (!mobile.matches) save('lab-sidebar',open ? 'open' : 'closed');
+    };
+    function dismiss() {
+      if (!mobile.matches || !body.classList.contains('rail-open')) return;
+      setOpen(false);
+      toggle.focus({preventScroll:true});
+    }
+    shade.onclick = dismiss;
+    rail.addEventListener('click', e => { if (e.target.closest('a')) dismiss(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') dismiss(); });
+    // The simulator closes its mobile menu on outside clicks. Inside this
+    // unified drawer the topics remain available until the drawer closes.
+    details?.addEventListener('toggle', () => {
+      if (body.classList.contains('rail-open') && !details.open) details.open = true;
+    });
+  });
+})();
