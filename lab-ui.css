@@ -188,21 +188,38 @@ body.lab-ready .reader:has(>.reader-outline) {
 }
 .reader-outline {
   position:sticky;top:var(--space);max-height:calc(100dvh - 2 * var(--space));
-  overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
+  display:flex;flex-direction:column;overflow:hidden;
   background:var(--glass);border:1px solid var(--rim);border-radius:20px;
   backdrop-filter:blur(24px);box-shadow:var(--shadow)
 }
 .reader-outline .guide-nav {
-  display:block;position:static;min-height:0;max-height:none;overflow:visible;
+  display:block;position:static;min-height:0;max-height:none;overflow:auto;
+  scrollbar-width:thin;overscroll-behavior:contain;
   padding:16px 12px;background:none;border:0
 }
 .reader-outline .chapter[open]>summary {margin-bottom:12px}
 .reader-outline .guide-nav .chapter {border:0;margin:0;padding:0}
 .reader-outline .guide-nav .unit {margin:8px 0 0}
 .reader-outline .guide-nav .unit a {margin-left:0;padding-inline:10px}
-.reader-outline .exercise-rail {
-  margin:0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none
+.lab-ready .reader .exercise-rail {
+  background:var(--active);padding:14px 16px;box-shadow:none
 }
+.lab-ready .reader-outline .exercise-rail {
+  flex:none;max-height:50dvh;overflow:auto;scrollbar-width:thin;
+  margin:0;border:0;border-top:1px solid var(--line);border-radius:0
+}
+.reader .exercise-rail nav h2 {
+  display:flex;align-items:center;gap:9px;margin:0 0 6px;padding:0;border:0;
+  color:var(--text);font-size:15px;line-height:1.4
+}
+.exercise-rail h2::before {
+  content:"";border-block:6px solid transparent;border-left:10px solid var(--accent)
+}
+.reader .exercise-rail a {align-items:center;font-weight:600;line-height:1.5;color:var(--accent)}
+.reader article .exercise-rail {margin:0 0 24px;border-radius:14px}
+.reader article .exercise-rail nav {display:flex;flex-wrap:wrap;gap:4px 14px}
+.reader article .exercise-rail h2 {width:100%}
+.reader article .exercise-rail a {border:0;padding:6px 0}
 @media(max-width:600px){
   .lab-ready .reader>article,.lab-ready .reader>article:only-child {padding:22px 15px}
   .reader article :is(ul,ol) {padding-left:20px}

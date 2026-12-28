@@ -99,7 +99,7 @@
           details.open = true;
         } else {
           themeButton.before(topics);
-          if (practice) main.append(practice);
+          if (practice) main.querySelector('article h1').after(practice);
           outline.remove();
         }
       }
