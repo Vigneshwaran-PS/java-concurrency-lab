@@ -367,29 +367,32 @@ html.embedded-lab body,html.embedded-lab .lab-content {background:var(--panel)}
 
 /* A stationary tab row aligned with the reading area. */
 .guide-modes {
-  flex:none;display:flex;padding-inline:var(--space);
+  flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:108px;gap:4px;align-self:flex-end;
+  margin:16px var(--space) 10px 0;padding:5px;
+  border:1px solid var(--rim);border-radius:999px;
+  box-shadow:0 7px 20px #132e4114,0 2px 4px #132e410a;
   background:var(--glass);backdrop-filter:blur(22px)
 }
 .guide-modes > * {
-  flex:1;text-align:center;padding:17px 4px;color:var(--muted);font-size:15px;
-  line-height:1.5;font-weight:600;text-decoration:none;border-bottom:3px solid transparent
+  text-align:center;padding:11px 4px;color:var(--muted);font-size:15px;
+  line-height:1.5;font-weight:600;text-decoration:none;border-radius:inherit
 }
 .guide-modes a:hover {background:var(--page);color:var(--text)}
 .guide-modes [aria-current] {
-  background:var(--active);color:var(--accent);border-bottom-color:currentColor
+  background:var(--accent);color:var(--on-accent);box-shadow:0 2px 6px #132e411a
 }
 body.lab-ready:has(>.guide-modes) {
   display:flex;flex-direction:column;height:100dvh;overflow:hidden
 }
 body.lab-ready .guide-modes + main {
   flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
-  border-top:1px solid var(--line);padding-block-start:var(--space)
+  padding-block-start:12px
 }
 .guide-modes + .reader {container-type:size}
 .guide-modes + .reader .reader-outline {top:0;max-height:100cqh}
 .lab-ready .reader article :is(h1,h2,h3,h4,h5,h6) {scroll-margin-top:12px}
 @media(max-width:767px) {
-  .guide-modes {padding-inline:60px 8px}
-  .guide-modes > * {font-size:14px;padding:18px 0}
+  .guide-modes {margin:5px 10px 6px 0;grid-auto-columns:min(96px,calc((100vw - 84px) / 3));padding:3px;gap:2px}
+  .guide-modes > * {font-size:14px;padding:11px 0}
   body.lab-ready:has(.guide-modes) {padding-top:0}
 }
