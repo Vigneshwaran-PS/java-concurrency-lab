@@ -207,14 +207,14 @@ body.lab-ready main:has(>.reader-outline:not([hidden])) {
   flex:none;max-height:50dvh;overflow:auto;scrollbar-width:thin;
   margin:0;border:0;border-top:1px solid var(--line);border-radius:0
 }
-.reader .exercise-rail nav h2 {
+:is(.reader,.chapter-drawer) .exercise-rail nav h2 {
   display:flex;align-items:center;gap:9px;margin:0 0 6px;padding:0;border:0;
   color:var(--text);font-size:15px;line-height:1.4
 }
 .exercise-rail h2::before {
   content:"";border-block:6px solid transparent;border-left:10px solid var(--accent)
 }
-.reader .exercise-rail a {align-items:center;font-weight:600;line-height:1.5;color:var(--accent)}
+:is(.reader,.chapter-drawer) .exercise-rail a {align-items:center;font-weight:600;line-height:1.5;color:var(--accent)}
 .reader article .exercise-rail {margin:0 0 24px;border-radius:14px}
 .reader article .exercise-rail nav {display:flex;flex-wrap:wrap;gap:4px 14px}
 .reader article .exercise-rail h2 {width:100%}
